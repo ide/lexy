@@ -376,8 +376,6 @@ fn performanceMetric(m: ObservedMetric, id: string, heading: string, last: bool,
 
 component PerformanceScreen
   props
-    scrollMeasurement: bool
-    setScrollMeasurement: action
     wide: bool
     fold: string
     observed: Observed
@@ -395,12 +393,12 @@ component PerformanceScreen
   derive sent = observed.metrics.filter(m => m.sent).length
   derive medians = observed.summary.map((s, i) => PerformanceRow(kind="metric", key=`median-${s.name}`, id=`perf-median-${s.name}`, heading=(i == 0 ? "Median" : ""), name=s.name, route="", at=0, detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), value=milliseconds(s.median), lines=[], report="", last=(i == observed.summary.length - 1), footer=(i == observed.summary.length - 1 ? `${sent} of ${observed.metrics.length} sent to Observe.` : "")))
   derive message = not observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.length == 0 and screens.length == 0 and medians.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
-  derive leading = [performanceNote("measurement", "")].concat(message != "" ? [performanceNote("message", message)] : []).concat(observed.ok ? launches : [])
+  derive leading = (message != "" ? [performanceNote("message", message)] : []).concat(observed.ok ? launches : [])
   derive trailing = observed.ok ? medians.concat(screens) : []
   view
     column hatch="developer-panes" data-expanded=expanded testId="performance-panes" -exact-preserves-superview-layout-margins="true" display="flex" flex-direction=(expanded ? "row" : "column") flex=1 min-height=0 width="100%" height="100%"
-      PerformanceList(rows=(expanded ? leading : leading.concat(trailing)), expanded=expanded, first=true, shown=true, utcOffset=utcOffset, id="performance-recent", aimMetric=aimMetric, scrollMeasurement=scrollMeasurement, setScrollMeasurement=setScrollMeasurement)
-      PerformanceList(rows=trailing, expanded=expanded, first=false, shown=expanded, utcOffset=utcOffset, id="performance-medians", aimMetric=aimMetric, scrollMeasurement=scrollMeasurement, setScrollMeasurement=setScrollMeasurement)
+      PerformanceList(rows=(expanded ? leading : leading.concat(trailing)), expanded=expanded, first=true, shown=true, utcOffset=utcOffset, id="performance-recent", aimMetric=aimMetric)
+      PerformanceList(rows=trailing, expanded=expanded, first=false, shown=expanded, utcOffset=utcOffset, id="performance-medians", aimMetric=aimMetric)
     column id="metric-menu" popover="auto" role="menu"
       button press=copyMetric popovertarget="metric-menu" popovertargetaction="hide" testId="copy-metric"
         text "Copy"
@@ -416,17 +414,11 @@ component PerformanceList
     first: bool
     id: string
     aimMetric: action
-    scrollMeasurement: bool
-    setScrollMeasurement: action
   view
     list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` display="block" visibility=(shown ? "visible" : "hidden") appearance="none" -exact-preserves-superview-layout-margins="true" virtualized=true estimated-item-height=80 flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%" overflow-y="auto" overflow-x="hidden" box-sizing="border-box" padding-top=(shown ? 16 : 0) padding-bottom=(shown ? 16 : 0) padding-left=(not expanded ? "var(--margin-left)" : (first ? "var(--exact-layout-margins-inset-left, var(--margin-left))" : "16px")) padding-right=(not expanded ? "var(--margin-right)" : (first ? "16px" : "var(--exact-layout-margins-inset-right, var(--margin-right))"))
       for r, i in rows key=r.key
         column box-sizing="border-box" width="100%" padding-top=(r.heading != "" and i > 0 ? 24 : 0)
-          if r.kind == "measurement"
-            row class=Card padding=16 gap=12 align-items="center" testId="scroll-measurement-row"
-              text "Measure Scroll Performance" font-size=17 flex=1 min-width=0
-              input type="checkbox" switch checked=scrollMeasurement change=setScrollMeasurement aria-label="Measure Scroll Performance" testId="scroll-measurement" accent-color="auto"
-          else if r.kind == "message"
+          if r.kind == "message"
             column testId=`${id}-message`
               SectionFooter(words=r.name)
           else

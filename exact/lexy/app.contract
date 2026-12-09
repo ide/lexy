@@ -349,8 +349,6 @@ component Lexy
   resource sessionLog = sessionLog(sessionLogRev > 0 ? 300 : 0) with sessionLogRev as shape SessionLog
   mutation observedCleared as shape ObservedCleared refreshes observed
   state updateChecked = false
-  state recordingTrace = false
-  state scrollMeasurement = false
   // Data State: the override the vehicle screens are shown, Live at launch.
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) as shape Garage
@@ -835,8 +833,6 @@ component Lexy
     else if shell
       nav = open(nav, "/settings")
   action setDeveloper(on: bool)
-    if not on
-      setScrollMeasurement(false)
     send developerSet = setDeveloperMode(on)
   action signOut
     leaving = true
@@ -1068,21 +1064,6 @@ component Lexy
     deliveryCheck()
   action applyUpdate
     deliveryActivate()
-  // Record every frame for an agent to read: the first press starts, the
-  // next stops and puts the trace on the clipboard, cut to fit a message in
-  // a conversation that takes up to 8 KB
-  action setScrollMeasurement(on: bool)
-    if not on and recordingTrace
-      stopTrace_EXPERIMENTAL(7500)
-      recordingTrace = false
-    scrollMeasurement = on
-  action toggleTrace
-    if recordingTrace
-      stopTrace_EXPERIMENTAL(7500)
-      send felt = feel("success")
-    else
-      startTrace_EXPERIMENTAL()
-    recordingTrace = not recordingTrace
   action chooseDataState(kind: string)
     dataState = kind
   action clearMaps
@@ -1212,14 +1193,6 @@ component Lexy
                     if e.name == "login" or e.name == "loginChoice" or e.name == "loginCode"
                       button popovertarget="scenario-chooser" testId="scenario" aria-label="Preview Scenario" width=44 height=44 display="flex" align-items="center" justify-content="center"
                         image "symbol:icon.wrench.and.screwdriver"
-                    if developer.on and scrollMeasurement and e.name != "map" and recordingTrace
-                      // Tint the stopwatch only while it records; at rest the bar draws it untinted.
-                      // The tint is the button's: the iOS bar takes a symbol's colour from it.
-                      button press=toggleTrace testId="trace" aria-label="Stop Recording and Copy Trace" width=44 height=44 display="flex" align-items="center" justify-content="center" color="AccentColor"
-                        image "symbol:icon.stopwatch.fill"
-                    if developer.on and scrollMeasurement and e.name != "map" and not recordingTrace
-                      button press=toggleTrace testId="trace" aria-label="Record Trace" width=44 height=44 display="flex" align-items="center" justify-content="center"
-                        image "symbol:icon.stopwatch"
                   if e.name == "status"
                     StatusScreen(offlineReady=not pending(foregroundGrace), warning=warning, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "status"), warningConfirmation=warningConfirmation, garage=shownGarage, status=status, tires=tires, climate=climate, engineRunning=engineRunning, enginePending=enginePending, engineTarget=engineTarget, lockPending=lockPending, lockTarget=lockTarget, doorLock=doorLock, hazardsOn=hazardsOn, busy=pending(sent), refreshing=(pulling and (pending(primed) or pending(status) or pending(garage))), loading=(statusLoading and not retrying), retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, firstLoad=firstLoad, notice=notice, checkedAt=status.fetchedMs, moreOpen=moreOpen, closuresOpen=closuresOpen, online=shownOnline, utcOffset=time.utcOffset, climateLoading=(pending(climateRead) and car.vin != ""), climateWriting=(climateUnwritten or pending(climateSaved)), temperature=(tempHeld ? tempDraft : climate.temperature), dragTemperature=dragTemperature, climateWanted=(climateTouched ? climateWanted : climate.on), frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled), rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled), reload=pullRefresh, run=run, openMap=openMap, toggleMore=toggleMore, wide=wide, fold=fold, toggleClosures=toggleClosures, setClimateOn=setClimateOn, setTemperature=setTemperature, toggleDefrost=toggleDefrost, commandError=commandError, climateError=climateError, engineKnown=engine.ok, signOut=signOut, signingOut=pending(left), entry=e.id)
                   if e.name == "map"
@@ -1237,7 +1210,7 @@ component Lexy
                   if e.name == "eas"
                     EasScreen(open=openExternal)
                   if e.name == "performance"
-                    PerformanceScreen(scrollMeasurement=scrollMeasurement, setScrollMeasurement=setScrollMeasurement, wide=wide, fold=fold, observed=observed, loading=pending(observed), utcOffset=time.utcOffset)
+                    PerformanceScreen(wide=wide, fold=fold, observed=observed, loading=pending(observed), utcOffset=time.utcOffset)
                   if e.name == "session"
                     SessionScreen(log=sessionLog, loading=pending(sessionLog), signedIn=account.signedIn, expiresAt=account.expiresAt, utcOffset=time.utcOffset)
                   if e.name == "rename"

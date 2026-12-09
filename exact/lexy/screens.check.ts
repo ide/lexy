@@ -45,7 +45,6 @@ async function main(): Promise<void> {
       }
     }
     await checkWarningQuiescence(exact, root);
-    await checkScrollMeasurement(exact, root);
   } finally {
     rmSync(directory, { recursive: true });
   }
@@ -95,17 +94,16 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
       assert(current, `${child} belongs to ${parent}`);
     }
     const initial = await snapshot();
-    inside(initial, 'scroll-measurement-row', 'performance-recent-list');
+    inside(initial, 'perf-launch-row-timeToInteractive', 'performance-recent-list');
     const list = box(initial, 'performance-recent-list');
-    const measurement = box(initial, 'scroll-measurement-row');
+    const launch = box(initial, 'perf-launch-row-timeToInteractive');
     assert(list.port, 'The leading list exposes its inset scrollport');
-    assert(measurement.y >= list.port[1] + 15, 'The switch clears the top safe area');
-    assert(measurement.x >= list.port[0] + 15, 'The switch clears the leading safe area');
-    assert(measurement.x + measurement.w <= list.port[0] + list.port[2] - 15, 'The switch clears the trailing safe area');
-    const launch = initial.nodes.find((candidate): boolean => candidate.props.text === 'This Launch');
-    assert(launch, 'This Launch is visible');
-    const launchBox = initial.boxes.find((candidate): boolean => candidate.id === launch.id);
-    assert(launchBox && launchBox.y >= measurement.y + measurement.h, 'The switch precedes This Launch');
+    const heading = initial.nodes.find((candidate): boolean => candidate.props.text === 'This Launch');
+    assert(heading, 'This Launch is visible');
+    const headingBox = initial.boxes.find((candidate): boolean => candidate.id === heading.id);
+    assert(headingBox && headingBox.y >= list.port[1] + 15, 'This Launch clears the top safe area');
+    assert(launch.x >= list.port[0] + 15, 'The launch rows clear the leading safe area');
+    assert(launch.x + launch.w <= list.port[0] + list.port[2] - 15, 'The launch rows clear the trailing safe area');
     if (unfolded) {
       inside(initial, 'perf-median-timeToInteractive', 'performance-medians-list');
       inside(initial, 'perf-nav-0', 'performance-medians-list');
@@ -120,7 +118,7 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
     await session.tap('performance-recent-list', { wheel: [0, 250] });
     await settle(session);
     const scrolled = await snapshot();
-    assert(box(scrolled, 'scroll-measurement-row').y < measurement.y - 100, 'The switch scrolls away with the launch rows');
+    assert(box(scrolled, 'perf-launch-row-timeToInteractive').y < launch.y - 100, 'The launch rows scroll with the list');
     if (unfolded) {
       assert(Math.abs(scrolled.navigation.barHeight - initial.navigation.barHeight) < 1, `Performance’s bar holds still where UIKit gives no large title: ${initial.navigation.barHeight} then ${scrolled.navigation.barHeight}`);
       assert(Math.abs(box(scrolled, 'perf-median-timeToInteractive').y - box(initial, 'perf-median-timeToInteractive').y) < 1, 'The opposite pane stays still during header collapse');
@@ -152,42 +150,6 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
       assert(updatesScrolled.navigation.barHeight < updates.navigation.barHeight - 30, 'Updates collapses its native large title');
     }
     console.log(`PASS: ${unfolded ? 'unfolded panes: safe-area placement, pane grouping, bars that hold still and stable peer insets' : 'phone: safe-area placement and native header collapse'}`);
-  } finally {
-    await session.close();
-  }
-}
-
-async function checkScrollMeasurement(exact: string, root: string): Promise<void> {
-  const { open } = await import(resolve(exact, 'scripts/agent.mjs'));
-  const session = await open({ host: 'ios', app: root, url: '/settings?developer=on', storage: 'lexy-scroll-measurement', env: { EXACT_AGENT_STORAGE_FRESH: '1' } });
-  try {
-    await session.clock('settle');
-    await session.tap('try-demo');
-    await session.clock('settle');
-    await session.tap('tab-settings');
-    await session.tap('dev-performance');
-    await session.clock('settle');
-    const hasStopwatch = async (): Promise<boolean> => (await session.tree()).nodes.some((node: { props: { testId?: string } }): boolean => node.props.testId === 'trace');
-    assert.equal(await hasStopwatch(), false, 'Scroll measurement starts disabled');
-    await session.tap('scroll-measurement');
-    assert.equal(await hasStopwatch(), true, 'Enabling measurement shows the stopwatch');
-    await session.tap('trace');
-    assert.equal((await session.state()).slots.recordingTrace, true, 'The stopwatch starts recording');
-    await session.tap('tab-status');
-    assert.equal(await hasStopwatch(), true, 'The stopwatch remains available on the screen being measured');
-    await session.tap('tab-settings');
-    await session.tap('scroll-measurement');
-    assert.equal(await hasStopwatch(), false, 'Disabling measurement hides the stopwatch');
-    assert.equal((await session.state()).slots.recordingTrace, false, 'Disabling measurement ends the active recording');
-    const stopped = await session.logs({ all: true });
-    assert(JSON.stringify(stopped).includes('trace copied'), 'The native host ends and copies the recording');
-    await session.tap('scroll-measurement');
-    assert.equal((await session.state()).slots.recordingTrace, false, 'Re-enabling measurement does not resume recording');
-    await session.tap('trace');
-    const restarted = JSON.stringify(await session.logs());
-    assert(restarted.includes('trace recording started'), 'The native sampler accepts a new recording after being stopped');
-    assert(!restarted.includes('startTrace_EXPERIMENTAL refused'), 'The old recording no longer occupies the sampler');
-    await session.tap('trace');
   } finally {
     await session.close();
   }
