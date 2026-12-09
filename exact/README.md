@@ -187,7 +187,8 @@ through EAS credentials; never put private signing material in the repository.
 EAS's `exact` profile runs [`.eas/build/exact.yml`](../.eas/build/exact.yml) through
 [`ci/ios.sh`](ci/ios.sh). The manual workflow builds the pinned Exact revision,
 provisions Hermes, signs with the ad hoc credentials, and produces the IPA as
-its build artifact:
+its build artifact, which the build's page on expo.dev installs on the
+registered devices:
 
 ```sh
 eas workflow:run .eas/workflows/build-exact.yml

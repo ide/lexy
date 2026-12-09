@@ -18,6 +18,11 @@ build:
         outputs: [hermes_key, hermes_cache]
         command: bash exact/ci/ios.sh deps
 
+    # Fetch the ad hoc credentials for a build an Expo workflow started;
+    # `eas build` sends them with the job instead. This reads the app config,
+    # so it follows deps, which installs the Expo app's node_modules.
+    - eas/resolve_build_config
+
     # Cache verified Hermes bundles by their pinned bundle table
     - eas/restore_cache:
         name: Restore Hermes
