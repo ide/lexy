@@ -27,9 +27,17 @@ shape Viewport
 // Distinguish side-by-side segments ("across") from stacked segments ("down")
 fn foldOf(v: Viewport): string = v.horizontalViewportSegments == 2 ? "across" : (v.verticalViewportSegments == 2 ? "down" : "")
 
-// Offset a box that starts at a SafeScroll's content edge to the trailing
-// segment of a book fold
-fn trailingSegmentInset(): string = "calc(env(viewport-segment-left 1 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)))"
+// A SafeScroll's content on a book fold keeps 16 points clear of the hinge:
+// a leading column's width, and a trailing column's offset past the grid's
+// 16-point gap
+fn leadingSegmentWidth(fold: string): string = fold == "across" ? "calc(env(viewport-segment-width 0 0) - var(--margin-left) - 16px)" : "auto"
+fn hingeGap(fold: string): string = fold == "across" ? "calc(env(viewport-segment-left 1 0) - env(viewport-segment-width 0 0) + 16px)" : "0px"
+// Place a box at a SafeScroll's content edge on the trailing segment of a book
+// fold, or start it on the lower segment of a laptop fold, 16 points clear of
+// the hinge
+fn trailingSegmentInset(fold: string): string = fold == "across" ? "calc(env(viewport-segment-left 1 0) + 16px - var(--margin-left))" : "0px"
+// The owner's segment is measured from under its bars, and its scroller's content starts below them
+fn lowerSegmentStart(): string = "calc(var(--exact-viewport-segment-top-0-1, env(viewport-segment-top 0 1)) - var(--exact-owner-safe-area-inset-top, 0px) + 16px)"
 
 shape Time
   epochAtZero: number
@@ -430,15 +438,21 @@ fn wash(role: string): string = (
   role == "-exact-system-blue" ? "light-dark(#007aff26, #0a84ff26)" :
   "light-dark(#3c3c4326, #ebebf526)"
 )
-// A route's scroller reaches the window's sides (the route turns their
-// clearance off), so its indicators sit at the window's edge. Its content sits
-// on UIKit's layout margins, where the bar puts its title and items: the larger
-// of the safe area (a vertical bar's included) and the system's minimum margin.
-// A screen keeps 16 points inside its scroller, so the scroller pads the rest.
+// A route takes its side bands, so its scroller reaches the window's sides and
+// its indicators sit at the window's edge. It keeps its controller's layout
+// margins, where the bar puts its title and items, as a controller's view does,
+// and the screen reads them as `--margin-left` and `--margin-right`. The web
+// has no layout margins: there they are 16 points, or a side inset where it is wider.
+style Route
+  -exact-safe-area-ignore="container left right"
+  -exact-preserves-superview-layout-margins="true"
+  --margin-left="var(--exact-layout-margins-inset-left, max(16px, var(--exact-safe-area-inset-left)))"
+  --margin-right="var(--exact-layout-margins-inset-right, max(16px, var(--exact-safe-area-inset-right)))"
+// A route's scroller pads its content to the route's margins, as a UIKit list does
 style SafeScroll
   box-sizing="border-box"
-  padding-left="max(0px, calc(env(-exact-layout-margins-inset-left) - 16px))"
-  padding-right="max(0px, calc(env(-exact-layout-margins-inset-right) - 16px))"
+  padding-left="var(--margin-left)"
+  padding-right="var(--margin-right)"
 
 // A card clips what it holds to its corners, as UIKit's inset grouped
 // section does: a row's hover wash or a wide image stays inside it.

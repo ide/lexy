@@ -6,7 +6,7 @@ use SpecsScreen from "./specs.contract"
 use SettingsScreen from "./settings.contract"
 use MapSheet from "./map.contract"
 use RenameScreen from "./settings.contract"
-use Time, accent, renameFailure, routeTitle from "./model.contract"
+use Time, accent, renameFailure, routeTitle, Route from "./model.contract"
 use Account from "./model.contract"
 use AuthNode from "./model.contract"
 use AuthDone from "./model.contract"
@@ -51,6 +51,8 @@ fn authStep(name: string): string = (name == "authCode" or name == "loginCode") 
 // Whether a sign-in screen is busy: the open one while its request is out, and
 // the one that just left while it slides away
 fn screenBusy(name: string, open: string, busy: bool, left: string): bool = authStep(name) == open ? busy : authStep(name) == left
+// The id of the stack entry that shows the route `name`, which its screen's dialog ids end with; -1 when none does
+fn entryOf(nav: Router, name: string): number = match first(nav.tabs.map(t => t.stack).flat().filter(e => e.name == name)) { case some(e) => e.id, case none => -1 }
 
 routes nav
   tab status "/"
@@ -911,7 +913,7 @@ component Lexy
           climateError = (r.ok ? "" : "Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
           send felt = feel(r.ok ? "success" : "error")
           if not r.ok
-            showModal("climate-failed")
+            showModal(`climate-failed-${entryOf(nav, "status")}`)
             climateWritten = none
             climateRev = climateRev + 1
             defrostHeld = false
@@ -979,7 +981,7 @@ component Lexy
             engineBaseline = enginePrevBaseline
           send felt = feel("error")
           commandError = (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error))
-          showModal("command-failed")
+          showModal(`command-failed-${entryOf(nav, "status")}`)
       case none
         notice = ""
   action openMap
@@ -999,7 +1001,7 @@ component Lexy
   // use-maps-provider.ts: a link the app didn't answer is an alert.
   action afterOpen
     if openError != ""
-      showModal("open-failed")
+      showModal(`open-failed-${entryOf(nav, "map")}`)
   action pickAndOpen(provider: string)
     openIn(provider)
     send mapsChosen = setMapsApp(provider)
@@ -1177,7 +1179,7 @@ component Lexy
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0
             for e in t.stack key=e.id
-              column navigationKey=`${e.id}` data-screen=e.name -exact-safe-area="left right" navigationBar=(shell or e.name == "authChoice" or e.name == "authCode" ? "auto" : "none") navigationScroll=(not shell ? "sign-in-scroll" : ((e.name == "updates" or e.name == "performance") and (fold == "across" or (wide and fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" or e.name == "loginChoice" or e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) navigationPresentation=(e.name == "map" ? "modal" : "") navigationDetent=(e.name == "map" ? "medium large" : "") navigationInitialDetent=(e.name == "map" ? "large" : "") testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column"
+              column navigationKey=`${e.id}` data-screen=e.name class=Route navigationBar=(shell or e.name == "authChoice" or e.name == "authCode" ? "auto" : "none") navigationScroll=(not shell ? "sign-in-scroll" : ((e.name == "updates" or e.name == "performance") and (fold == "across" or (wide and fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" or e.name == "loginChoice" or e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) navigationPresentation=(e.name == "map" ? "modal" : "") navigationDetent=(e.name == "map" ? "medium large" : "") navigationInitialDetent=(e.name == "map" ? "large" : "") testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column"
                 if not shell
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
@@ -1219,13 +1221,13 @@ component Lexy
                       button press=toggleTrace testId="trace" aria-label="Record Trace" width=44 height=44 display="flex" align-items="center" justify-content="center"
                         image "symbol:icon.stopwatch"
                   if e.name == "status"
-                    StatusScreen(offlineReady=not pending(foregroundGrace), warning=warning, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "status"), warningConfirmation=warningConfirmation, garage=shownGarage, status=status, tires=tires, climate=climate, engineRunning=engineRunning, enginePending=enginePending, engineTarget=engineTarget, lockPending=lockPending, lockTarget=lockTarget, doorLock=doorLock, hazardsOn=hazardsOn, busy=pending(sent), refreshing=(pulling and (pending(primed) or pending(status) or pending(garage))), loading=(statusLoading and not retrying), retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, firstLoad=firstLoad, notice=notice, checkedAt=status.fetchedMs, moreOpen=moreOpen, closuresOpen=closuresOpen, online=shownOnline, utcOffset=time.utcOffset, climateLoading=(pending(climateRead) and car.vin != ""), climateWriting=(climateUnwritten or pending(climateSaved)), temperature=(tempHeld ? tempDraft : climate.temperature), dragTemperature=dragTemperature, climateWanted=(climateTouched ? climateWanted : climate.on), frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled), rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled), reload=pullRefresh, run=run, openMap=openMap, toggleMore=toggleMore, wide=wide, fold=fold, toggleClosures=toggleClosures, setClimateOn=setClimateOn, setTemperature=setTemperature, toggleDefrost=toggleDefrost, commandError=commandError, climateError=climateError, engineKnown=engine.ok, signOut=signOut, signingOut=pending(left))
+                    StatusScreen(offlineReady=not pending(foregroundGrace), warning=warning, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "status"), warningConfirmation=warningConfirmation, garage=shownGarage, status=status, tires=tires, climate=climate, engineRunning=engineRunning, enginePending=enginePending, engineTarget=engineTarget, lockPending=lockPending, lockTarget=lockTarget, doorLock=doorLock, hazardsOn=hazardsOn, busy=pending(sent), refreshing=(pulling and (pending(primed) or pending(status) or pending(garage))), loading=(statusLoading and not retrying), retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, firstLoad=firstLoad, notice=notice, checkedAt=status.fetchedMs, moreOpen=moreOpen, closuresOpen=closuresOpen, online=shownOnline, utcOffset=time.utcOffset, climateLoading=(pending(climateRead) and car.vin != ""), climateWriting=(climateUnwritten or pending(climateSaved)), temperature=(tempHeld ? tempDraft : climate.temperature), dragTemperature=dragTemperature, climateWanted=(climateTouched ? climateWanted : climate.on), frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled), rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled), reload=pullRefresh, run=run, openMap=openMap, toggleMore=toggleMore, wide=wide, fold=fold, toggleClosures=toggleClosures, setClimateOn=setClimateOn, setTemperature=setTemperature, toggleDefrost=toggleDefrost, commandError=commandError, climateError=climateError, engineKnown=engine.ok, signOut=signOut, signingOut=pending(left), entry=e.id)
                   if e.name == "map"
-                    MapSheet(status=status, name=carName, address=address.line, provider=mapsResolved(mapsApp), apps=mapsApp, opening=pending(opened), error=openError, open=openIn, pick=pickAndOpen, tried=mapsTried, close=back)
+                    MapSheet(status=status, name=carName, address=address.line, provider=mapsResolved(mapsApp), apps=mapsApp, opening=pending(opened), error=openError, open=openIn, pick=pickAndOpen, tried=mapsTried, close=back, entry=e.id)
                   if e.name == "specs"
-                    SpecsScreen(offlineReady=not pending(foregroundGrace), warning=specsWarned, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "specs"), warningConfirmation=warningConfirmation, garage=shownGarage, spec=spec, services=services, specLoading=pending(spec), servicesLoading=pending(services), utcOffset=time.utcOffset, reload=reloadGarage, refreshing=(pulling and pending(garage)), loading=specsLoading, retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, online=shownOnline, manage=manageSubscriptions, wide=wide, fold=fold, signOut=signOut, signingOut=pending(left))
+                    SpecsScreen(offlineReady=not pending(foregroundGrace), warning=specsWarned, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "specs"), warningConfirmation=warningConfirmation, garage=shownGarage, spec=spec, services=services, specLoading=pending(spec), servicesLoading=pending(services), utcOffset=time.utcOffset, reload=reloadGarage, refreshing=(pulling and pending(garage)), loading=specsLoading, retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, online=shownOnline, manage=manageSubscriptions, wide=wide, fold=fold, signOut=signOut, signingOut=pending(left), entry=e.id)
                   if e.name == "settings"
-                    SettingsScreen(developer=developer.on, developerOrigin=developer.origin, developerPlace=developerPlace, setDeveloper=setDeveloper, openDevTool=openDevTool, car=car, name=carName, demo=account.demo, demoFailing=demoFailing, setDemoFailing=setDemoFailing, provider=mapsApp.provider, apps=mapsApp, version=appVersion(), editName=editName, chooseMaps=chooseMaps, signOut=signOut, signingOut=pending(left), fold=fold)
+                    SettingsScreen(developer=developer.on, developerOrigin=developer.origin, developerPlace=developerPlace, setDeveloper=setDeveloper, openDevTool=openDevTool, car=car, name=carName, demo=account.demo, demoFailing=demoFailing, setDemoFailing=setDemoFailing, provider=mapsApp.provider, apps=mapsApp, version=appVersion(), editName=editName, chooseMaps=chooseMaps, signOut=signOut, signingOut=pending(left), fold=fold, entry=e.id)
                   if e.name == "updates"
                     UpdatesScreen(wide=wide, fold=fold, delivery=delivery, version=appVersion(), checked=updateChecked, check=checkUpdate, apply=applyUpdate)
                   if e.name == "dataState"

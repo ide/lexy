@@ -1,5 +1,5 @@
 // Lexus sign-in: credentials, delivery method, and verification code
-use SafeScroll, trailingSegmentInset, accent from "./model.contract"
+use SafeScroll, trailingSegmentInset, lowerSegmentStart, accent from "./model.contract"
 
 // sign-in-copy.ts classifyDeliveryMethod: a method label's channel.
 fn channel(method: string): string = (method.includes("mail") or method.includes("Mail") or method.includes("E-mail")) ? "email" : ((method.includes("SMS") or method.includes("sms") or method.includes("Text") or method.includes("text") or method.includes("hone") or method.includes("obile") or method.includes("all")) ? "sms" : "unknown")
@@ -124,10 +124,12 @@ component LockScreen
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
   view
-    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll
+    // The bands above and below that no bar clears: none natively, where the route is laid out clear of them,
+    // and the browser's insets on the web
+    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" --band-top="var(--exact-safe-area-inset-top)" --band-bottom="var(--exact-safe-area-inset-bottom)" class=SafeScroll
       // Fill the width on a wide display, and keep the form in one segment on a
       // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=(fold == "across" ? trailingSegmentInset() : "0px") padding-top=(fold == "down" ? "calc(env(viewport-segment-top 0 1) + 16px)" : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + 64px)"))) padding-left=16 padding-right=16 padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(compact ? 16 : 24)
+      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (compact ? "16px" : (embedded ? "24px" : "calc(var(--band-top) + 64px)"))) padding-bottom=(embedded ? "16px" : "calc(var(--band-bottom) + 16px)") gap=(compact ? 16 : 24)
         if banner != ""
           row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center"
             image `symbol:sf/${bannerSymbol}` font-size=13 color="-exact-system-blue"
@@ -196,5 +198,5 @@ component LockScreen
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
       if developer and step == "credentials" and not embedded
-        button press=tryDemo disabled=busy testId="try-demo" appearance="auto" buttonStyle="plain" position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(var(--exact-safe-area-inset-right) + 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center"
+        button press=tryDemo disabled=busy testId="try-demo" appearance="auto" buttonStyle="plain" position="absolute" top="calc(var(--band-top) + 4px)" right="calc(var(--margin-right) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center"
           text "Try Demo" font-size=17 color=accentInk(busy)

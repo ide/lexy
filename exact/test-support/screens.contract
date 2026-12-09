@@ -1,7 +1,7 @@
 // Exercise Status and Performance without Lexus requests
 use StatusScreen from "./status.contract"
 use PerformanceScreen, UpdatesScreen, Delivery, Observed, ObservedMetric, ObservedSummary from "./developer.contract"
-use Car, Garage, Status, Tires, Climate, Viewport from "./model.contract"
+use Car, Garage, Status, Tires, Climate, Viewport, Route from "./model.contract"
 
 fn sampleCar(): Car = Car(
   vin="DEMO",
@@ -80,7 +80,6 @@ fn sampleLaunch(): ObservedMetric = ObservedMetric(sampleMetric(0), category="ap
 component Screens
   resource viewport = exactViewport() as shape Viewport
   state screen = "controls"
-  state fixedAbove = false
   state busy = true
   state loading = true
   state available = false
@@ -100,8 +99,6 @@ component Screens
     loading = false
   action nativeUpdates
     screen = "native-updates"
-  action fixedHeader
-    fixedAbove = not fixedAbove
   action performance
     screen = "performance"
   action failed
@@ -113,7 +110,7 @@ component Screens
   action failClimate
     climatePending = false
     climateError = "Lexus didn't accept the new climate settings. Try the change again in a moment."
-    showModal("climate-failed")
+    showModal("climate-failed-0")
   action empty
     loading = false
     available = true
@@ -141,23 +138,19 @@ component Screens
   view
     main navigationKey=screen navigationBack="back" width="100%" height="100%" viewport-fit="cover" background-color="-exact-grouped-background"
       if screen.startsWith("native-")
-        column navigationKey=screen navigationScroll=(viewport.width >= 700 ? "developer-first-scroll" : "screen-scroll") position="absolute" inset=0 display="flex" flex-direction="column"
+        column navigationKey=screen class=Route navigationScroll=(viewport.width >= 700 ? "developer-first-scroll" : "screen-scroll") position="absolute" inset=0 display="flex" flex-direction="column"
           header
             text (screen == "native-performance" ? "Performance" : "Updates") role="heading" aria-level=1
             button press=nativePerformance testId="native-performance"
               text "Performance"
             button press=nativeUpdates testId="native-updates"
               text "Updates"
-            button press=fixedHeader testId="fixed-header"
-              text "Fixed"
-          if fixedAbove
-            text "Fixed content above the scroller" height=44
           if screen == "native-performance"
             PerformanceScreen(scrollMeasurement=false, setScrollMeasurement=ignoreClimate, wide=(viewport.width >= 700), fold="", observed=nativeObserved, loading=false, utcOffset=0)
           else
             UpdatesScreen(wide=(viewport.width >= 700), fold="", delivery=Delivery(stream="test", seq=1, embeddedSeq=1, staged=false, sunset=twenty.map(n => "This test build is being retired after the next update.").join(" "), interpreted=[], compatibilityId="fixture"), version="1.0.1", checked=false, check=nothing, apply=nothing)
       else
-        column height="100%" width="100%" min-height=0
+        column height="100%" width="100%" min-height=0 class=Route
           row height=44 flex-shrink=0
             button press=finish testId="finish"
               text "Finish"
@@ -172,6 +165,6 @@ component Screens
             button press=nativePerformance testId="native-performance"
               text "Native"
           if screen == "controls"
-            StatusScreen(warning="", garage=sampleGarage(), status=sampleStatus(), tires=sampleTires(), climate=sampleClimate(), engineRunning=not busy, enginePending=false, engineTarget="", lockPending=false, lockTarget="", doorLock="locked", hazardsOn=not busy, busy=busy, refreshing=false, loading=false, retrying=false, developer=false, still=true, firstLoad=false, notice="", checkedAt=0, moreOpen=true, wide=false, fold="", closuresOpen=false, climateLoading=false, climateWriting=climatePending, utcOffset=0, online=true, warningsVisible=true, warningConfirmation=0, offlineReady=true, commandError="", climateError=climateError, engineKnown=true, climateWanted=false, frontDefrost=false, rearDefrost=false, reload=nothing, run=ignoreCommand, openMap=nothing, toggleMore=nothing, toggleClosures=nothing, setClimateOn=ignoreClimate, setTemperature=ignoreTemperature, temperature=0, dragTemperature=ignoreTemperature, toggleDefrost=ignoreCommand, signOut=nothing, signingOut=false)
+            StatusScreen(warning="", garage=sampleGarage(), status=sampleStatus(), tires=sampleTires(), climate=sampleClimate(), engineRunning=not busy, enginePending=false, engineTarget="", lockPending=false, lockTarget="", doorLock="locked", hazardsOn=not busy, busy=busy, refreshing=false, loading=false, retrying=false, developer=false, still=true, firstLoad=false, notice="", checkedAt=0, moreOpen=true, wide=false, fold="", closuresOpen=false, climateLoading=false, climateWriting=climatePending, utcOffset=0, online=true, warningsVisible=true, warningConfirmation=0, offlineReady=true, commandError="", climateError=climateError, engineKnown=true, climateWanted=false, frontDefrost=false, rearDefrost=false, reload=nothing, run=ignoreCommand, openMap=nothing, toggleMore=nothing, toggleClosures=nothing, setClimateOn=ignoreClimate, setTemperature=ignoreTemperature, temperature=0, dragTemperature=ignoreTemperature, toggleDefrost=ignoreCommand, signOut=nothing, signingOut=false, entry=0)
           else
             PerformanceScreen(scrollMeasurement=false, setScrollMeasurement=ignoreClimate, wide=(viewport.width >= 700), fold="", observed=observed, loading=loading, utcOffset=0)

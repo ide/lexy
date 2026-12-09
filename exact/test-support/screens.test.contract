@@ -1,5 +1,8 @@
 size 390x844
 
+// `.navigation.popover` is the alert UIKit presents: a command's confirmation has one action beside Cancel, and the
+// climate error none
+
 test "command controls wait for the request and then enable the current choices"
   expect disabled "command-door-lock"
   expect disabled "command-door-unlock"
@@ -11,25 +14,19 @@ test "command controls wait for the request and then enable the current choices"
   expect disabled "command-buzzer-warning"
   expect disabled "command-sound-horn"
   // Unavailable commands keep their native face. Their guarded actions must
-  // ignore a delivered press as well as announce that they are unavailable.
+  // ignore a delivered press as well as announce that they are unavailable:
+  // once the presses have run, no confirmation is open.
   tap "command-door-lock"
-  expect tree missing "cancel-door-lock"
   tap "command-door-unlock"
-  expect tree missing "cancel-door-unlock"
   tap "command-engine-start"
-  expect tree missing "cancel-engine-start"
   tap "command-trunk-lock"
-  expect tree missing "cancel-trunk-lock"
   tap "command-trunk-unlock"
-  expect tree missing "cancel-trunk-unlock"
   tap "command-hazard-on"
-  expect tree missing "cancel-hazard-on"
   tap "command-headlight-on"
-  expect tree missing "cancel-headlight-on"
   tap "command-buzzer-warning"
-  expect tree missing "cancel-buzzer-warning"
   tap "command-sound-horn"
-  expect tree missing "cancel-sound-horn"
+  clock settle
+  expect state .navigation.popover == none
   expect state lastCommand == ""
   tap "finish"
   expect enabled "command-door-lock"
@@ -43,12 +40,12 @@ test "command controls wait for the request and then enable the current choices"
   expect enabled "command-sound-horn"
   tap "command-door-lock"
   clock settle
-  expect tree has "cancel-door-lock"
+  expect state .navigation.popover.actions == 1
   tap "cancel-door-lock"
   clock settle
   tap "command-trunk-unlock"
   clock settle
-  expect tree has "cancel-trunk-unlock"
+  expect state .navigation.popover.actions == 1
   tap "cancel-trunk-unlock"
 
 // The fixture's Fail button (`failed`) starts a climate write, refused a minute later, while a command's
@@ -64,7 +61,7 @@ test "a climate error waits until the remote confirmation closes, and Confirm di
   clock +60000
   clock settle
   expect state climatePending == false
-  expect tree has "cancel-door-lock"
+  expect state .navigation.popover.actions == 1
   tap "cancel-door-lock"
   clock settle
   expect text "climate-failed-message" == "Lexus didn't accept the new climate settings. Try the change again in a moment."
@@ -72,7 +69,7 @@ test "a climate error waits until the remote confirmation closes, and Confirm di
   clock settle
   tap "command-door-lock"
   clock settle
-  expect tree has "cancel-door-lock"
+  expect state .navigation.popover.actions == 1
   tap "cancel-door-lock"
   clock settle
   expect state lastCommand == ""

@@ -1,6 +1,6 @@
 // Settings, developer tools, and the vehicle-name form
 use SafeScroll from "./model.contract"
-use Car, trailingSegmentInset from "./model.contract"
+use Car, trailingSegmentInset, lowerSegmentStart from "./model.contract"
 use Card from "./model.contract"
 use vehicleName from "./model.contract"
 use mapsName from "./model.contract"
@@ -18,7 +18,7 @@ component SettingsColumn
     id: string
   slot
   view
-    column testId=id box-sizing="border-box" padding=16 gap=24
+    column testId=id box-sizing="border-box" padding-top=16 padding-bottom=16 gap=24
       children
 
 // Fill the width on a wide display, and keep a form clear of the hinge on a
@@ -29,7 +29,7 @@ component FormColumn
     id: string
   slot
   view
-    column testId=id box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=(fold == "across" ? trailingSegmentInset() : "0px") padding-top=(fold == "down" ? "calc(env(viewport-segment-top 0 1) - env(safe-area-inset-top) + 16px)" : "16px") padding-left=16 padding-right=16 padding-bottom=16 gap=24
+    column testId=id box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : "16px") padding-bottom=16 gap=24
       children
 
 component SectionHeader
@@ -108,12 +108,13 @@ component SignOutConfirmation
     // Starts the dialog's id and its buttons' test ids: one dialog per screen
     prefix: string
     signOut: action
+    entry: number
   view
-    dialog id=`${prefix}sign-out-confirmation` role="alertdialog" aria-label="Sign Out?"
+    dialog id=`${prefix}sign-out-confirmation-${entry}` role="alertdialog" aria-label="Sign Out?"
       text "You’ll need to sign in again to access your vehicle."
-      button destructive=true press=signOut commandfor=`${prefix}sign-out-confirmation` command="close" testId=`${prefix}confirm-sign-out`
+      button destructive=true press=signOut commandfor=`${prefix}sign-out-confirmation-${entry}` command="close" testId=`${prefix}confirm-sign-out`
         text "Sign Out"
-      button commandfor=`${prefix}sign-out-confirmation` command="close" testId=`${prefix}cancel-sign-out`
+      button commandfor=`${prefix}sign-out-confirmation-${entry}` command="close" testId=`${prefix}cancel-sign-out`
         text "Cancel"
 
 // A banner's Sign Out, which opens the SignOutConfirmation of the same `prefix` with `showModal`, as CommandButton does
@@ -121,8 +122,9 @@ component SignOutButton
   props
     prefix: string
     disabled: bool
+    entry: number
   action ask
-    showModal(`${prefix}sign-out-confirmation`)
+    showModal(`${prefix}sign-out-confirmation-${entry}`)
   view
     button press=ask disabled=disabled destructive=true testId=`${prefix}sign-out` appearance="auto" buttonStyle="bordered"
       text "Sign Out"
@@ -147,8 +149,9 @@ component SettingsScreen
     signOut: action
     signingOut: bool
     fold: string
+    entry: number
   action askSignOut
-    showModal("sign-out-confirmation")
+    showModal(`sign-out-confirmation-${entry}`)
   view
     scroll id="screen-scroll" testId="settings-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll
       SettingsColumn(id="settings-column")
@@ -159,9 +162,9 @@ component SettingsScreen
           column class=Card
             // The same chooser as the map's, of the installed apps only
             // (settings-screen.ios.tsx's promptChoice).
-            button text-align="left" popovertarget=(mapsCount(apps) == 0 ? "" : "settings-maps-chooser") commandfor=(mapsCount(apps) == 0 ? "settings-no-maps" : "") command="show-modal" testId="maps-app" display="flex"
+            button text-align="left" popovertarget=(mapsCount(apps) == 0 ? "" : "settings-maps-chooser") commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "") command="show-modal" testId="maps-app" display="flex"
               SettingsRowFace(symbol="map.fill", title="Maps App", subtitle=(provider != "" ? mapsName(provider) : (mapsCount(apps) == 0 ? "Unavailable" : (mapsCount(apps) == 1 ? mapsName(mapsResolved(apps)) : "Not set"))), opensScreen=false)
-            MapsChooser(prefix="settings-", apps=apps, choose=chooseMaps)
+            MapsChooser(prefix="settings-", apps=apps, choose=chooseMaps, entry=entry)
           SectionFooter(words="The app used to open your vehicle’s location for directions.")
         column
           SectionHeader(title="Vehicle")
@@ -178,7 +181,7 @@ component SettingsScreen
             button press=askSignOut disabled=signingOut destructive=true testId="sign-out" appearance="auto" buttonStyle="plain" padding=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align=(fold == "across" ? "start" : "center") gap=8
               image "symbol:icon.rectangle.portrait.and.arrow.right" font-size=17
               text "Sign Out" font-size=17 font-weight=600
-          SignOutConfirmation(prefix="", signOut=signOut)
+          SignOutConfirmation(prefix="", signOut=signOut, entry=entry)
           if demo
             SectionFooter(words="Signed in to the demo Lexus.")
         if demo

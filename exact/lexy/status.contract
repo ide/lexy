@@ -1,7 +1,7 @@
 // The Status tab (src/screens/status-screen.ios.tsx and src/features/vehicle):
 // the car over its parked map, fuel, remote controls, remote-start climate,
 // doors and windows, odometer, tires, and when it last synced.
-use SafeScroll from "./model.contract"
+use SafeScroll, leadingSegmentWidth, hingeGap from "./model.contract"
 use bannerGlide from "./model.contract"
 use Garage from "./model.contract"
 use Status from "./model.contract"
@@ -88,10 +88,11 @@ component ControlButton
     // vehicle-controls.ios.tsx sizes some symbols down (iconSize).
     iconSize: number
     run: action
+    entry: number
   view
     column flex=1 min-width=0
-      CommandButton(command=command, label=label, symbol=symbol, tint=tint, disabled=disabled, glass=glass, iconSize=iconSize)
-      CommandConfirmation(command=command, title=title, message=message, action=action, destructive=destructive, run=run)
+      CommandButton(command=command, label=label, symbol=symbol, tint=tint, disabled=disabled, glass=glass, iconSize=iconSize, entry=entry)
+      CommandConfirmation(command=command, title=title, message=message, action=action, destructive=destructive, run=run, entry=entry)
 
 // A remote control's button opens its confirmation with `showModal` rather than as its
 // invoker: Exact's iOS host closes an alert whose invoker leaves, and "More controls"
@@ -105,9 +106,10 @@ component CommandButton
     disabled: bool
     glass: bool
     iconSize: number
+    entry: number
   action ask
     if not disabled
-      showModal(`confirm-${command}`)
+      showModal(`confirm-${command}-${entry}`)
   view
     // Request availability blocks the action and marks accessibility without
     // switching the native face between its enabled and disabled colour paths.
@@ -125,12 +127,13 @@ component CommandConfirmation
     action: string
     destructive: bool
     run: action
+    entry: number
   view
-    dialog id=`confirm-${command}` role="alertdialog" aria-label=title
+    dialog id=`confirm-${command}-${entry}` role="alertdialog" aria-label=title
       text message
-      button destructive=destructive press=run(command) commandfor=`confirm-${command}` command="close" testId=`confirm-${command}`
+      button destructive=destructive press=run(command) commandfor=`confirm-${command}-${entry}` command="close" testId=`confirm-${command}`
         text action
-      button commandfor=`confirm-${command}` command="close" testId=`cancel-${command}`
+      button commandfor=`confirm-${command}-${entry}` command="close" testId=`cancel-${command}`
         text "Cancel"
 
 // The extra controls under "More controls", in Lexy's order. MoreConfirmations holds their
@@ -140,50 +143,52 @@ component MoreControls
     capabilities: string[]
     hazardsOn: bool
     busy: bool
+    entry: number
   view
     row flex-wrap="wrap" gap=8 padding-left=16 padding-right=16 padding-bottom=16
       if can(capabilities, "trunkLockUnlockCapable")
         column width="calc(33.333% - 5.34px)"
-          CommandButton(command="trunk-lock", label="Lock Trunk", symbol="car.side.rear.crop.trunk.partition.fill", tint="-exact-system-green", disabled=busy, glass=false, iconSize=20)
+          CommandButton(command="trunk-lock", label="Lock Trunk", symbol="car.side.rear.crop.trunk.partition.fill", tint="-exact-system-green", disabled=busy, glass=false, iconSize=20, entry=entry)
         column width="calc(33.333% - 5.34px)"
-          CommandButton(command="trunk-unlock", label="Unlock Trunk", symbol="car.side.rear.crop.trunk.partition", tint="-exact-system-orange", disabled=busy, glass=false, iconSize=20)
+          CommandButton(command="trunk-unlock", label="Unlock Trunk", symbol="car.side.rear.crop.trunk.partition", tint="-exact-system-orange", disabled=busy, glass=false, iconSize=20, entry=entry)
       if can(capabilities, "hazardCapable")
         column width="calc(33.333% - 5.34px)"
           if hazardsOn
-            CommandButton(command="hazard-off", label="Hazards Off", symbol="car.rear.hazardsign", tint="-exact-system-blue", disabled=busy, glass=false, iconSize=20)
+            CommandButton(command="hazard-off", label="Hazards Off", symbol="car.rear.hazardsign", tint="-exact-system-blue", disabled=busy, glass=false, iconSize=20, entry=entry)
           else
-            CommandButton(command="hazard-on", label="Hazard Lights", symbol="car.rear.hazardsign.fill", tint="-exact-system-red", disabled=busy, glass=false, iconSize=20)
+            CommandButton(command="hazard-on", label="Hazard Lights", symbol="car.rear.hazardsign.fill", tint="-exact-system-red", disabled=busy, glass=false, iconSize=20, entry=entry)
       if can(capabilities, "lightsCapable")
         column width="calc(33.333% - 5.34px)"
-          CommandButton(command="headlight-on", label="Flash Lights", symbol="headlight.low.beam.fill", tint="-exact-system-cyan", disabled=busy, glass=false, iconSize=19)
+          CommandButton(command="headlight-on", label="Flash Lights", symbol="headlight.low.beam.fill", tint="-exact-system-cyan", disabled=busy, glass=false, iconSize=19, entry=entry)
       if can(capabilities, "buzzerCapable")
         column width="calc(33.333% - 5.34px)"
-          CommandButton(command="buzzer-warning", label="Play Beeps", symbol="bell.and.waves.left.and.right.fill", tint="-exact-system-yellow", disabled=busy, glass=false, iconSize=18)
+          CommandButton(command="buzzer-warning", label="Play Beeps", symbol="bell.and.waves.left.and.right.fill", tint="-exact-system-yellow", disabled=busy, glass=false, iconSize=18, entry=entry)
       if can(capabilities, "hornCapable")
         column width="calc(33.333% - 5.34px)"
-          CommandButton(command="sound-horn", label="Honk Horn", symbol="horn.blast.fill", tint="-exact-system-orange", disabled=busy, glass=false, iconSize=17)
+          CommandButton(command="sound-horn", label="Honk Horn", symbol="horn.blast.fill", tint="-exact-system-orange", disabled=busy, glass=false, iconSize=17, entry=entry)
 
 component MoreConfirmations
   props
     capabilities: string[]
     hazardsOn: bool
     run: action
+    entry: number
   view
     column
       if can(capabilities, "trunkLockUnlockCapable")
-        CommandConfirmation(command="trunk-lock", title="Lock the trunk?", message="This locks the trunk.", action="Lock Trunk", destructive=false, run=run)
-        CommandConfirmation(command="trunk-unlock", title="Unlock the trunk?", message="This unlocks the trunk. Only do this when you’re near the vehicle.", action="Unlock Trunk", destructive=true, run=run)
+        CommandConfirmation(command="trunk-lock", title="Lock the trunk?", message="This locks the trunk.", action="Lock Trunk", destructive=false, run=run, entry=entry)
+        CommandConfirmation(command="trunk-unlock", title="Unlock the trunk?", message="This unlocks the trunk. Only do this when you’re near the vehicle.", action="Unlock Trunk", destructive=true, run=run, entry=entry)
       if can(capabilities, "hazardCapable")
         if hazardsOn
-          CommandConfirmation(command="hazard-off", title="Turn off the hazards?", message="This stops the hazard lights.", action="Turn Off", destructive=false, run=run)
+          CommandConfirmation(command="hazard-off", title="Turn off the hazards?", message="This stops the hazard lights.", action="Turn Off", destructive=false, run=run, entry=entry)
         else
-          CommandConfirmation(command="hazard-on", title="Flash the hazards?", message="The hazard lights start flashing until you turn them off.", action="Turn On", destructive=false, run=run)
+          CommandConfirmation(command="hazard-on", title="Flash the hazards?", message="The hazard lights start flashing until you turn them off.", action="Turn On", destructive=false, run=run, entry=entry)
       if can(capabilities, "lightsCapable")
-        CommandConfirmation(command="headlight-on", title="Flash the headlights?", message="The headlights come on to help you find the vehicle.", action="Flash", destructive=false, run=run)
+        CommandConfirmation(command="headlight-on", title="Flash the headlights?", message="The headlights come on to help you find the vehicle.", action="Flash", destructive=false, run=run, entry=entry)
       if can(capabilities, "buzzerCapable")
-        CommandConfirmation(command="buzzer-warning", title="Sound the buzzer?", message="The vehicle beeps ten times.", action="Play Beeps", destructive=false, run=run)
+        CommandConfirmation(command="buzzer-warning", title="Sound the buzzer?", message="The vehicle beeps ten times.", action="Play Beeps", destructive=false, run=run, entry=entry)
       if can(capabilities, "hornCapable")
-        CommandConfirmation(command="sound-horn", title="Sound the horn?", message="The vehicle will sound its horn. Be sure not to startle anyone.", action="Honk Horn", destructive=true, run=run)
+        CommandConfirmation(command="sound-horn", title="Sound the horn?", message="The vehicle will sound its horn. Be sure not to startle anyone.", action="Honk Horn", destructive=true, run=run, entry=entry)
 
 // vehicle-state.ios.tsx StateScreen: a whole screen saying why there is
 // nothing to show, and the one thing to do about it.
@@ -371,6 +376,7 @@ component StatusScreen
     // The session warning's Sign Out, as Settings' (app.contract `signOut`)
     signOut: action
     signingOut: bool
+    entry: number
   derive car = garage.car
   derive failureNote = developer ? (not garage.ok ? failureDetail("Vehicle list", garage.status, garage.error) : failureDetail("Status", status.status, status.error)) : ""
   // The car's own stamp, clamped to the read that brought it.
@@ -417,9 +423,9 @@ component StatusScreen
   derive extrasText = extras.length == 0 ? "" : (extras.length == 1 ? capitalized(extras.join("")) : `${extras.filter((n, i) => i < extras.length - 1).map((n, i) => i == 0 ? capitalized(n) : n).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.filter((n, i) => i == extras.length - 1).join("")}`)
   derive canEngine = can(car.capabilities, "remoteEngineStartStop")
   view
-    scroll id="screen-scroll" testId="status-scroll" -exact-scroll-edge-effect="soft" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll
+    scroll id="screen-scroll" testId="status-scroll" -exact-scroll-edge-effect-style="top right bottom left soft" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll
       column box-sizing="border-box" min-height="100%"
-        column box-sizing="border-box" padding-top=16 padding-left=16 padding-right=16 gap=16 flex-grow=(car.vin == "" and not loading ? 1 : 0)
+        column box-sizing="border-box" padding-top=16 gap=16 flex-grow=(car.vin == "" and not loading ? 1 : 0)
           // Banners (src/components/ui/status-banner.tsx)
           // use-vehicle-screen.tsx / status-banner.tsx: offline, amber.
           if warningsVisible and warning == "offline"
@@ -430,37 +436,37 @@ component StatusScreen
           // Offer Sign Out when Lexus refused the session, which stays until the person signs out
           if warningsVisible and warning == "session"
             WarningBanner(immediate=false, confirmation=warningConfirmation, id="session-refused", still=still, above="0px", symbol="exclamationmark.triangle.fill", framed=true, title=warningTitle("session"), message=sessionText(status.ok), detail=failureNote)
-              SignOutButton(prefix="session-", disabled=signingOut)
+              SignOutButton(prefix="session-", disabled=signingOut, entry=entry)
           if car.vin == "" and not loading and garage.ok and garage.carCount == 0
             VehicleState(symbol="car_2", title="No vehicle found", message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.", label="Check again", press=reload, busy=retrying, id="no-vehicle", detail="")
           if car.vin == "" and not loading and not garage.ok
             VehicleState(symbol="exclamationmark.triangle", title="Vehicle data unavailable", message=failureAdvice(garage.status, garage.error), detail=failureNote, label="Try again", press=reload, busy=retrying, id="vehicle-error")
           // vehicle-controls.ios.tsx: a failed command is an alert.
-          dialog id="climate-failed" role="alertdialog" aria-label="Couldn't save climate settings"
+          dialog id=`climate-failed-${entry}` role="alertdialog" aria-label="Couldn't save climate settings"
             text climateError testId="climate-failed-message"
-            button commandfor="climate-failed" command="close" testId="climate-failed-ok"
+            button commandfor=`climate-failed-${entry}` command="close" testId="climate-failed-ok"
               text "OK"
-          dialog id="command-failed" role="alertdialog" aria-label="Command didn't go through"
+          dialog id=`command-failed-${entry}` role="alertdialog" aria-label="Command didn't go through"
             text commandError testId="command-failed-message"
-            button commandfor="command-failed" command="close" testId="command-failed-ok"
+            button commandfor=`command-failed-${entry}` command="close" testId="command-failed-ok"
               text "OK"
-          SignOutConfirmation(prefix="session-", signOut=signOut)
+          SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)
           if notice != ""
             row testId="notice" class=Banner background-color=wash("-exact-system-blue") animation=bannerEnter(still) -exact-exit-animation="bannerOut 250ms ease-in both"
               image "symbol:icon.checkmark.circle.fill" font-size=17 color="-exact-system-blue" object-fit="scale-down" width=22 height=22
               text notice class=SmallBold color="-exact-system-blue" flex=1
           if firstLoad or car.vin != ""
             // Above the banners, which it covers as they come and go
-            column testId=(firstLoad ? "skeleton" : "status-body") -exact-layout-transition=bannerGlide(still) z-index=1 gap=16 display=(wide ? "grid" : "flex") flex-direction="column" grid-template-columns=(wide ? (fold == "across" ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)") : "none") align-items=(wide ? "start" : "stretch") margin-left=(fold == "across" ? "-16px" : "0px") margin-right=(fold == "across" ? "-16px" : "0px") animation=(firstLoad and online ? "pending 800ms ease-in-out infinite alternate" : "none") animation-timeline=Activity
+            column testId=(firstLoad ? "skeleton" : "status-body") -exact-layout-transition=bannerGlide(still) z-index=1 gap=16 display=(wide ? "grid" : "flex") flex-direction="column" grid-template-columns=(wide ? (fold == "across" ? "auto minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)") : "none") align-items=(wide ? "start" : "stretch") animation=(firstLoad and online ? "pending 800ms ease-in-out infinite alternate" : "none") animation-timeline=Activity
               if firstLoad
-                column class=Card testId="skeleton-hero" height=265 padding=16 box-sizing="border-box" justify-content="flex-end" align-items="flex-end" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto")
+                column class=Card testId="skeleton-hero" height=265 padding=16 box-sizing="border-box" justify-content="flex-end" align-items="flex-end" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold)
                   box width=148 height=48 border-radius=24 background-color="-exact-tertiary-fill"
-                column class=Card padding=16 gap=12 grid-column=(wide ? "1" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                column class=Card padding=16 gap=12 grid-column=(wide ? "1" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                   row justify-content="space-between"
                     box width=72 height=16 border-radius=6 background-color="-exact-tertiary-fill"
                     box width=110 height=16 border-radius=6 background-color="-exact-tertiary-fill"
                   box height=8 border-radius=4 background-color="-exact-tertiary-fill"
-                column testId="skeleton-controls" gap=16 grid-column=(wide ? (fold == "across" ? "1" : "2") : "auto") grid-row=(wide ? "1 / span 5" : "auto") margin-left=(fold == "across" ? "calc(env(viewport-segment-left 1 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)))" : "0px") padding-left=(fold == "across" ? "16px" : "0px") padding-right=(fold == "across" ? "16px" : "0px")
+                column testId="skeleton-controls" gap=16 grid-column=(wide ? "2" : "auto") grid-row=(wide ? "1 / span 5" : "auto") margin-left=hingeGap(fold)
                   column gap=8
                     box width=140 height=21 border-radius=6 margin-left=16 background-color="-exact-tertiary-fill"
                     row gap=8
@@ -470,7 +476,7 @@ component StatusScreen
                   column class=Card height=200
               if not firstLoad
                 // Hero card (hero-card.ios.tsx): the car over its parked map.
-                column class=Card testId="hero" overflow="hidden" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                column class=Card testId="hero" overflow="hidden" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                   if status.ok and (status.latitude != 0 or status.longitude != 0)
                     column position="absolute" top=0 right=0 bottom=0 left=0
                       lexy-map width="100%" height="100%" latitude=status.latitude longitude=status.longitude map-zoom=16 pin="false" places="false" interactive="false"
@@ -492,7 +498,7 @@ component StatusScreen
                       image "symbol:icon.map.fill" font-size=15 -exact-tint-color="AccentColor"
                       text "Last Parked" font-size=15 font-weight=600 color="-exact-label"
                 // Fuel (fuel-bar.tsx)
-                column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "auto") grid-row=(wide ? "2" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "auto") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                   row justify-content="space-between" align-items="center"
                     row gap=4 align-items="center"
                       image `symbol:icon.${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17 color=(fuelKnown ? fuelTint(fuel) : "-exact-tertiary-label") object-fit="scale-down" width=17 height=17
@@ -515,7 +521,7 @@ component StatusScreen
                       box height="100%" border-radius=4 width=`${min(100, max(0, (fuel - 50) * 4))}%` background-color=fuelTint(fuel)
                     box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden"
                       box height="100%" border-radius=4 width=`${min(100, max(0, (fuel - 75) * 4))}%` background-color=fuelTint(fuel)
-                column testId="controls-column" gap=16 grid-column=(wide ? (fold == "across" ? "1" : "2") : "auto") grid-row=(wide ? "1 / span 5" : "auto") margin-left=(fold == "across" ? "calc(env(viewport-segment-left 1 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)))" : "0px") padding-left=(fold == "across" ? "16px" : "0px") padding-right=(fold == "across" ? "16px" : "0px")
+                column testId="controls-column" gap=16 grid-column=(wide ? "2" : "auto") grid-row=(wide ? "1 / span 5" : "auto") margin-left=hingeGap(fold)
                   // Remote controls (vehicle-controls.ios.tsx)
                   column gap=8 testId="controls"
                     // The title's inset is the row's, so statuses that wrap under the title start where its
@@ -534,12 +540,12 @@ component StatusScreen
                             text engineWord class=SmallBold color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label") animation=(enginePending ? "pending 800ms ease-in-out infinite alternate" : "none") animation-timeline=Pending
                     // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
                     row gap=8
-                      ControlButton(command="door-lock", label="Lock", symbol="lock.fill", tint="-exact-system-green", title="Lock your vehicle?", message="This locks all doors.", action="Lock", destructive=false, disabled=busy, glass=true, iconSize=20, run=run)
-                      ControlButton(command="door-unlock", label="Unlock", symbol="lock.open.fill", tint="-exact-system-orange", title="Unlock your vehicle?", message="This unlocks the doors. Only do this when you’re near the vehicle.", action="Unlock", destructive=true, disabled=busy, glass=true, iconSize=20, run=run)
+                      ControlButton(command="door-lock", label="Lock", symbol="lock.fill", tint="-exact-system-green", title="Lock your vehicle?", message="This locks all doors.", action="Lock", destructive=false, disabled=busy, glass=true, iconSize=20, run=run, entry=entry)
+                      ControlButton(command="door-unlock", label="Unlock", symbol="lock.open.fill", tint="-exact-system-orange", title="Unlock your vehicle?", message="This unlocks the doors. Only do this when you’re near the vehicle.", action="Unlock", destructive=true, disabled=busy, glass=true, iconSize=20, run=run, entry=entry)
                       if engineRunning
-                        ControlButton(command="engine-stop", label="Stop", symbol="power", tint="-exact-system-red", title="Stop the engine?", message="This ends the remote start.", action="Stop Engine", destructive=false, disabled=busy, glass=true, iconSize=20, run=run)
+                        ControlButton(command="engine-stop", label="Stop", symbol="power", tint="-exact-system-red", title="Stop the engine?", message="This ends the remote start.", action="Stop Engine", destructive=false, disabled=busy, glass=true, iconSize=20, run=run, entry=entry)
                       else
-                        ControlButton(command="engine-start", label="Start", symbol="power", tint="-exact-system-blue", title="Remotely start the engine?", message="Never remotely start the engine in an enclosed space, or with a child or pet inside the vehicle.", action="Start Engine", destructive=true, disabled=busy, glass=true, iconSize=20, run=run)
+                        ControlButton(command="engine-start", label="Start", symbol="power", tint="-exact-system-blue", title="Remotely start the engine?", message="Never remotely start the engine in an enclosed space, or with a child or pet inside the vehicle.", action="Start Engine", destructive=true, disabled=busy, glass=true, iconSize=20, run=run, entry=entry)
                     if extras.length > 0
                       column class=Card margin-top=8 overflow="hidden" testId="more-controls"
                         button text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8
@@ -558,11 +564,11 @@ component StatusScreen
                         // easing from the open card to it.
                         if wide
                           column testId="more-detail"
-                            MoreControls(capabilities=car.capabilities, hazardsOn=hazardsOn, busy=busy)
+                            MoreControls(capabilities=car.capabilities, hazardsOn=hazardsOn, busy=busy, entry=entry)
                         else
                           column box-sizing="border-box" overflow="hidden" height=(moreOpen ? "auto" : "0px") interpolate-size="allow-keywords" transition="height 300ms ease-in-out" inert=(not moreOpen) testId="more-detail"
-                            MoreControls(capabilities=car.capabilities, hazardsOn=hazardsOn, busy=busy)
-                        MoreConfirmations(capabilities=car.capabilities, hazardsOn=hazardsOn, run=run)
+                            MoreControls(capabilities=car.capabilities, hazardsOn=hazardsOn, busy=busy, entry=entry)
+                        MoreConfirmations(capabilities=car.capabilities, hazardsOn=hazardsOn, run=run, entry=entry)
                   // Remote-start climate (climate-card.ios.tsx). The controls stay
                   // live while a change is written (Lexy writes one at a time), and
                   // ease into a new state only when the person just changed climate.
@@ -600,7 +606,7 @@ component StatusScreen
                                   text "Rear Defrost" color=(rearDefrost ? "AccentColor" : "-exact-secondary-label")
                 // Doors & windows (closures-summary.ios.tsx)
                 if rows.length > 0
-                  column gap=8 testId="closures" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "3" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                  column gap=8 testId="closures" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                     text "Doors & Windows" role="heading" aria-level=2 class=SectionTitle margin-top=4
                     column class=Card overflow="hidden"
                       button text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8
@@ -642,7 +648,7 @@ component StatusScreen
                           text "Some readings as of "
                           time datetime=status.closuresStaleMs format="relative"
                 // Odometer (odometer-card.tsx)
-                column gap=8 testId="odometer" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "4" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                column gap=8 testId="odometer" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                   text "Odometer" role="heading" aria-level=2 class=SectionTitle margin-top=4
                   row class=Card padding=16 align-items="center" gap=8
                     column flex=1 gap=4
@@ -668,7 +674,7 @@ component StatusScreen
                             text odoUnit class=Small color="-exact-secondary-label"
                 // Tire pressure (tire-pressure-card.tsx)
                 if tires.ok and tires.tires.length > 0
-                  column gap=8 testId="tires" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "5" : "auto") margin-left=(fold == "across" ? "16px" : "0px") width=(fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(0px, calc(env(-exact-layout-margins-inset-left) - 16px)) - 32px)" : "auto") box-sizing="border-box"
+                  column gap=8 testId="tires" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                     text "Tire Pressure" role="heading" aria-level=2 class=SectionTitle margin-top=4
                     // Full width like the other cards; the readings keep together at its leading edge
                     column class=Card padding=16
