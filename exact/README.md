@@ -178,8 +178,11 @@ With an ad hoc distribution identity and provisioning profile available:
 ```sh
 EXACT_VERSION=1.0.1 EXACT_BUILD_NUMBER=<build-number> \
   EXACT_IDENTITY=<certificate-sha1> EXACT_PROFILE=<profile-path> \
-  bun exact.mjs ios --device --archive Lexy.ipa
+  EXACT_UPDATE_GENESIS=1 bun exact.mjs ios --device --archive Lexy.ipa
 ```
+
+Because `app.json` names an iOS update store, Exact archives the app only for an
+update stream: `EXACT_UPDATE_GENESIS=1` starts a new one, as the Expo build does.
 
 Serve the IPA and its installation manifest over HTTPS. Fetch signing credentials
 through EAS credentials; never put private signing material in the repository.
@@ -196,4 +199,5 @@ eas workflow:run .eas/workflows/build-exact.yml
 
 For a local CI-style build, run `ci/ios.sh` phases `toolchain`, `deps`, `hermes`,
 and `archive` from this directory, supplying `EXACT_IDENTITY` and `EXACT_PROFILE`
-for signing. The script lists the remaining phases and their inputs.
+for signing and `EXACT_UPDATE_GENESIS=1`. The script lists the remaining phases
+and their inputs.
