@@ -59,7 +59,7 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
   const compiled = Bun.spawnSync([resolve(exact, 'target/debug/contract'), 'build', fixture, '-o', plan, '--map'], { cwd: directory });
   assert.equal(compiled.exitCode, 0, compiled.stderr.toString());
   type Node = { id: number; parent: number | null; props: { testId?: string; text?: string } };
-  type Box = { id: number; x: number; y: number; w: number; h: number; port?: number[] };
+  type Box = { id: number; x: number; y: number; w: number; h: number; port?: number[]; rx?: number };
   // The window fills the screen, as a safe-area check's must. On an iPhone Duo, unfolded and held upright, UIKit puts
   // the bars on a side edge with no expandable large title (Exact's NavigationTabsIOSTests), so the bar holds still; on
   // another iPhone the large title collapses.
@@ -94,6 +94,7 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
       assert(current, `${child} belongs to ${parent}`);
     }
     const initial = await snapshot();
+    assertScrollsOnlyDown(initial.boxes, 'Performance');
     inside(initial, 'perf-launch-row-timeToInteractive', 'performance-recent-list');
     const list = box(initial, 'performance-recent-list');
     const launch = box(initial, 'perf-launch-row-timeToInteractive');
@@ -119,6 +120,7 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
     await session.tap('performance-recent-list', { wheel: [0, 250] });
     await settle(session);
     const scrolled = await snapshot();
+    assertScrollsOnlyDown(scrolled.boxes, 'Performance, scrolled');
     assert(box(scrolled, 'perf-launch-row-timeToInteractive').y < launch.y - 100, 'The launch rows scroll with the list');
     if (unfolded) {
       assert(Math.abs(scrolled.navigation.barHeight - initial.navigation.barHeight) < 1, `Performance’s bar holds still where UIKit gives no large title: ${initial.navigation.barHeight} then ${scrolled.navigation.barHeight}`);
@@ -133,6 +135,7 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
     await session.tap('native-updates');
     await settle(session);
     const updates = await snapshot();
+    assertScrollsOnlyDown(updates.boxes, 'Updates');
     const updatesList = unfolded ? 'updates-details' : 'updates-panes-scroll';
     if (unfolded) {
       const actions = box(updates, 'updates-actions');
@@ -163,8 +166,11 @@ async function checkWarningQuiescence(exact: string, root: string): Promise<void
     await session.clock('settle');
     await session.tap('try-demo');
     await session.clock('settle');
-    await session.tap('tab-status');
-    await session.clock('settle');
+    for (const tab of ['specs', 'settings', 'status']) {
+      await session.tap(`tab-${tab}`);
+      await session.clock('settle');
+      assertScrollsOnlyDown((await session.layout()).nodes, `The ${tab} tab`);
+    }
 
     async function expectWarnings(expected: string[], reason: string): Promise<void> {
       const tree = await session.tree();
@@ -279,6 +285,16 @@ async function checkRepeatedMarks(exact: string, root: string, plan: string): Pr
 
 /** Settle the app's clock; a settle that gives up (UIKit's own animation outlasting its wait on a loaded machine) is
  *  settled again, and one that never settles fails, naming why. */
+/**
+ * Every Lexy scroller scrolls only down (each hides `overflow-x`), so UIKit must give none a sideways range: one a side
+ * band reaches as a sideways content inset has one, and a fling that drifts sideways there loses its glide and its
+ * bounce. `rx` is UIKit's own range, `contentSize.width` and the adjusted insets less the width.
+ */
+function assertScrollsOnlyDown(boxes: { id: number; rx?: number }[], where: string): void {
+  const sideways = boxes.filter((box): boolean => (box.rx ?? 0) > 0.5).map((box): string => `node ${box.id}: ${box.rx}`);
+  assert.deepEqual(sideways, [], `${where}: a scroller that scrolls only down has a sideways range`);
+}
+
 async function settle(session: { clock(spec: string): Promise<{ settled?: boolean; diagnostic?: string } | undefined> }): Promise<void> {
   let r;
   for (let i = 0; i < 5; i++) {
