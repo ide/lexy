@@ -476,16 +476,18 @@ component StatusScreen
                   column class=Card height=200
               if not firstLoad
                 // Hero card (hero-card.ios.tsx): the car over its parked map.
-                column class=Card testId="hero" overflow="hidden" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
+                column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                   if status.ok and (status.latitude != 0 or status.longitude != 0)
-                    column position="absolute" top=0 right=0 bottom=0 left=0
+                    // Only the map is cut to the card's corners: the clip renders what it holds offscreen in every
+                    // frame the card scrolls, so it holds nothing else
+                    column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="clip"
                       lexy-map width="100%" height="100%" latitude=status.latitude longitude=status.longitude map-zoom=16 pin="false" places="false" interactive="false"
                     // The card's own colour at 52% over the map dims it to the 48% an opacity on its box gave, without
                     // the offscreen pass group opacity costs in every frame the card scrolls
-                    box position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-secondary-grouped-background" opacity=0.52 pointer-events="none"
+                    box position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 background-color="-exact-secondary-grouped-background" opacity=0.52 pointer-events="none"
                   // The veil, the car and the button row let a touch through to
                   // the map below them, whose Legal link MapKit requires to work.
-                  box position="absolute" top=0 right=0 bottom=0 left=0 background-color="light-dark(#ffffff38, #1c1c1e38)" pointer-events="none"
+                  box position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 background-color="light-dark(#ffffff38, #1c1c1e38)" pointer-events="none"
                   // hero-card.ios.tsx: the render at 110% width (700×631), centred and
                   // clipped to a 185pt frame, which trims its empty margins.
                   // Positioned, as the map and its wash are, so it paints over
@@ -547,7 +549,7 @@ component StatusScreen
                       else
                         ControlButton(command="engine-start", label="Start", symbol="power", tint="-exact-system-blue", title="Remotely start the engine?", message="Never remotely start the engine in an enclosed space, or with a child or pet inside the vehicle.", action="Start Engine", destructive=true, disabled=busy, glass=true, iconSize=20, run=run, entry=entry)
                     if extras.length > 0
-                      column class=Card margin-top=8 overflow="hidden" testId="more-controls"
+                      column class=Card margin-top=8 testId="more-controls"
                         button text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8
                           // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                           row flex=1 min-width=0 align-items="center" gap=12
@@ -608,7 +610,7 @@ component StatusScreen
                 if rows.length > 0
                   column gap=8 testId="closures" grid-column=(wide ? "1" : "auto") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box"
                     text "Doors & Windows" role="heading" aria-level=2 class=SectionTitle margin-top=4
-                    column class=Card overflow="hidden"
+                    column class=Card
                       button text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12

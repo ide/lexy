@@ -460,10 +460,11 @@ style SafeScroll
   padding-left="var(--margin-left)"
   padding-right="var(--margin-right)"
 
-// A card clips what it holds to its corners, as UIKit's inset grouped
-// section does: a row's hover wash or a wide image stays inside it.
+// A card's corners are its own background's. It clips nothing: a rounded clip
+// renders the card and all it holds offscreen in every frame it scrolls, so
+// what reaches a corner (a map, a wash over it) takes the radius itself.
 style Card
-  background-color="-exact-secondary-grouped-background" border-radius=18 overflow="clip"
+  background-color="-exact-secondary-grouped-background" border-radius=18
 style SectionTitle
   font="-exact-headline" color="-exact-secondary-label" padding-left=16
 style Small
