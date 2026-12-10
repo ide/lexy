@@ -25,6 +25,7 @@
   "frame_health": {
     "mode": "core"
   },
+  "link": ["traces"],
   "launch": [
     "observe"
   ],

@@ -61,6 +61,12 @@ card. Its Details and Share controls expose the readings; closing the card
 leaves the core counters enabled. Rebuild the native app after changing this
 policy.
 
+The same menu's **Record Frames** records every frame until it is chosen again,
+including each scroll's drag and glide, and shares the trace. A device build
+links only the Exact features the app calls, and Lexy calls no recording, so
+`lexy/app.json` links it by name (`"link": ["traces"]`); without that, ad hoc
+builds have no Record Frames.
+
 "Explore the Demo" uses a local Lexus server, so no account or remote vehicle
 is needed. Vehicle reads take about a second; commands take about three seconds
 to appear in the next vehicle report. This exercises loading and reconciliation.
