@@ -438,13 +438,16 @@ fn wash(role: string): string = (
   role == "-exact-system-blue" ? "light-dark(#007aff26, #0a84ff26)" :
   "light-dark(#3c3c4326, #ebebf526)"
 )
-// A route takes its side bands, so its scroller reaches the window's sides and
-// its indicators sit at the window's edge. It keeps its controller's layout
-// margins, where the bar puts its title and items, as a controller's view does,
-// and the screen reads them as `--margin-left` and `--margin-right`. The web
-// has no layout margins: there they are 16 points, or a side inset where it is wider.
+// A route takes its bands on every edge. Its scroller reaches the bars and the
+// window's sides, as a UIKit screen's does: UIKit insets the content under the
+// bars and the indicators sit at the window's edge. So a bar that hides as the
+// person scrolls, or comes back, moves no box, and Exact lays nothing out
+// again. It keeps its controller's layout margins, where the bar puts its title
+// and items, as a controller's view does, and the screen reads them as
+// `--margin-left` and `--margin-right`. The web has no layout margins: there
+// they are 16 points, or a side inset where it is wider.
 style Route
-  -exact-safe-area-ignore="container left right"
+  -exact-safe-area-ignore="container"
   -exact-preserves-superview-layout-margins="true"
   --margin-left="var(--exact-layout-margins-inset-left, max(16px, var(--exact-safe-area-inset-left)))"
   --margin-right="var(--exact-layout-margins-inset-right, max(16px, var(--exact-safe-area-inset-right)))"
