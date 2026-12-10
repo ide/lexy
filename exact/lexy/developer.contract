@@ -333,7 +333,8 @@ component EasRow
         text subtitle font-size=13 font-weight=500 color="-exact-secondary-label"
       image "symbol:icon.arrow.up.right.square" font-size=15 color="-exact-secondary-label" object-fit="scale-down" width=18 height=20
 
-// A metric: its pill and route over when it was recorded, its value at the end.
+// A metric: its pill and route over when it was recorded, its value at the end. A grouped list's row: UIKit's cell
+// margins place it.
 component MetricRow
   props
     name: string
@@ -342,7 +343,7 @@ component MetricRow
     value: string
     id: string
   view
-    row padding-left=16 padding-right=16 padding-top=10 padding-bottom=10 justify-content="space-between" align-items="center" gap=12
+    row justify-content="space-between" align-items="center" gap=12
       column flex=1 min-width=0 gap=4
         row align-items="center" gap=8
           text metricPill(name) font-size=11 font-weight=700 color=(metricPill(name) == "TTI" ? "-exact-system-green" : (metricPill(name) == "WARM TTR" ? "-exact-system-orange" : (metricPill(name).includes("TTR") ? "-exact-system-blue" : "-exact-secondary-label"))) background-color="-exact-tertiary-fill" border-radius=6 padding-left=6 padding-right=6 padding-top=4 padding-bottom=4 text-box="trim-both cap alphabetic" flex-shrink=0
@@ -350,12 +351,9 @@ component MetricRow
         text detail font-size=13 color="-exact-secondary-label"
       text value testId=id font-size=17 color="-exact-secondary-label" flex-shrink=0 font-variant-numeric="tabular-nums"
 
-// Flatten the sections into rows so only the visible metrics construct views.
 shape PerformanceRow
-  kind: string
   key: string
   id: string
-  heading: string
   name: string
   route: string
   detail: string
@@ -363,16 +361,23 @@ shape PerformanceRow
   value: string
   lines: string[]
   report: string
-  last: bool
+
+// A section of the Performance list: its heading, its metrics and what follows them
+shape PerformanceSection
+  key: string
+  heading: string
+  rows: PerformanceRow[]
   footer: string
 
-fn performanceMetric(m: ObservedMetric, id: string, heading: string, last: bool, launch: bool, utcOffset: number): PerformanceRow = PerformanceRow(
-  kind="metric", key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, heading=heading, name=m.name, route=m.route,
+fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: number): PerformanceRow = PerformanceRow(
+  key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, name=m.name, route=m.route,
   detail="Unknown time", at=m.time * 1000, value=milliseconds(m.value),
   lines=(launch ? [m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`] : [m.steps]).filter(line => line != ""),
-  report=(launch and m.name == "timeToInteractive" ? metricReport(m, utcOffset) : ""),
-  last=last, footer=""
+  report=(launch and m.name == "timeToInteractive" ? metricReport(m, utcOffset) : "")
 )
+
+// Leaves out a section with no rows: UIKit draws no card for it
+fn performanceSections(sections: PerformanceSection[]): PerformanceSection[] = sections.filter(s => s.rows.length > 0)
 
 component PerformanceScreen
   props
@@ -388,52 +393,67 @@ component PerformanceScreen
     copyText(selectedReport)
   derive expanded = fold == "across" or (wide and fold != "down")
   derive navigation = observed.metrics.filter(m => m.session == observed.session and m.category == "navigation")
-  derive launches = observed.latest.map((m, i) => performanceMetric(m, `perf-launch-${m.name}`, i == 0 ? (observed.launch == observed.session ? "This Launch" : "Last Launch") : "", i == observed.latest.length - 1, true, utcOffset))
-  derive screens = navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, i == 0 ? "Screens" : "", i == navigation.length - 1, false, utcOffset))
   derive sent = observed.metrics.filter(m => m.sent).length
-  derive medians = observed.summary.map((s, i) => PerformanceRow(kind="metric", key=`median-${s.name}`, id=`perf-median-${s.name}`, heading=(i == 0 ? "Median" : ""), name=s.name, route="", at=0, detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), value=milliseconds(s.median), lines=[], report="", last=(i == observed.summary.length - 1), footer=(i == observed.summary.length - 1 ? `${sent} of ${observed.metrics.length} sent to Observe.` : "")))
-  derive message = not observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.length == 0 and screens.length == 0 and medians.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
-  derive leading = (message != "" ? [performanceNote("message", message)] : []).concat(observed.ok ? launches : [])
-  derive trailing = observed.ok ? medians.concat(screens) : []
+  derive launches = PerformanceSection(key="launch", heading=(observed.launch == observed.session ? "This Launch" : "Last Launch"), rows=observed.latest.map(m => performanceMetric(m, `perf-launch-${m.name}`, true, utcOffset)), footer="")
+  derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer=`${sent} of ${observed.metrics.length} sent to Observe.`)
+  derive screens = PerformanceSection(key="screens", heading="Screens", rows=navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, false, utcOffset)), footer="")
+  derive message = not observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.rows.length == 0 and screens.rows.length == 0 and medians.rows.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
+  derive leading = observed.ok ? performanceSections([launches]) : []
+  derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view
     column hatch="developer-panes" data-expanded=expanded testId="performance-panes" -exact-preserves-superview-layout-margins="true" display="flex" flex-direction=(expanded ? "row" : "column") flex=1 min-height=0 width="100%" height="100%"
-      PerformanceList(rows=(expanded ? leading : leading.concat(trailing)), expanded=expanded, first=true, shown=true, utcOffset=utcOffset, id="performance-recent", aimMetric=aimMetric)
-      PerformanceList(rows=trailing, expanded=expanded, first=false, shown=expanded, utcOffset=utcOffset, id="performance-medians", aimMetric=aimMetric)
+      PerformanceList(sections=(expanded ? leading : leading.concat(trailing)), message=message, expanded=expanded, first=true, shown=true, utcOffset=utcOffset, id="performance-recent", aimMetric=aimMetric)
+      PerformanceList(sections=trailing, message="", expanded=expanded, first=false, shown=expanded, utcOffset=utcOffset, id="performance-medians", aimMetric=aimMetric)
     column id="metric-menu" popover="auto" role="menu"
       button press=copyMetric popovertarget="metric-menu" popovertargetaction="hide" testId="copy-metric"
         text "Copy"
 
-fn performanceNote(kind: string, words: string): PerformanceRow = PerformanceRow(kind=kind, key=kind, id=kind, heading="", name=words, route="", detail="", at=0, value="", lines=[], report="", last=true, footer="")
-
+// UIKit's inset grouped list: its cells draw each section's card and the lines between rows, and resize with the
+// window as a fold animates it
 component PerformanceList
   props
     shown: bool
     utcOffset: number
-    rows: PerformanceRow[]
+    sections: PerformanceSection[]
+    message: string
     expanded: bool
     first: bool
     id: string
     aimMetric: action
   view
-    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` display="block" visibility=(shown ? "visible" : "hidden") appearance="none" -exact-preserves-superview-layout-margins="true" virtualized=true estimated-item-height=80 flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%" overflow-y="auto" overflow-x="hidden" box-sizing="border-box" padding-top=(shown ? 16 : 0) padding-bottom=(shown ? 16 : 0) padding-left=(not expanded ? "var(--margin-left)" : (first ? "var(--exact-layout-margins-inset-left, var(--margin-left))" : "16px")) padding-right=(not expanded ? "var(--margin-right)" : (first ? "16px" : "var(--exact-layout-margins-inset-right, var(--margin-right))"))
-      for r, i in rows key=r.key
-        column box-sizing="border-box" width="100%" padding-top=(r.heading != "" and i > 0 ? 24 : 0)
-          if r.kind == "message"
-            column testId=`${id}-message`
-              SectionFooter(words=r.name)
-          else
-            if r.heading != ""
-              SectionHeader(title=r.heading)
-            column testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) class=Card border-radius=0 border-top-left-radius=(r.heading != "" ? 18 : 0) border-top-right-radius=(r.heading != "" ? 18 : 0) border-bottom-left-radius=(r.last ? 18 : 0) border-bottom-right-radius=(r.last ? 18 : 0) user-select=(r.report != "" ? "none" : "text") contextmenu=aimMetric(r.report) contextPopover=(r.report != "" ? "metric-menu" : "")
-              if r.heading == ""
-                Divider()
-              MetricRow(name=r.name, route=r.route, detail=(r.at > 0 ? exactTime(r.at, utcOffset) : r.detail), value=r.value, id=r.id)
-              if r.lines.length > 0
-                column padding-left=16 padding-right=16 padding-bottom=12 gap=8
-                  for line in r.lines key=line
-                    text line font-size=13 color="-exact-secondary-label"
-            if r.footer != ""
-              SectionFooter(words=r.footer)
+    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` appearance="auto" listStyle="inset-grouped" visibility=(shown ? "visible" : "hidden") -exact-preserves-superview-layout-margins="true" flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%"
+      if message != ""
+        section
+          footer
+            text message testId=`${id}-message`
+      for s in sections key=s.key
+        if s.footer != ""
+          section
+            header
+              text s.heading
+            for r in s.rows key=r.key
+              PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
+            footer
+              text s.footer
+        else
+          section
+            header
+              text s.heading
+            for r in s.rows key=r.key
+              PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
+
+// A metric's row, with a launch's phases and waits under it; the launch's TTI row's menu copies its report
+component PerformanceRowView
+  props
+    r: PerformanceRow
+    utcOffset: number
+    aimMetric: action
+  view
+    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) user-select=(r.report != "" ? "none" : "text") contextmenu=aimMetric(r.report) contextPopover=(r.report != "" ? "metric-menu" : "")
+      column flex=1 min-width=0 gap=8
+        MetricRow(name=r.name, route=r.route, detail=(r.at > 0 ? exactTime(r.at, utcOffset) : r.detail), value=r.value, id=r.id)
+        for line in r.lines key=line
+          text line font-size=13 color="-exact-secondary-label"
 
 // One session log entry from app.ts: when, what, and why
 shape SessionLogEvent

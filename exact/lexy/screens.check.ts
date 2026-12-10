@@ -98,10 +98,9 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
     const list = box(initial, 'performance-recent-list');
     const launch = box(initial, 'perf-launch-row-timeToInteractive');
     assert(list.port, 'The leading list exposes its inset scrollport');
-    const heading = initial.nodes.find((candidate): boolean => candidate.props.text === 'This Launch');
-    assert(heading, 'This Launch is visible');
-    const headingBox = initial.boxes.find((candidate): boolean => candidate.id === heading.id);
-    assert(headingBox && headingBox.y >= list.port[1] + 15, 'This Launch clears the top safe area');
+    assert(initial.nodes.some((candidate): boolean => candidate.props.text === 'This Launch'), 'This Launch is visible');
+    // UIKit's grouped list places its first header, and the rows under it, below the scrollport's top
+    assert(launch.y >= list.port[1] + 15, `This Launch's rows clear the top safe area: ${launch.y} under ${list.port[1]}`);
     assert(launch.x >= list.port[0] + 15, 'The launch rows clear the leading safe area');
     assert(launch.x + launch.w <= list.port[0] + list.port[2] - 15, 'The launch rows clear the trailing safe area');
     if (unfolded) {
@@ -111,7 +110,9 @@ async function checkDeveloperPaneLayout(exact: string, root: string, directory: 
       // The trailing pane owns its insets too: its rows end on its own trailing margin, none beside the Duo's strip
       const medians = box(initial, 'performance-medians-list');
       assert(medians.port, 'The trailing list exposes its inset scrollport');
-      onTrailingMargin(box(initial, 'perf-median-timeToInteractive-row'), medians.port, 'The medians');
+      // UIKit's grouped list insets its cells itself, past the side bar's safe area: its scrollport is the whole pane
+      const median = box(initial, 'perf-median-timeToInteractive-row');
+      assert(median.x >= medians.port[0] + 15 && median.x + median.w <= medians.port[0] + medians.port[2] - 15, `The medians clear the trailing pane's edges: ${median.x}…${median.x + median.w} in ${medians.port[0]}…${medians.port[0] + medians.port[2]}`);
     } else {
       assert.equal(initial.navigation.collapseScroller, list.id, 'The leading list owns header collapse');
     }

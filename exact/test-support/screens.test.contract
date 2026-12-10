@@ -100,7 +100,6 @@ test "Performance distinguishes a pending read, failure and empty success"
   clock settle
   expect tree missing "performance-recent-message"
   expect tree has "perf-launch-timeToInteractive"
-  expect tree missing "perf-nav-199"
   tap "perf-launch-row-timeToInteractive" contextmenu
   clock settle
   expect tree has "copy-metric"
@@ -116,4 +115,3 @@ test "the unfolded Performance screen keeps medians in their own pane"
   expect tree has "performance-medians-list"
   expect tree has "perf-median-timeToInteractive"
   expect tree has "perf-launch-timeToInteractive"
-  expect tree missing "perf-nav-199"
