@@ -6,6 +6,8 @@ import MapKit
 import UIKit
 
 final class LexyModule: ExactModule {
+    nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyStorage.request }
+
     override class var views: [String: ExactNativeFactory] {
         ["lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) }]
     }

@@ -1,8 +1,8 @@
 // HTTP and response decoding; @exact/oauth keeps the Lexus session. Contract
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
-import type { Database, NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue, Storage } from './app.contract.d.ts';
-import { sessionStore } from './services';
+import type { NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
+import { bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
@@ -550,8 +550,7 @@ let prepared: Promise<void> | null = null;
 let dbTurn: Promise<unknown> = Promise.resolve();
 
 async function withDb<T>(work: (db: Database) => Promise<T>): Promise<T> {
-  const storage = hostStorage;
-  if (!storage) throw new Error('This host gives Lexy no storage.');
+  const storage = hostStorage ?? bundledStorage;
   const turn = dbTurn.then(async () => {
     prepared ??= prepare(storage).catch(e => {
       prepared = null;

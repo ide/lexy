@@ -1,3 +1,4 @@
+import type { SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import type { OAuthStore } from './oauth';
 
 declare function __exact_turn_host(operation: string, payload: string): string;
@@ -15,5 +16,55 @@ export const sessionStore: OAuthStore = {
   },
   forget(name: string): void {
     __exact_turn_host('secret.forget', JSON.stringify({ name }));
+  },
+};
+
+export interface LexyDatabase {
+  query(sql: string, params?: SQLValue[]): Promise<SQLRows>;
+  execute(sql: string, params?: SQLValue[]): Promise<unknown>;
+  transaction(commands: SQLCommand[]): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+export interface LexyStorage {
+  sqlite: { open(path: string): Promise<LexyDatabase> };
+  fs: {
+    readdir(path: string): Promise<string[]>;
+    readFile(path: string): Promise<ArrayBuffer>;
+    rm(path: string): Promise<void>;
+  };
+}
+
+export const bundledStorage: LexyStorage = {
+  sqlite: {
+    async open(path: string): Promise<LexyDatabase> {
+      if (path !== 'app:/data/lexy.db') {
+        throw new Error('Lexy can only open its declared database. Check the storage path.');
+      }
+      // Each request owns its connection through commit or rollback.
+      return {
+        async query(sql: string, params?: SQLValue[]): Promise<SQLRows> {
+          return JSON.parse(__exact_turn_host('database.query', JSON.stringify({ sql, params })));
+        },
+        async execute(sql: string, params?: SQLValue[]): Promise<void> {
+          __exact_turn_host('database.write', JSON.stringify([{ sql, params }]));
+        },
+        async transaction(commands: SQLCommand[]): Promise<void> {
+          __exact_turn_host('database.write', JSON.stringify(commands));
+        },
+        async close(): Promise<void> {},
+      };
+    },
+  },
+  fs: {
+    async readdir(path: string): Promise<string[]> {
+      return JSON.parse(__exact_turn_host('legacy.list', path));
+    },
+    async readFile(path: string): Promise<ArrayBuffer> {
+      return new Uint8Array(JSON.parse(__exact_turn_host('legacy.read', path))).buffer;
+    },
+    async rm(path: string): Promise<void> {
+      __exact_turn_host('legacy.remove', path);
+    },
   },
 };
