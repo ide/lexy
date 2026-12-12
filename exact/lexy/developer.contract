@@ -14,139 +14,154 @@ use exactVersion from "./exact-version.contract"
 
 // This device's own Observe metrics (Exact's modules/observe keeps them for 7
 // days before and after sending; app.ts reads them through the native module).
-shape ObservedMetric
-  session: string
-  time: number
-  category: string
-  name: string
-  value: number
-  route: string
-  sent: bool
-  trace: string
+type ObservedMetric = {
+  session: string,
+  time: number,
+  category: string,
+  name: string,
+  value: number,
+  route: string,
+  sent: bool,
+  trace: string,
   // The launch's phases (Observe's exact.phase.*) and each item that held
   // TTI with its span, ms from process start (exact.tti.items).
-  phases: string
-  items: string
+  phases: string,
+  items: string,
   // Batches that still changed the screen after nothing was loading.
-  changes: string
+  changes: string,
   // TTR and TTI again from process start (the kernel's), on the launch's TTI.
-  fromStart: string
+  fromStart: string,
   // A screen's render step by step: route change, commit, frame.
-  steps: string
+  steps: string,
+}
 
-shape ObservedSummary
-  name: string
-  count: number
-  median: number
+type ObservedSummary = {
+  name: string,
+  count: number,
+  median: number,
+}
 
 // Clear's answer: what is recorded so far is hidden from Performance.
-shape ObservedCleared
-  ok: bool
-  clearedAt: number
+type ObservedCleared = {
+  ok: bool,
+  clearedAt: number,
+}
 
-shape Observed
-  ok: bool
-  session: string
+type Observed = {
+  ok: bool,
+  session: string,
   // The newest launch with its startup marks (the one running may not have
   // reported them yet: TTI waits for the first settled frame).
-  launch: string
+  launch: string,
   // That launch's marks: launch, TTR, then TTI.
-  latest: ObservedMetric[]
-  metrics: ObservedMetric[]
-  summary: ObservedSummary[]
+  latest: ObservedMetric[],
+  metrics: ObservedMetric[],
+  summary: ObservedSummary[],
+}
 
 // The pill: what was measured. TTR is the first frame; TTI the first frame
 // with nothing loading. A screen's TTR is cold for a new screen, warm for one
 // shown before (back, a tab seen before).
-fn metricPill(name: string): string = name == "coldLaunchTime" or name == "warmLaunchTime" ? "LAUNCH" : (name == "cold_ttr" ? "COLD TTR" : (name == "warm_ttr" ? "WARM TTR" : (name == "timeToFirstRender" or name == "ttr" ? "TTR" : (name == "timeToInteractive" or name == "tti" ? "TTI" : (name == "download_time" or name == "downloadTime" ? "UPDATE" : name)))))
+fn metricPill(name: string) -> string = name == "coldLaunchTime" || name == "warmLaunchTime" ? "LAUNCH" : (name == "cold_ttr" ? "COLD TTR" : (name == "warm_ttr" ? "WARM TTR" : (name == "timeToFirstRender" || name == "ttr" ? "TTR" : (name == "timeToInteractive" || name == "tti" ? "TTI" : (name == "download_time" || name == "downloadTime" ? "UPDATE" : name)))))
 // Beside the pill, in monospace: the route, or which kind of launch.
-fn metricWhere(name: string, route: string): string = name == "coldLaunchTime" ? "cold" : (name == "warmLaunchTime" ? "warm" : (route == "" ? "launch" : route))
-fn milliseconds(seconds: number): string = `${floor(seconds * 1000 + 0.5)} ms`
+fn metricWhere(name: string, route: string) -> string = name == "coldLaunchTime" ? "cold" : (name == "warmLaunchTime" ? "warm" : (route == "" ? "launch" : route))
+fn milliseconds(seconds: number) -> string = `${floor(seconds * 1000 + 0.5)} ms`
 
-fn metricReport(m: ObservedMetric, utcOffset: number): string = [exactTime(m.time * 1000, utcOffset), milliseconds(m.value), m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`].filter(line => line != "").join("\n")
+fn metricReport(m: ObservedMetric, utcOffset: number) -> string = [exactTime(m.time * 1000, utcOffset), milliseconds(m.value), m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`].filter(line => line != "").join("\n")
 
 // What the binary knows about its own delivery (Exact LLP 1030 D7), answered
 // by the runner from the update store.
-shape Delivery
-  stream: string
-  seq: number
-  embeddedSeq: number
-  staged: bool
-  sunset: string
-  interpreted: string[]
-  compatibilityId: string
+type Delivery = {
+  stream: string,
+  seq: number,
+  embeddedSeq: number,
+  staged: bool,
+  sunset: string,
+  interpreted: string[],
+  compatibilityId: string,
+}
 
 // data-state.ts DATA_STATE_OPTIONS, in display order.
-fn dataStateTitle(kind: string): string = kind == "live" ? "Live" : (kind == "loading" ? "Loading skeleton" : (kind == "offline-cached" ? "Offline — cached data" : (kind == "offline-empty" ? "Offline — no cache" : (kind == "error-cached" ? "Fetch error — cached data" : (kind == "error-empty" ? "Fetch error — no cache" : "No vehicle on account")))))
-fn dataStateDetail(kind: string): string = kind == "live" ? "Use the real Lexus data — no override." : (kind == "loading" ? "Hold the first-load skeleton." : (kind == "offline-cached" ? "Show the last-seen dashboard behind the offline banner." : (kind == "offline-empty" ? "Offline before anything was ever loaded." : (kind == "error-cached" ? "Show the last-seen dashboard behind the refresh-failed banner." : (kind == "error-empty" ? "Force the full-screen “Vehicle data unavailable” error." : "Force the “No vehicle found” empty state.")))))
+fn dataStateTitle(kind: string) -> string = kind == "live" ? "Live" : (kind == "loading" ? "Loading skeleton" : (kind == "offline-cached" ? "Offline — cached data" : (kind == "offline-empty" ? "Offline — no cache" : (kind == "error-cached" ? "Fetch error — cached data" : (kind == "error-empty" ? "Fetch error — no cache" : "No vehicle on account")))))
+fn dataStateDetail(kind: string) -> string = kind == "live" ? "Use the real Lexus data — no override." : (kind == "loading" ? "Hold the first-load skeleton." : (kind == "offline-cached" ? "Show the last-seen dashboard behind the offline banner." : (kind == "offline-empty" ? "Offline before anything was ever loaded." : (kind == "error-cached" ? "Show the last-seen dashboard behind the refresh-failed banner." : (kind == "error-empty" ? "Force the full-screen “Vehicle data unavailable” error." : "Force the “No vehicle found” empty state.")))))
 
 // preview-lexus-backend.ts PREVIEW_SCENARIOS.
-fn scenarioTitle(id: string): string = id == "success-multi" ? "Success · Email or SMS" : (id == "success-single" ? "Success · Single Method" : (id == "wrong-password" ? "Error · Wrong Password" : (id == "wrong-code" ? "Error · Invalid Code" : "Error · Network Failure")))
-fn scenarioDetail(id: string): string = id == "success-multi" ? "Two verification methods offered — the full happy path." : (id == "success-single" ? "One method only — the flow skips the picker straight to the code." : (id == "wrong-password" ? "Lexus rejects the credentials." : (id == "wrong-code" ? "Lexus rejects the verification code." : "Requests never reach Lexus.")))
-fn scenarioSymbol(id: string): string = id == "success-multi" ? "checkmark.seal.fill" : (id == "success-single" ? "checkmark.seal" : (id == "wrong-password" ? "xmark.octagon.fill" : (id == "wrong-code" ? "xmark.octagon" : "wifi.slash")))
+fn scenarioTitle(id: string) -> string = id == "success-multi" ? "Success · Email or SMS" : (id == "success-single" ? "Success · Single Method" : (id == "wrong-password" ? "Error · Wrong Password" : (id == "wrong-code" ? "Error · Invalid Code" : "Error · Network Failure")))
+fn scenarioDetail(id: string) -> string = id == "success-multi" ? "Two verification methods offered — the full happy path." : (id == "success-single" ? "One method only — the flow skips the picker straight to the code." : (id == "wrong-password" ? "Lexus rejects the credentials." : (id == "wrong-code" ? "Lexus rejects the verification code." : "Requests never reach Lexus.")))
+fn scenarioSymbol(id: string) -> string = id == "success-multi" ? "checkmark.seal.fill" : (id == "success-single" ? "checkmark.seal" : (id == "wrong-password" ? "xmark.octagon.fill" : (id == "wrong-code" ? "xmark.octagon" : "wifi.slash")))
 
 // A label and its value on one grouped row; the value can be copied.
-component FactRow
-  props
+component FactRow:
+  props:
     label: string
     value: string
     id: string
-  view
-    row padding=16 justify-content="space-between" align-items="center" gap=16
+  view:
+    row padding=16 justify-content="space-between" align-items="center" gap=16:
       text label font-size=17 flex-shrink=0
-      text value testId=id font-size=17 color="-exact-secondary-label" flex-shrink=1 min-width=0 overflow="hidden" white-space="nowrap" text-overflow="ellipsis" user-select="text"
+      text value testId=id
+        font-size=17
+        color="-exact-secondary-label"
+        flex-shrink=1
+        min-width=0
+        overflow="hidden"
+        white-space="nowrap"
+        text-overflow="ellipsis"
+        user-select="text"
 
-component Divider
-  view
+component Divider:
+  view:
     box height=0.5 margin-left=16 background-color="-exact-separator"
 
 // A choice among several: the title over what it does, checked when chosen.
-component ChoiceRow
-  props
+component ChoiceRow:
+  props:
     title: string
     detail: string
     chosen: bool
     press: action
     id: string
-  view
-    button text-align="left" press=press testId=id aria-selected=chosen display="flex"
-      row gap=12 padding=16 align-items="center" width="100%" box-sizing="border-box"
-        column flex=1 min-width=0 gap=2
+  view:
+    button text-align="left" press=press testId=id aria-selected=chosen display="flex":
+      row gap=12 padding=16 align-items="center" width="100%" box-sizing="border-box":
+        column flex=1 min-width=0 gap=2:
           text title font-size=17 color="-exact-label"
           text detail font-size=13 color="-exact-secondary-label"
-        box width=20 height=20
-          if chosen
-            image "symbol:icon.checkmark" font-size=17 font-weight=600 color="AccentColor" object-fit="scale-down" width=20 height=20
+        box width=20 height=20:
+          if chosen:
+            image "symbol:icon.checkmark" font-size=17
+              font-weight=600
+              color="AccentColor"
+              object-fit="scale-down"
+              width=20
+              height=20
 
 // One content tree: stack on a phone, independently scroll each pane when expanded.
-// Expanded, each pane is a content owner of its own, which UIKit can set beside
-// the Duo's strip rather than under it, so a pane pads to its own layout
-// margins, kept through each box down to the one that pads.
-component DeveloperPanes
-  props
+component DeveloperPanes:
+  props:
     expanded: bool
     id: string
   slot
-  view
-    column id="screen-scroll" testId=`${id}-scroll` overflow-y=(expanded ? "visible" : "auto") overflow-x=(expanded ? "visible" : "hidden") flex=1 min-height=0 width="100%" box-sizing="border-box" -exact-preserves-superview-layout-margins="true" padding-left=(expanded ? "0px" : "var(--margin-left)") padding-right=(expanded ? "0px" : "var(--margin-right)")
-      column hatch="developer-panes" data-expanded=expanded testId=id -exact-preserves-superview-layout-margins="true" display="flex" flex-direction=(expanded ? "row" : "column") height=(expanded ? "100%" : "auto") width="100%" padding-bottom=(expanded ? "0px" : "16px") box-sizing="border-box"
+  view:
+    column id="screen-scroll" testId=`${id}-scroll` overflow-y=(expanded ? "visible" : "auto") overflow-x=(expanded ? "visible" : "hidden") flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left=(expanded ? "0px" : "max(16px, env(-exact-layout-margins-inset-left))") padding-right=(expanded ? "0px" : "max(16px, env(-exact-layout-margins-inset-right))"):
+      column hatch="developer-panes" data-expanded=expanded testId=id display="flex" flex-direction=(expanded ? "row" : "column") height=(expanded ? "100%" : "auto") width="100%" padding-bottom=(expanded ? "0px" : "16px") box-sizing="border-box":
         children
 
-component DeveloperPane
-  props
+component DeveloperPane:
+  props:
     expanded: bool
     first: bool
     id: string
   slot
-  view
-    column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id -exact-preserves-superview-layout-margins="true" flex=(expanded ? "1 1 0%" : "none") min-width=0 min-height=0 box-sizing="border-box" height=(expanded ? "100%" : "auto") overflow-y=(expanded ? "auto" : "visible") overflow-x=(expanded ? "hidden" : "visible")
-      column gap=24 -exact-preserves-superview-layout-margins="true" padding-left=(expanded ? (first ? "var(--exact-layout-margins-inset-left, var(--margin-left))" : "16px") : "0px") padding-right=(expanded ? (first ? "16px" : "var(--exact-layout-margins-inset-right, var(--margin-right))") : "0px") padding-top=(expanded or first ? "16px" : "24px") padding-bottom=(expanded ? "16px" : "0px") box-sizing="border-box" width="100%"
+  view:
+    column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex=(expanded ? "1 1 0%" : "none") min-width=0 min-height=0 box-sizing="border-box" height=(expanded ? "100%" : "auto") overflow-y=(expanded ? "auto" : "visible") overflow-x=(expanded ? "hidden" : "visible"):
+      column gap=24 padding-left=(expanded ? (first ? "max(16px, env(-exact-layout-margins-inset-left))" : "16px") : "0px") padding-right=(expanded ? (first ? "16px" : "max(16px, env(-exact-layout-margins-inset-right))") : "0px") padding-top=(expanded || first ? "16px" : "24px") padding-bottom=(expanded ? "16px" : "0px") box-sizing="border-box" width="100%":
         children
 
 // update-diagnostics-screen.ios.tsx, for Exact's update store: what is
 // running, what it shipped with, and whether a newer bundle waits.
-component UpdatesScreen
-  props
+component UpdatesScreen:
+  props:
     wide: bool
     fold: string
     delivery: Delivery
@@ -154,108 +169,177 @@ component UpdatesScreen
     checked: bool
     check: action
     apply: action
-  derive expanded = fold == "across" or (wide and fold != "down")
-  view
-    DeveloperPanes(expanded=expanded, id="updates-panes")
-      DeveloperPane(expanded=expanded, first=true, id="updates-details")
-        column
+  derive expanded = fold == "across" || (wide && fold != "down")
+  view:
+    DeveloperPanes(expanded=expanded, id="updates-panes"):
+      DeveloperPane(expanded=expanded, first=true, id="updates-details"):
+        column:
           SectionHeader(title="Running")
-          column class=Card
+          column class=Card:
             FactRow(label="Version", value=version, id="updates-version")
             Divider()
-            FactRow(label="Source", value=(delivery.seq > delivery.embeddedSeq ? "Downloaded update" : "Embedded in the build"), id="updates-source")
+            FactRow(
+              label="Source",
+              value=(delivery.seq > delivery.embeddedSeq ? "Downloaded update" : "Embedded in the build"),
+              id="updates-source"
+            )
             Divider()
             FactRow(label="Sequence", value=`${delivery.seq}`, id="updates-seq")
             Divider()
-            FactRow(label="Embedded sequence", value=`${delivery.embeddedSeq}`, id="updates-embedded-seq")
+            FactRow(
+              label="Embedded sequence",
+              value=`${delivery.embeddedSeq}`,
+              id="updates-embedded-seq"
+            )
           SectionFooter(words=`Built with Exact ${exactVersion()}.`)
-        column
+        column:
           SectionHeader(title="Stream")
-          column class=Card
+          column class=Card:
             FactRow(label="Stream", value=delivery.stream, id="updates-stream")
             Divider()
-            FactRow(label="Compatibility", value=(delivery.compatibilityId != "" ? delivery.compatibilityId : "—"), id="updates-compat")
+            FactRow(
+              label="Compatibility",
+              value=(delivery.compatibilityId != "" ? delivery.compatibilityId : "—"),
+              id="updates-compat"
+            )
             Divider()
-            FactRow(label="Interpreted", value=(delivery.interpreted.length == 0 ? "None" : delivery.interpreted.join(", ")), id="updates-interpreted")
+            FactRow(
+              label="Interpreted",
+              value=(delivery.interpreted.length == 0 ? "None" : delivery.interpreted.join(", ")),
+              id="updates-interpreted"
+            )
           SectionFooter(words="Updates must match this build’s native code.")
-        if delivery.sunset != ""
-          column gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" testId="updates-sunset"
-            text "This build is being retired" font-size=15 font-weight=600 color="-exact-system-orange"
+        if delivery.sunset != "":
+          column gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" testId="updates-sunset":
+            text "This build is being retired" font-size=15
+              font-weight=600
+              color="-exact-system-orange"
             text delivery.sunset font-size=13 color="-exact-secondary-label"
-      DeveloperPane(expanded=expanded, first=false, id="updates-actions")
-        column
+      DeveloperPane(expanded=expanded, first=false, id="updates-actions"):
+        column:
           SectionHeader(title="Actions")
           // Rows of a card, each a native button with its symbol, as Copy Log
           // is, whose title and symbol UIKit fades together as it highlights;
           // Apply waits for a download
-          column class=Card
-            button text-align="left" press=check testId="updates-check" padding=16 display="flex"
+          column class=Card:
+            button text-align="left" press=check testId="updates-check" padding=16 display="flex":
               image "symbol:icon.arrow_triangle_2_circlepath"
               text "Check for Update" font-size=17 color="AccentColor"
             Divider()
-            button text-align="left" press=apply disabled=(not delivery.staged) testId="updates-apply" padding=16 display="flex"
+            button text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
               image "symbol:icon.arrow.down.circle.fill"
-              text "Apply Downloaded Update" font-size=17 color=(delivery.staged ? "AccentColor" : "-exact-tertiary-label")
-          SectionFooter(words=(checked and not delivery.staged ? "Checked for updates. Downloads appear here when ready." : "Updates download in the background and apply at the next launch. You can also apply a downloaded update now."))
+              text "Apply Downloaded Update" font-size=17
+                color=(delivery.staged ? "AccentColor" : "-exact-tertiary-label")
+          SectionFooter(
+            words=(checked && !delivery.staged ? "Checked for updates. Downloads appear here when ready." : "Updates download in the background and apply at the next launch. You can also apply a downloaded update now.")
+          )
 
 // data-state-screen.ios.tsx: one override at a time, Live by default and
 // after every launch (it lives in memory only).
-component DataStateScreen
-  props
+component DataStateScreen:
+  props:
     current: string
     choose: action
     apps: MapsApp
     provider: string
     clearMaps: action
-  view
-    scroll id="screen-scroll" testId="data-state-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll
-      SettingsColumn(id="data-state-column")
-        column
+  view:
+    scroll id="screen-scroll" testId="data-state-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+      SettingsColumn(id="data-state-column"):
+        column:
           SectionHeader(title="Data State")
-          column class=Card
-            ChoiceRow(title=dataStateTitle("live"), detail=dataStateDetail("live"), chosen=(current == "live"), press=choose("live"), id="data-state-live")
+          column class=Card:
+            ChoiceRow(
+              title=dataStateTitle("live"),
+              detail=dataStateDetail("live"),
+              chosen=(current == "live"),
+              press=choose("live"),
+              id="data-state-live"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("loading"), detail=dataStateDetail("loading"), chosen=(current == "loading"), press=choose("loading"), id="data-state-loading")
+            ChoiceRow(
+              title=dataStateTitle("loading"),
+              detail=dataStateDetail("loading"),
+              chosen=(current == "loading"),
+              press=choose("loading"),
+              id="data-state-loading"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("offline-cached"), detail=dataStateDetail("offline-cached"), chosen=(current == "offline-cached"), press=choose("offline-cached"), id="data-state-offline-cached")
+            ChoiceRow(
+              title=dataStateTitle("offline-cached"),
+              detail=dataStateDetail("offline-cached"),
+              chosen=(current == "offline-cached"),
+              press=choose("offline-cached"),
+              id="data-state-offline-cached"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("offline-empty"), detail=dataStateDetail("offline-empty"), chosen=(current == "offline-empty"), press=choose("offline-empty"), id="data-state-offline-empty")
+            ChoiceRow(
+              title=dataStateTitle("offline-empty"),
+              detail=dataStateDetail("offline-empty"),
+              chosen=(current == "offline-empty"),
+              press=choose("offline-empty"),
+              id="data-state-offline-empty"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("error-cached"), detail=dataStateDetail("error-cached"), chosen=(current == "error-cached"), press=choose("error-cached"), id="data-state-error-cached")
+            ChoiceRow(
+              title=dataStateTitle("error-cached"),
+              detail=dataStateDetail("error-cached"),
+              chosen=(current == "error-cached"),
+              press=choose("error-cached"),
+              id="data-state-error-cached"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("error-empty"), detail=dataStateDetail("error-empty"), chosen=(current == "error-empty"), press=choose("error-empty"), id="data-state-error-empty")
+            ChoiceRow(
+              title=dataStateTitle("error-empty"),
+              detail=dataStateDetail("error-empty"),
+              chosen=(current == "error-empty"),
+              press=choose("error-empty"),
+              id="data-state-error-empty"
+            )
             Divider()
-            ChoiceRow(title=dataStateTitle("no-vehicle"), detail=dataStateDetail("no-vehicle"), chosen=(current == "no-vehicle"), press=choose("no-vehicle"), id="data-state-no-vehicle")
-          SectionFooter(words="The override applies to the Status and Specs tabs, and resets to Live when the app relaunches.")
-        column
+            ChoiceRow(
+              title=dataStateTitle("no-vehicle"),
+              detail=dataStateDetail("no-vehicle"),
+              chosen=(current == "no-vehicle"),
+              press=choose("no-vehicle"),
+              id="data-state-no-vehicle"
+            )
+          SectionFooter(
+            words="The override applies to the Status and Specs tabs, and resets to Live when the app relaunches."
+          )
+        column:
           SectionHeader(title="Persisted State")
-          column class=Card
-            button text-align="left" press=clearMaps disabled=(provider == "") testId="clear-maps" padding=16 display="flex"
-              column gap=2 align-items="flex-start"
-                text "Clear Maps provider" font-size=17 color=(provider == "" ? "-exact-tertiary-label" : "-exact-system-red")
-                text (provider == "" ? "No saved provider" : `Currently ${mapsName(provider)}`) font-size=13 color="-exact-secondary-label"
-          SectionFooter(words="Forgetting it makes the next map hand-off pick the only app installed, or ask again.")
+          column class=Card:
+            button text-align="left" press=clearMaps disabled=(provider == "") testId="clear-maps" padding=16 display="flex":
+              column gap=2 align-items="flex-start":
+                text "Clear Maps provider" font-size=17
+                  color=(provider == "" ? "-exact-tertiary-label" : "-exact-system-red")
+                text (provider == "" ? "No saved provider" : `Currently ${mapsName(provider)}`) font-size=13
+                  color="-exact-secondary-label"
+          SectionFooter(
+            words="Forgetting it makes the next map hand-off pick the only app installed, or ask again."
+          )
 
 // login-preview-screen.ios.tsx: the real sign-in screen and step machine
 // against a mock tree; the session in the Keychain is never touched.
-component LoginScenarioChooser
-  props
+component LoginScenarioChooser:
+  props:
     chooseScenario: action
-  view
-    column id="scenario-chooser" popover="auto" role="alertdialog" aria-label="Preview Scenario" position="absolute"
-      button press=chooseScenario("success-multi") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-success-multi"
+  view:
+    column id="scenario-chooser" popover="auto" role="alertdialog" aria-label="Preview Scenario" position="absolute":
+      button press=chooseScenario("success-multi") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-success-multi":
         text scenarioTitle("success-multi")
-      button press=chooseScenario("success-single") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-success-single"
+      button press=chooseScenario("success-single") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-success-single":
         text scenarioTitle("success-single")
-      button press=chooseScenario("wrong-password") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-wrong-password"
+      button press=chooseScenario("wrong-password") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-wrong-password":
         text scenarioTitle("wrong-password")
-      button press=chooseScenario("wrong-code") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-wrong-code"
+      button press=chooseScenario("wrong-code") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-wrong-code":
         text scenarioTitle("wrong-code")
-      button press=chooseScenario("network-error") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-network-error"
+      button press=chooseScenario("network-error") popovertarget="scenario-chooser" popovertargetaction="hide" testId="scenario-network-error":
         text scenarioTitle("network-error")
 
-component LoginPreviewScreen
-  props
+component LoginPreviewScreen:
+  props:
     fold: string
     compact: bool
     scenario: string
@@ -281,137 +365,235 @@ component LoginPreviewScreen
     resend: action
     getLexusApp: action
     nextField: action
-  view
-    if not done or step != "credentials"
-      LockScreen(compact=compact, developer=false, step=step, email=email, password=password, code=code, error=error, busy=busy, spinner=spinner, info=info, choices=choices, prompt=prompt, setEmail=setEmail, setPassword=setPassword, setCode=setCode, signIn=signIn, choose=choose, verify=verify, resend=resend, tryDemo=runAgain, getLexusApp=getLexusApp, nextField=nextField, method=method, embedded=true, fold=fold, banner=scenarioTitle(scenario), bannerSymbol=scenarioSymbol(scenario))
-    if done and step == "credentials"
-      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll
-        FormColumn(fold=fold, id="preview-result-column")
-          column testId="preview-done" align-items="center" gap=12 padding=16
+  view:
+    if !done || step != "credentials":
+      LockScreen(
+        compact=compact,
+        developer=false,
+        step=step,
+        email=email,
+        password=password,
+        code=code,
+        error=error,
+        busy=busy,
+        spinner=spinner,
+        info=info,
+        choices=choices,
+        prompt=prompt,
+        setEmail=setEmail,
+        setPassword=setPassword,
+        setCode=setCode,
+        signIn=signIn,
+        choose=choose,
+        verify=verify,
+        resend=resend,
+        tryDemo=runAgain,
+        getLexusApp=getLexusApp,
+        nextField=nextField,
+        method=method,
+        embedded=true,
+        fold=fold,
+        banner=scenarioTitle(scenario),
+        bannerSymbol=scenarioSymbol(scenario)
+      )
+    if done && step == "credentials":
+      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll:
+        FormColumn(fold=fold, id="preview-result-column"):
+          column testId="preview-done" align-items="center" gap=12 padding=16:
             image "symbol:icon.checkmark.seal.fill" font-size=56 color="-exact-system-green"
             text "You’re Signed In" role="heading" aria-level=2 text-align="center"
-            text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." font-size=15 color="-exact-secondary-label" text-align="center"
-            text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` font-size=13 color="-exact-tertiary-label" text-align="center"
-            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" height=50 border-radius=25 padding-left=32 padding-right=32 margin-top=12 display="flex" align-items="center" justify-content="center"
+            text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." font-size=15
+              color="-exact-secondary-label"
+              text-align="center"
+            text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` font-size=13
+              color="-exact-tertiary-label"
+              text-align="center"
+            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" height=50 border-radius=25 padding-left=32 padding-right=32 margin-top=12 display="flex" align-items="center" justify-content="center":
               text "Run Again" font-size=17 font-weight=600 color="#ffffff"
 
 // eas-screen.ios.tsx: the project's pages on expo.dev, in Safari, where the
 // dashboard's session lives.
-component EasScreen
-  props
+component EasScreen:
+  props:
     open: action
-  view
-    scroll id="screen-scroll" testId="eas-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll
-      SettingsColumn(id="eas-column")
-        column
+  view:
+    scroll id="screen-scroll" testId="eas-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+      SettingsColumn(id="eas-column"):
+        column:
           SectionHeader(title="Dashboard")
-          column class=Card
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy") testId="eas-home" display="flex"
-              EasRow(symbol="house.fill", title="Project Home", subtitle="The project overview and its recent activity.")
+          column class=Card:
+            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy") testId="eas-home" display="flex":
+              EasRow(
+                symbol="house.fill",
+                title="Project Home",
+                subtitle="The project overview and its recent activity."
+              )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/observe") testId="eas-observe" display="flex"
-              EasRow(symbol="waveform.path.ecg", title="Observe", subtitle="Launch, render, and navigation metrics from real devices.")
+            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/observe") testId="eas-observe" display="flex":
+              EasRow(
+                symbol="waveform.path.ecg",
+                title="Observe",
+                subtitle="Launch, render, and navigation metrics from real devices."
+              )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/workflows") testId="eas-workflows" display="flex"
-              EasRow(symbol="flowchart.fill", title="Workflows", subtitle="The runs that build this Exact app.")
+            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/workflows") testId="eas-workflows" display="flex":
+              EasRow(
+                symbol="flowchart.fill",
+                title="Workflows",
+                subtitle="The runs that build this Exact app."
+              )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/builds") testId="eas-builds" display="flex"
-              EasRow(symbol="hammer.fill", title="Builds", subtitle="Native builds, their logs, and install links.")
-          SectionFooter(words="Opens expo.dev in Safari for @ide/lexy. You need to be signed in on the dashboard to see anything.")
+            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/builds") testId="eas-builds" display="flex":
+              EasRow(
+                symbol="hammer.fill",
+                title="Builds",
+                subtitle="Native builds, their logs, and install links."
+              )
+          SectionFooter(
+            words="Opens expo.dev in Safari for @ide/lexy. You need to be signed in on the dashboard to see anything."
+          )
 
 // A row that leaves the app: an external-link glyph, not a push chevron.
-component EasRow
-  props
+component EasRow:
+  props:
     symbol: string
     title: string
     subtitle: string
-  view
-    row gap=16 padding=16 align-items="center" width="100%" box-sizing="border-box"
-      image `symbol:icon.${symbol}` font-size=22 color="AccentColor" object-fit="scale-down" width=28 height=26
-      column flex=1 min-width=0 gap=2
+  view:
+    row gap=16 padding=16 align-items="center" width="100%" box-sizing="border-box":
+      image `symbol:icon.${symbol}` font-size=22
+        color="AccentColor"
+        object-fit="scale-down"
+        width=28
+        height=26
+      column flex=1 min-width=0 gap=2:
         text title font-size=17 font-weight=600 color="-exact-label"
         text subtitle font-size=13 font-weight=500 color="-exact-secondary-label"
-      image "symbol:icon.arrow.up.right.square" font-size=15 color="-exact-secondary-label" object-fit="scale-down" width=18 height=20
+      image "symbol:icon.arrow.up.right.square" font-size=15
+        color="-exact-secondary-label"
+        object-fit="scale-down"
+        width=18
+        height=20
 
 // A metric: its pill and route over when it was recorded, its value at the end. A grouped list's row: UIKit's cell
 // margins place it.
-component MetricRow
-  props
+component MetricRow:
+  props:
     name: string
     route: string
     detail: string
     value: string
     id: string
-  view
-    row justify-content="space-between" align-items="center" gap=12
-      column flex=1 min-width=0 gap=4
-        row align-items="center" gap=8
-          text metricPill(name) font-size=11 font-weight=700 color=(metricPill(name) == "TTI" ? "-exact-system-green" : (metricPill(name) == "WARM TTR" ? "-exact-system-orange" : (metricPill(name).includes("TTR") ? "-exact-system-blue" : "-exact-secondary-label"))) background-color="-exact-tertiary-fill" border-radius=6 padding-left=6 padding-right=6 padding-top=4 padding-bottom=4 text-box="trim-both cap alphabetic" flex-shrink=0
-          text metricWhere(name, route) font-family="ui-monospace" font-size=15 flex-shrink=1 min-width=0 overflow="hidden" white-space="nowrap" text-overflow="ellipsis"
+  view:
+    row justify-content="space-between" align-items="center" gap=12:
+      column flex=1 min-width=0 gap=4:
+        row align-items="center" gap=8:
+          text metricPill(name) font-size=11
+            font-weight=700
+            color=(metricPill(name) == "TTI" ? "-exact-system-green" : (metricPill(name) == "WARM TTR" ? "-exact-system-orange" : (metricPill(name).includes("TTR") ? "-exact-system-blue" : "-exact-secondary-label")))
+            background-color="-exact-tertiary-fill"
+            border-radius=6
+            padding-left=6
+            padding-right=6
+            padding-top=4
+            padding-bottom=4
+            text-box="trim-both cap alphabetic"
+            flex-shrink=0
+          text metricWhere(name, route) font-family="ui-monospace"
+            font-size=15
+            flex-shrink=1
+            min-width=0
+            overflow="hidden"
+            white-space="nowrap"
+            text-overflow="ellipsis"
         text detail font-size=13 color="-exact-secondary-label"
-      text value testId=id font-size=17 color="-exact-secondary-label" flex-shrink=0 font-variant-numeric="tabular-nums"
+      text value testId=id
+        font-size=17
+        color="-exact-secondary-label"
+        flex-shrink=0
+        font-variant-numeric="tabular-nums"
 
-shape PerformanceRow
-  key: string
-  id: string
-  name: string
-  route: string
-  detail: string
-  at: number
-  value: string
-  lines: string[]
-  report: string
+type PerformanceRow = {
+  key: string,
+  id: string,
+  name: string,
+  route: string,
+  detail: string,
+  at: number,
+  value: string,
+  lines: string[],
+  report: string,
+}
 
 // A section of the Performance list: its heading, its metrics and what follows them
-shape PerformanceSection
-  key: string
-  heading: string
-  rows: PerformanceRow[]
-  footer: string
+type PerformanceSection = {
+  key: string,
+  heading: string,
+  rows: PerformanceRow[],
+  footer: string,
+}
 
-fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: number): PerformanceRow = PerformanceRow(
+fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: number) -> PerformanceRow = PerformanceRow(
   key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, name=m.name, route=m.route,
   detail="Unknown time", at=m.time * 1000, value=milliseconds(m.value),
   lines=(launch ? [m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`] : [m.steps]).filter(line => line != ""),
-  report=(launch and m.name == "timeToInteractive" ? metricReport(m, utcOffset) : "")
+  report=(launch && m.name == "timeToInteractive" ? metricReport(m, utcOffset) : "")
 )
 
 // Leaves out a section with no rows: UIKit draws no card for it
-fn performanceSections(sections: PerformanceSection[]): PerformanceSection[] = sections.filter(s => s.rows.length > 0)
+fn performanceSections(sections: PerformanceSection[]) -> PerformanceSection[] = sections.filter(s => s.rows.length > 0)
 
-component PerformanceScreen
-  props
+component PerformanceScreen:
+  props:
     wide: bool
     fold: string
     observed: Observed
     loading: bool
     utcOffset: number
   state selectedReport = ""
-  action aimMetric(report: string)
+  action aimMetric(report: string):
     selectedReport = report
-  action copyMetric
+  action copyMetric:
     copyText(selectedReport)
-  derive expanded = fold == "across" or (wide and fold != "down")
-  derive navigation = observed.metrics.filter(m => m.session == observed.session and m.category == "navigation")
+  derive expanded = fold == "across" || (wide && fold != "down")
+  derive navigation = observed.metrics.filter(m => m.session == observed.session && m.category == "navigation")
   derive sent = observed.metrics.filter(m => m.sent).length
   derive launches = PerformanceSection(key="launch", heading=(observed.launch == observed.session ? "This Launch" : "Last Launch"), rows=observed.latest.map(m => performanceMetric(m, `perf-launch-${m.name}`, true, utcOffset)), footer="")
   derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer=`${sent} of ${observed.metrics.length} sent to Observe.`)
   derive screens = PerformanceSection(key="screens", heading="Screens", rows=navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, false, utcOffset)), footer="")
-  derive message = not observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.rows.length == 0 and screens.rows.length == 0 and medians.rows.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
+  derive message = !observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.rows.length == 0 && screens.rows.length == 0 && medians.rows.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
   derive leading = observed.ok ? performanceSections([launches]) : []
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
-  view
-    column hatch="developer-panes" data-expanded=expanded testId="performance-panes" -exact-preserves-superview-layout-margins="true" display="flex" flex-direction=(expanded ? "row" : "column") flex=1 min-height=0 width="100%" height="100%"
-      PerformanceList(sections=(expanded ? leading : leading.concat(trailing)), message=message, expanded=expanded, first=true, shown=true, utcOffset=utcOffset, id="performance-recent", aimMetric=aimMetric)
-      PerformanceList(sections=trailing, message="", expanded=expanded, first=false, shown=expanded, utcOffset=utcOffset, id="performance-medians", aimMetric=aimMetric)
-    column id="metric-menu" popover="auto" role="menu"
-      button press=copyMetric popovertarget="metric-menu" popovertargetaction="hide" testId="copy-metric"
+  view:
+    column hatch="developer-panes" data-expanded=expanded testId="performance-panes" display="flex" flex-direction=(expanded ? "row" : "column") flex=1 min-height=0 width="100%" height="100%":
+      PerformanceList(
+        sections=(expanded ? leading : leading.concat(trailing)),
+        message=message,
+        expanded=expanded,
+        first=true,
+        shown=true,
+        utcOffset=utcOffset,
+        id="performance-recent",
+        aimMetric=aimMetric
+      )
+      PerformanceList(
+        sections=trailing,
+        message="",
+        expanded=expanded,
+        first=false,
+        shown=expanded,
+        utcOffset=utcOffset,
+        id="performance-medians",
+        aimMetric=aimMetric
+      )
+    column id="metric-menu" popover="auto" role="menu":
+      button press=copyMetric popovertarget="metric-menu" popovertargetaction="hide" testId="copy-metric":
         text "Copy"
 
 // UIKit's inset grouped list: its cells draw each section's card and the lines between rows, and resize with the
 // window as a fold animates it
-component PerformanceList
-  props
+component PerformanceList:
+  props:
     shown: bool
     utcOffset: number
     sections: PerformanceSection[]
@@ -420,101 +602,125 @@ component PerformanceList
     first: bool
     id: string
     aimMetric: action
-  view
-    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` appearance="auto" listStyle="inset-grouped" visibility=(shown ? "visible" : "hidden") -exact-preserves-superview-layout-margins="true" flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%"
-      if message != ""
-        section
-          footer
+  view:
+    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` listStyle="inset-grouped" visibility=(shown ? "visible" : "hidden") flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%":
+      if message != "":
+        section:
+          footer:
             text message testId=`${id}-message`
-      for s in sections key=s.key
-        if s.footer != ""
-          section
-            header
+      for s in sections key=s.key:
+        if s.footer != "":
+          section:
+            header:
               text s.heading
-            for r in s.rows key=r.key
+            for r in s.rows key=r.key:
               PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
-            footer
+            footer:
               text s.footer
-        else
-          section
-            header
+        else:
+          section:
+            header:
               text s.heading
-            for r in s.rows key=r.key
+            for r in s.rows key=r.key:
               PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
 
 // A metric's row, with a launch's phases and waits under it; the launch's TTI row's menu copies its report
-component PerformanceRowView
-  props
+component PerformanceRowView:
+  props:
     r: PerformanceRow
     utcOffset: number
     aimMetric: action
-  view
-    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) user-select=(r.report != "" ? "none" : "text") contextmenu=aimMetric(r.report) contextPopover=(r.report != "" ? "metric-menu" : "")
-      column flex=1 min-width=0 gap=8
-        MetricRow(name=r.name, route=r.route, detail=(r.at > 0 ? exactTime(r.at, utcOffset) : r.detail), value=r.value, id=r.id)
-        for line in r.lines key=line
+  view:
+    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) user-select=(r.report != "" ? "none" : "text") contextmenu=aimMetric(r.report) contextPopover=(r.report != "" ? "metric-menu" : ""):
+      column flex=1 min-width=0 gap=8:
+        MetricRow(
+          name=r.name,
+          route=r.route,
+          detail=(r.at > 0 ? exactTime(r.at, utcOffset) : r.detail),
+          value=r.value,
+          id=r.id
+        )
+        for line in r.lines key=line:
           text line font-size=13 color="-exact-secondary-label"
 
 // One session log entry from app.ts: when, what, and why
-shape SessionLogEvent
-  at: number
-  kind: string
-  detail: string
+type SessionLogEvent = {
+  at: number,
+  kind: string,
+  detail: string,
+}
 
 // The session log, newest first, and what it says since the last sign-in
-shape SessionLog
-  ok: bool
-  signedInAt: number
-  refreshes: number
-  lastRefreshAt: number
-  events: SessionLogEvent[]
+type SessionLog = {
+  ok: bool,
+  signedInAt: number,
+  refreshes: number,
+  lastRefreshAt: number,
+  events: SessionLogEvent[],
+}
 
-fn sessionLogText(log: SessionLog, utcOffset: number): string = log.events.map((e, i) => `${exactTime(e.at, utcOffset)} [${e.at} ms]  ${e.kind}: ${e.detail}`).join("\n")
+fn sessionLogText(log: SessionLog, utcOffset: number) -> string = log.events.map((e, i) => `${exactTime(e.at, utcOffset)} [${e.at} ms]  ${e.kind}: ${e.detail}`).join("\n")
 
 // Session: the sign-in session now, and the log app.ts keeps of its refreshes,
 // failures and sign-outs, so a sign-out can be explained after it. Copy Log
 // hands on all of it.
-component SessionScreen
-  props
+component SessionScreen:
+  props:
     log: SessionLog
     loading: bool
     signedIn: bool
     expiresAt: number
     utcOffset: number
-  action copyLog
+  action copyLog:
     copyText(sessionLogText(log, utcOffset))
-  view
-    scroll id="screen-scroll" testId="session-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll
-      SettingsColumn(id="session-column")
-        column
+  view:
+    scroll id="screen-scroll" testId="session-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+      SettingsColumn(id="session-column"):
+        column:
           SectionHeader(title="Now")
-          column class=Card
+          column class=Card:
             FactRow(label="Signed in", value=(signedIn ? "Yes" : "No"), id="session-signed-in")
             Divider()
-            FactRow(label="Access token expires", value=(signedIn ? exactTime(expiresAt, utcOffset) : "Not signed in"), id="session-expires")
+            FactRow(
+              label="Access token expires",
+              value=(signedIn ? exactTime(expiresAt, utcOffset) : "Not signed in"),
+              id="session-expires"
+            )
             Divider()
-            FactRow(label="Last sign-in", value=(log.signedInAt > 0 ? exactTime(log.signedInAt, utcOffset) : "Not logged"), id="session-signed-in-at")
+            FactRow(
+              label="Last sign-in",
+              value=(log.signedInAt > 0 ? exactTime(log.signedInAt, utcOffset) : "Not logged"),
+              id="session-signed-in-at"
+            )
             Divider()
             FactRow(label="Refreshes since", value=`${log.refreshes}`, id="session-refreshes")
             Divider()
-            FactRow(label="Last refresh", value=(log.lastRefreshAt > 0 ? exactTime(log.lastRefreshAt, utcOffset) : "None"), id="session-last-refresh")
-        column
+            FactRow(
+              label="Last refresh",
+              value=(log.lastRefreshAt > 0 ? exactTime(log.lastRefreshAt, utcOffset) : "None"),
+              id="session-last-refresh"
+            )
+        column:
           SectionHeader(title="Log")
-          if not loading and log.events.length == 0
-            SectionFooter(words=(log.ok ? "Nothing logged yet." : "The session log is unavailable."))
-          if log.events.length > 0
-            column gap=20
-              column class=Card
-                button press=copyLog testId="copy-session-log" text-align="left" padding=16 display="flex"
+          if !loading && log.events.length == 0:
+            SectionFooter(
+              words=(log.ok ? "Nothing logged yet." : "The session log is unavailable.")
+            )
+          if log.events.length > 0:
+            column gap=20:
+              column class=Card:
+                button press=copyLog testId="copy-session-log" text-align="left" padding=16 display="flex":
                   image "symbol:icon.doc.on.clipboard"
                   text "Copy Log" font-size=17 color="AccentColor"
-              column class=Card
-                for e, i in log.events key=`${e.at}-${i}`
-                  column user-select="text" testId=`session-event-${i}`
-                    if i > 0
+              column class=Card:
+                for e, i in log.events key=`${e.at}-${i}`:
+                  column user-select="text" testId=`session-event-${i}`:
+                    if i > 0:
                       Divider()
-                    column padding=16 gap=2
+                    column padding=16 gap=2:
                       text e.kind font-size=17
                       text e.detail font-size=13 color="-exact-secondary-label"
                       text exactTime(e.at, utcOffset) font-size=13 color="-exact-secondary-label"
-          SectionFooter(words="Lexy keeps the last 200 session events and the last 100 diagnostics on this device, through sign-outs. A refresh token shows only as the first six hex digits of its SHA-256.")
+          SectionFooter(
+            words="Lexy keeps the last 200 session events and the last 100 diagnostics on this device, through sign-outs. A refresh token shows only as the first six hex digits of its SHA-256."
+          )

@@ -5,22 +5,19 @@ import type { Answer, Database, NativeModule, Overlay, Result, SQLCommand, SQLRo
 import { demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 export const appId = 'app.ide.lexy.exact';
-export const grants = [
-  'net.fetch https://login.lexusdriverslogin.com',
-  'net.fetch https://onecdn.telematicsct.com',
-  // A drive's demo token server (demo-tokens.ts), in development builds only
-  'development net.fetch http://127.0.0.1:4310',
-  'secret.keep lexy.lexus',
-  'secret.keep lexy.demo',
-  'secret.keep lexy.demo.session',
-  // The session builds before @exact/oauth kept, forgotten at the first launch (`session`)
-  'secret.keep lexy.session',
-  'secret.keep lexy.maps',
-  'sqlite.open app:/data/lexy.db',
-  // The files builds before the database kept, read once into it and removed
-  'fs.read app:/data/lexy',
-  'fs.write app:/data/lexy',
-].join('\n');
+// Include the loopback demo token server only in development
+// Keep the legacy session and file grants until their contents migrate
+export const grants = `net.fetch https://login.lexusdriverslogin.com
+net.fetch https://onecdn.telematicsct.com
+development net.fetch http://127.0.0.1:4310
+secret.keep lexy.lexus
+secret.keep lexy.demo
+secret.keep lexy.demo.session
+secret.keep lexy.session
+secret.keep lexy.maps
+sqlite.open app:/data/lexy.db
+fs.read app:/data/lexy
+fs.write app:/data/lexy`;
 
 const IDENTITY = 'https://login.lexusdriverslogin.com';
 const REALM = 'realms/root/realms/tmna-native';

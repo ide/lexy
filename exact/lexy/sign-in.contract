@@ -2,44 +2,48 @@
 use SafeScroll, trailingSegmentInset, lowerSegmentStart, accent from "./model.contract"
 
 // sign-in-copy.ts classifyDeliveryMethod: a method label's channel.
-fn channel(method: string): string = (method.includes("mail") or method.includes("Mail") or method.includes("E-mail")) ? "email" : ((method.includes("SMS") or method.includes("sms") or method.includes("Text") or method.includes("text") or method.includes("hone") or method.includes("obile") or method.includes("all")) ? "sms" : "unknown")
-fn heroSymbol(step: string, method: string): string = step == "choice" ? "lock.shield.fill" : (step == "otp" ? (channel(method) == "email" ? "envelope.fill" : (channel(method) == "sms" ? "message.fill" : "number")) : "key.fill")
-fn heroTitle(step: string, method: string): string = step == "choice" ? "Verify It's You" : (step == "otp" ? (channel(method) == "email" ? "Check Your Email" : (channel(method) == "sms" ? "Check Your Messages" : "Enter Your Code")) : "Welcome to Lexy")
+fn channel(method: string) -> string = (method.includes("mail") || method.includes("Mail") || method.includes("E-mail")) ? "email" : ((method.includes("SMS") || method.includes("sms") || method.includes("Text") || method.includes("text") || method.includes("hone") || method.includes("obile") || method.includes("all")) ? "sms" : "unknown")
+fn heroSymbol(step: string, method: string) -> string = step == "choice" ? "lock.shield.fill" : (step == "otp" ? (channel(method) == "email" ? "envelope.fill" : (channel(method) == "sms" ? "message.fill" : "number")) : "key.fill")
+fn heroTitle(step: string, method: string) -> string = step == "choice" ? "Verify It's You" : (step == "otp" ? (channel(method) == "email" ? "Check Your Email" : (channel(method) == "sms" ? "Check Your Messages" : "Enter Your Code")) : "Welcome to Lexy")
 // Hide server message keys; show prompts that read as prose
-fn readable(p: string): bool = p != "" and p.includes(" ")
-fn heroSubtitle(step: string, method: string, prompt: string): string = step == "choice" ? (readable(prompt) ? prompt : "Choose how you'd like to receive your verification code.") : (step == "otp" ? (channel(method) == "email" ? "Lexus will send you a verification code by email." : (channel(method) == "sms" ? "Lexus will send you a verification code by text message." : "Enter the verification code you received.")) : "Sign in with your Lexus account to see and control your vehicle.")
-fn choiceSymbol(method: string): string = channel(method) == "email" ? "envelope" : (channel(method) == "sms" ? "message" : "shield.lefthalf.filled")
+fn readable(p: string) -> bool = p != "" && p.includes(" ")
+fn heroSubtitle(step: string, method: string, prompt: string) -> string = step == "choice" ? (readable(prompt) ? prompt : "Choose how you'd like to receive your verification code.") : (step == "otp" ? (channel(method) == "email" ? "Lexus will send you a verification code by email." : (channel(method) == "sms" ? "Lexus will send you a verification code by text message." : "Enter the verification code you received.")) : "Sign in with your Lexus account to see and control your vehicle.")
+fn choiceSymbol(method: string) -> string = channel(method) == "email" ? "envelope" : (channel(method) == "sms" ? "message" : "shield.lefthalf.filled")
 // The accent, or grey while disabled: an authored colour keeps its look on a
 // disabled native button
-fn accentInk(disabled: bool): string = disabled ? "-exact-tertiary-label" : "AccentColor"
+fn accentInk(disabled: bool) -> string = disabled ? "-exact-tertiary-label" : "AccentColor"
 
 // Draw the mark inline for first paint, using semantic colors for light and dark modes
-component LexyMark
-  props
+component LexyMark:
+  props:
     size: number
-  view
-    svg testId="lexy-mark" aria-label="Lexy" role="img" width=size height=size flex-shrink=0 viewBox="148 163 744 744"
-      defs
-        linearGradient id="mark-metal" gradientUnits="userSpaceOnUse" x1=0 y1=163 x2=0 y2=906
+  view:
+    svg testId="lexy-mark" aria-label="Lexy" role="img" width=size height=size flex-shrink=0 viewBox="148 163 744 744":
+      defs:
+        linearGradient id="mark-metal" gradientUnits="userSpaceOnUse" x1=0 y1=163 x2=0 y2=906:
           stop offset=0 stop-color="-exact-label" stop-opacity=0.9
           stop offset=0.55 stop-color="-exact-label" stop-opacity=0.55
           stop offset=0.95 stop-color="-exact-label" stop-opacity=0.2
-        linearGradient id="mark-redline" gradientUnits="userSpaceOnUse" x1=878 y1=540 x2=750 y2=809
+        linearGradient id="mark-redline" gradientUnits="userSpaceOnUse" x1=878 y1=540 x2=750 y2=809:
           stop offset=0 stop-color="-exact-system-red" stop-opacity=0.7
           stop offset=1 stop-color="-exact-system-red" stop-opacity=0.12
-        linearGradient id="mark-glyph" gradientUnits="userSpaceOnUse" x1=0 y1=364 x2=0 y2=690
+        linearGradient id="mark-glyph" gradientUnits="userSpaceOnUse" x1=0 y1=364 x2=0 y2=690:
           stop offset=0 stop-color="-exact-label"
           stop offset=1 stop-color="-exact-label" stop-opacity=0.78
-      path d="M 436.58 896.58 A 371.30 371.30 0 1 1 705.19 212.92 L 692.33 235.29 A 345.50 345.50 0 1 0 442.38 871.44 Z" fill="url(#mark-metal)"
-      path d="M 706.31 213.57 A 371.30 371.30 0 0 1 891.39 531.56 L 865.59 531.78 A 345.50 345.50 0 0 0 693.37 235.89 Z" fill="-exact-system-red"
-      path d="M 891.36 539.98 A 371.30 371.30 0 0 1 758.77 819.23 L 742.18 799.47 A 345.50 345.50 0 0 0 865.57 539.62 Z" fill="url(#mark-redline)"
-      path d="M 505.19 370.66 A 14.00 14.00 0 0 1 517.45 363.99 L 592.07 365.79 A 5.00 5.00 0 0 1 596.18 373.46 L 440.06 620.08 A 12.00 12.00 0 0 0 450.20 638.50 L 742.55 638.50 A 4.00 4.00 0 0 1 745.22 645.48 L 697.02 688.72 A 5.00 5.00 0 0 1 693.69 690.00 L 394.90 690.00 A 48.00 48.00 0 0 1 354.00 616.88 Z" fill="url(#mark-glyph)"
+      path d="M 436.58 896.58 A 371.30 371.30 0 1 1 705.19 212.92 L 692.33 235.29 A 345.50 345.50 0 1 0 442.38 871.44 Z"
+        fill="url(#mark-metal)"
+      path d="M 706.31 213.57 A 371.30 371.30 0 0 1 891.39 531.56 L 865.59 531.78 A 345.50 345.50 0 0 0 693.37 235.89 Z"
+        fill="-exact-system-red"
+      path d="M 891.36 539.98 A 371.30 371.30 0 0 1 758.77 819.23 L 742.18 799.47 A 345.50 345.50 0 0 0 865.57 539.62 Z"
+        fill="url(#mark-redline)"
+      path d="M 505.19 370.66 A 14.00 14.00 0 0 1 517.45 363.99 L 592.07 365.79 A 5.00 5.00 0 0 1 596.18 373.46 L 440.06 620.08 A 12.00 12.00 0 0 0 450.20 638.50 L 742.55 638.50 A 4.00 4.00 0 0 1 745.22 645.48 L 697.02 688.72 A 5.00 5.00 0 0 1 693.69 690.00 L 394.90 690.00 A 48.00 48.00 0 0 1 354.00 616.88 Z"
+        fill="url(#mark-glyph)"
 
 // Show the request's spinner next to the button, outside it, so the button keeps
 // its size (Apple HIG, Progress indicators: a spinner next to a control, with no
 // label)
-component PrimaryButton
-  props
+component PrimaryButton:
+  props:
     label: string
     disabled: bool
     // The control that shows a spinner
@@ -48,45 +52,45 @@ component PrimaryButton
     activity: string
     press: action
     id: string
-  view
-    box position="relative" align-self="center"
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" padding="12px 28px" display="flex" flex-direction="row" align-items="center" justify-content="center"
+  view:
+    box position="relative" align-self="center":
+      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" padding="12px 28px" display="flex" flex-direction="row" align-items="center" justify-content="center":
         text label font-size=17 font-weight=600
-      if spinner == id
-        row position="absolute" top=0 bottom=0 left="100%" padding-left=12 align-items="center" pointer-events="none"
+      if spinner == id:
+        row position="absolute" top=0 bottom=0 left="100%" padding-left=12 align-items="center" pointer-events="none":
           // In the secondary label's grey: the accent reads as an alert here
           progress testId=`${id}-spinner` aria-label=activity color="-exact-secondary-label"
 
 // Show the request's spinner before the button, which sits at the trailing edge
-component SecondaryButton
-  props
+component SecondaryButton:
+  props:
     label: string
     disabled: bool
     spinner: string
     activity: string
     press: action
     id: string
-  view
-    box position="relative"
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="plain" min-height=44 padding-left=8 padding-right=8 display="flex" flex-direction="row" align-items="center" justify-content="center"
+  view:
+    box position="relative":
+      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="plain" min-height=44 padding-left=8 padding-right=8 display="flex" flex-direction="row" align-items="center" justify-content="center":
         text label font-size=15 font-weight=600 color=accentInk(disabled) white-space="normal"
-      if spinner == id
-        row position="absolute" top=0 bottom=0 right="100%" padding-right=4 align-items="center" pointer-events="none"
+      if spinner == id:
+        row position="absolute" top=0 bottom=0 right="100%" padding-right=4 align-items="center" pointer-events="none":
           progress testId=`${id}-spinner` aria-label=activity color="-exact-secondary-label"
 
-component Notice
-  props
+component Notice:
+  props:
     id: string
     symbol: string
     tint: string
     message: string
-  view
-    row testId=id gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center"
+  view:
+    row testId=id gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center":
       image `symbol:icon.${symbol}` font-size=18 color=tint
       text message font-size=13 font-weight=500 color="-exact-label" flex=1 min-width=0
 
-component LockScreen
-  props
+component LockScreen:
+  props:
     step: string
     email: string
     password: string
@@ -123,80 +127,188 @@ component LockScreen
     bannerSymbol: string
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
-  view
+  view:
     // The bands above and below that no bar clears: none natively, where the route is laid out clear of them,
     // and the browser's insets on the web
-    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" --band-top="var(--exact-safe-area-inset-top)" --band-bottom="var(--exact-safe-area-inset-bottom)" class=SafeScroll
+    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll:
       // Fill the width on a wide display, and keep the form in one segment on a
       // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (compact ? "16px" : (embedded ? "24px" : "calc(var(--band-top) + 64px)"))) padding-bottom=(embedded ? "16px" : "calc(var(--band-bottom) + 16px)") gap=(compact ? 16 : 24)
-        if banner != ""
-          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center"
+      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + 64px)"))) padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(compact ? 16 : 24):
+        if banner != "":
+          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
             image `symbol:sf/${bannerSymbol}` font-size=13 color="-exact-system-blue"
             text `Preview · ${banner}` font-size=13 font-weight=600 color="-exact-secondary-label"
         // Hero: the step's symbol, title and what to do.
-        column align-items="center" gap=8
-          if step == "credentials"
+        column align-items="center" gap=8:
+          if step == "credentials":
             LexyMark(size=76)
-          if step != "credentials"
-            image `symbol:icon.${heroSymbol(step, method)}` font-size=44 color=accent() margin-bottom=4
-          text heroTitle(step, method) testId="sign-in-title" role="heading" aria-level=(embedded ? 2 : 1) text-align="center"
-          text heroSubtitle(step, method, prompt) testId="sign-in-subtitle" font-size=15 color="-exact-secondary-label" text-align="center" padding-left=8 padding-right=8
-        if step == "credentials"
+          if step != "credentials":
+            image `symbol:icon.${heroSymbol(step, method)}` font-size=44
+              color=accent()
+              margin-bottom=4
+          text heroTitle(step, method) testId="sign-in-title"
+            role="heading"
+            aria-level=(embedded ? 2 : 1)
+            text-align="center"
+          text heroSubtitle(step, method, prompt) testId="sign-in-subtitle"
+            font-size=15
+            color="-exact-secondary-label"
+            text-align="center"
+            padding-left=8
+            padding-right=8
+        if step == "credentials":
           // A section, so the keyboard's reveal of a focused field keeps the
           // rest of it above the keys: the password, then Sign In
-          section display="flex" flex-direction="column" gap=16
+          section display="flex" flex-direction="column" gap=16:
             // The group is the fields' look, so each is a bare box
             // (appearance="none": no default field border).
-            column border-radius=16 background-color="-exact-secondary-grouped-background" overflow="hidden"
-              input hatch="login-field" appearance="none" value=email input=setEmail type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus=true autocomplete="username" disabled=busy submit=nextField enterkeyhint="next" placeholder="Email" id="email" testId="email" box-sizing="border-box" width="100%" padding=16 font-size=17 color="-exact-label"
+            column border-radius=16 background-color="-exact-secondary-grouped-background" overflow="hidden":
+              input hatch="login-field"
+                appearance="none"
+                value=email
+                input=setEmail
+                type="email"
+                inputmode="email"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                autofocus=true
+                autocomplete="username"
+                disabled=busy
+                submit=nextField
+                enterkeyhint="next"
+                aria-label="Email" placeholder="Email"
+                id="email"
+                testId="email"
+                box-sizing="border-box"
+                width="100%"
+                padding=16
+                font-size=17
+                color="-exact-label"
               box height=0.5 margin-left=16 background-color="-exact-separator"
-              input hatch="login-field" appearance="none" value=password input=setPassword submit=signIn type="password" id="password" autocomplete="current-password" enterkeyhint="go" disabled=busy placeholder="Password" testId="password" box-sizing="border-box" width="100%" padding=16 font-size=17 color="-exact-label"
-            PrimaryButton(label="Sign In", disabled=(email.trim() == "" or password == "" or busy), spinner=spinnerAt, activity="Signing in", press=signIn, id="sign-in-button")
-        if step == "choice"
+              input hatch="login-field"
+                appearance="none"
+                value=password
+                input=setPassword
+                submit=signIn
+                type="password"
+                id="password"
+                autocomplete="current-password"
+                enterkeyhint="go"
+                disabled=busy
+                aria-label="Password" placeholder="Password"
+                testId="password"
+                box-sizing="border-box"
+                width="100%"
+                padding=16
+                font-size=17
+                color="-exact-label"
+            PrimaryButton(
+              label="Sign In",
+              disabled=(email.trim() == "" || password == "" || busy),
+              spinner=spinnerAt,
+              activity="Signing in",
+              press=signIn,
+              id="sign-in-button"
+            )
+        if step == "choice":
           // One width for every method, however many and however long, capped
           // in rem so the cap grows with the text size; a delivery address wraps
-          column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center"
-            for m, i in choices key=m
-              button press=choose(i) disabled=busy testId=`method-${i}` width="100%" appearance="auto" buttonStyle="tinted" accent-color="AccentColor" min-height=50 padding=16 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12
-                image `symbol:icon.${choiceSymbol(m)}` font-size=17 -exact-tint-color=accentInk(busy)
+          column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
+            for m, i in choices key=m:
+              button press=choose(i) disabled=busy testId=`method-${i}` width="100%" appearance="auto" buttonStyle="tinted" accent-color="AccentColor" min-height=50 padding=16 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
+                image `symbol:icon.${choiceSymbol(m)}` font-size=17
+                  -exact-tint-color=accentInk(busy)
                 text m font-size=17 font-weight=600 color=accentInk(busy) white-space="normal"
             // Centre the spinner below the methods, in the gap above the next
             // line (the column's gap and the footnote's 8 px top padding),
             // where it covers no method at any width
-            if spinnerAt == "method-actions"
-              row position="absolute" top="100%" left=0 right=0 height=(compact ? 24 : 32) justify-content="center" align-items="center" pointer-events="none"
-                progress testId="method-actions-spinner" aria-label="Sending your code" color="-exact-secondary-label"
-        if step == "otp"
+            if spinnerAt == "method-actions":
+              row position="absolute" top="100%" left=0 right=0 height=(compact ? 24 : 32) justify-content="center" align-items="center" pointer-events="none":
+                progress testId="method-actions-spinner"
+                  aria-label="Sending your code"
+                  color="-exact-secondary-label"
+        if step == "otp":
           // A section, so the keyboard's reveal of the code keeps Resend Code
           // and Verify above the keys
-          section display="flex" flex-direction="column" gap=16
+          section display="flex" flex-direction="column" gap=16:
             // Resend Code under the field at its trailing edge; Back returns to
             // the method choice, so the step needs no link of its own for that
-            column
-              input hatch="login-field" appearance="none" value=code input=setCode submit=verify inputmode="numeric" autocomplete="one-time-code" autocorrect="off" autofocus=true enterkeyhint="done" disabled=busy placeholder="Verification Code" id="code" testId="code" box-sizing="border-box" width="100%" padding=16 border-radius=16 background-color="-exact-secondary-grouped-background" font-size=17 color="-exact-label"
-              row testId="verification-actions" justify-content="flex-end" padding-right=8
-                SecondaryButton(label="Resend Code", disabled=busy, spinner=spinnerAt, activity="Sending a new code", press=resend, id="resend")
-            PrimaryButton(label="Verify", disabled=(code.trim() == "" or busy), spinner=spinnerAt, activity="Checking your code", press=verify, id="verify-button")
-        if error != ""
-          Notice(id="sign-in-error", symbol="exclamationmark.triangle.fill", tint="-exact-system-orange", message=error)
-        if error == "" and info != ""
-          Notice(id="sign-in-info", symbol="checkmark.circle.fill", tint="-exact-system-green", message=info)
-        if step == "credentials"
+            column:
+              input hatch="login-field"
+                appearance="none"
+                value=code
+                input=setCode
+                submit=verify
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                autocorrect="off"
+                autofocus=true
+                enterkeyhint="done"
+                disabled=busy
+                aria-label="Verification Code" placeholder="Verification Code"
+                id="code"
+                testId="code"
+                box-sizing="border-box"
+                width="100%"
+                padding=16
+                border-radius=16
+                background-color="-exact-secondary-grouped-background"
+                font-size=17
+                color="-exact-label"
+              row testId="verification-actions" justify-content="flex-end" padding-right=8:
+                SecondaryButton(
+                  label="Resend Code",
+                  disabled=busy,
+                  spinner=spinnerAt,
+                  activity="Sending a new code",
+                  press=resend,
+                  id="resend"
+                )
+            PrimaryButton(
+              label="Verify",
+              disabled=(code.trim() == "" || busy),
+              spinner=spinnerAt,
+              activity="Checking your code",
+              press=verify,
+              id="verify-button"
+            )
+        if error != "":
+          Notice(
+            id="sign-in-error",
+            symbol="exclamationmark.triangle.fill",
+            tint="-exact-system-orange",
+            message=error
+          )
+        if error == "" && info != "":
+          Notice(
+            id="sign-in-info",
+            symbol="checkmark.circle.fill",
+            tint="-exact-system-green",
+            message=info
+          )
+        if step == "credentials":
           // NewToLexusCallout: the account comes from Lexus's own app.
-          column testId="new-to-lexus" align-items="flex-start" gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background"
+          column testId="new-to-lexus" align-items="flex-start" gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background":
             text "New to Lexus?" font-size=13 font-weight=600 color="-exact-label"
-            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13 color="-exact-secondary-label"
+            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13
+              color="-exact-secondary-label"
             // Only the link is a control (sign-in-elements.ios.tsx). No padding:
             // UIKit's insets would space it apart from the lines above and the card's edge
-            button press=getLexusApp testId="get-lexus-app" appearance="auto" buttonStyle="plain" padding=0
+            button press=getLexusApp testId="get-lexus-app" appearance="auto" buttonStyle="plain" padding=0:
               text "Get the Lexus App" font-size=13 font-weight=600 color="AccentColor"
-        text "Your password and verification code go directly to Lexus. Lexy never saves them." font-size=13 font-weight=500 color="-exact-secondary-label" text-align="center" padding-top=8 padding-left=8 padding-right=8
+        text "Your password and verification code go directly to Lexus. Lexy never saves them." font-size=13
+          font-weight=500
+          color="-exact-secondary-label"
+          text-align="center"
+          padding-top=8
+          padding-left=8
+          padding-right=8
       // Not in Lexy: an in-memory Lexus, for trying the app without an
       // account. One tap signs in. In the corner, where the keyboard never
       // covers it, and last, so it is above the form. Shown on the first step
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
-      if developer and step == "credentials" and not embedded
-        button press=tryDemo disabled=busy testId="try-demo" appearance="auto" buttonStyle="plain" position="absolute" top="calc(var(--band-top) + 4px)" right="calc(var(--margin-right) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center"
+      if developer && step == "credentials" && !embedded:
+        button press=tryDemo disabled=busy testId="try-demo" appearance="auto" buttonStyle="plain" position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
           text "Try Demo" font-size=17 color=accentInk(busy)

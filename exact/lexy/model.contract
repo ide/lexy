@@ -5,281 +5,306 @@
 timeline Activity
 
 // The device's page facts (Exact's exactPage): online as navigator.onLine.
-shape Page
-  visibilityState: string
-  onLine: bool
-  canShare: bool
+type Page = {
+  visibilityState: string,
+  onLine: bool,
+  canShare: bool,
   // How the browser loaded the page (Navigation Timing's type: navigate,
   // reload, back_forward); "" in the native app. A page's load is the
   // fetch the person asked for, so it announces nothing.
-  navigationType: string
+  navigationType: string,
+}
 
 // The viewport's fold (Exact's exactViewport, the web's device-posture
 // and viewport segments: LLP 1078).
-shape Viewport
-  height: number
-  displayMode: string
-  prefersReducedMotion: bool
-  width: number
-  horizontalViewportSegments: number
-  verticalViewportSegments: number
+type Viewport = {
+  height: number,
+  displayMode: string,
+  prefersReducedMotion: bool,
+  width: number,
+  horizontalViewportSegments: number,
+  verticalViewportSegments: number,
+}
 
 // Distinguish side-by-side segments ("across") from stacked segments ("down")
-fn foldOf(v: Viewport): string = v.horizontalViewportSegments == 2 ? "across" : (v.verticalViewportSegments == 2 ? "down" : "")
+fn foldOf(v: Viewport) -> string = v.horizontalViewportSegments == 2 ? "across" : (v.verticalViewportSegments == 2 ? "down" : "")
 
 // A SafeScroll's content on a book fold keeps 16 points clear of the hinge:
 // a leading column's width, and a trailing column's offset past the grid's
 // 16-point gap
-fn leadingSegmentWidth(fold: string): string = fold == "across" ? "calc(env(viewport-segment-width 0 0) - var(--margin-left) - 16px)" : "auto"
-fn hingeGap(fold: string): string = fold == "across" ? "calc(env(viewport-segment-left 1 0) - env(viewport-segment-width 0 0) + 16px)" : "0px"
+fn leadingSegmentWidth(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(16px, env(-exact-layout-margins-inset-left)) - 16px)" : "auto"
+fn hingeGap(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-left 1 0) - env(viewport-segment-width 0 0) + 16px)" : "0px"
 // Place a box at a SafeScroll's content edge on the trailing segment of a book
 // fold, or start it on the lower segment of a laptop fold, 16 points clear of
 // the hinge
-fn trailingSegmentInset(fold: string): string = fold == "across" ? "calc(env(viewport-segment-left 1 0) + 16px - var(--margin-left))" : "0px"
+fn trailingSegmentInset(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-left 1 0) + 16px - max(16px, env(-exact-layout-margins-inset-left)))" : "0px"
 // The owner's segment is measured from under its bars, and its scroller's content starts below them
-fn lowerSegmentStart(): string = "calc(var(--exact-viewport-segment-top-0-1, env(viewport-segment-top 0 1)) - var(--exact-owner-safe-area-inset-top, 0px) + 16px)"
+fn lowerSegmentStart() -> string = "calc(env(viewport-segment-top 0 1) - env(safe-area-inset-top) + 16px)"
 
-shape Time
-  epochAtZero: number
-  utcOffset: number
+type Time = {
+  epochAtZero: number,
+  utcOffset: number,
+}
 
 // The session as the sign-in screen and the reads see it (app.ts `session`)
-shape Account
-  signedIn: bool
-  demo: bool
-  expiresAt: number
-  status: number
-  error: string
+type Account = {
+  signedIn: bool,
+  demo: bool,
+  expiresAt: number,
+  status: number,
+  error: string,
+}
 
 // One step of Lexus's ForgeRock sign-in tree. `raw` is the node verbatim, for
 // answering; the rest is it decoded, for deciding what the step is.
-shape AuthNode
-  attempt: number
-  ok: bool
-  status: number
-  error: string
-  raw: string
+type AuthNode = {
+  attempt: number,
+  ok: bool,
+  status: number,
+  error: string,
+  raw: string,
   // The tree is done: Lexus gave its SSO token, which app.ts keeps for the authorization step
-  done: bool
-  types: string[]
-  prompts: string[]
+  done: bool,
+  types: string[],
+  prompts: string[],
   // The prompts name a code (lexus-auth.ts's test, matched in the source).
-  asksCode: bool
-  choices: string[]
+  asksCode: bool,
+  choices: string[],
+}
 
-shape AuthDone
-  attempt: number
-  ok: bool
-  status: number
-  error: string
+type AuthDone = {
+  attempt: number,
+  ok: bool,
+  status: number,
+  error: string,
+}
 
-shape Done
-  ok: bool
-  status: number
-  error: string
+type Done = {
+  ok: bool,
+  status: number,
+  error: string,
+}
 
 // A vehicle from discovery, plus the remote-capability flags that are on.
-shape Car
-  vin: string
-  brand: string
-  generation: string
-  region: string
-  asiCode: string
-  hwType: string
-  nickName: string
-  modelName: string
-  modelYear: string
-  description: string
-  color: string
-  image: string
-  fuelType: string
-  grade: string
-  modelCode: string
-  capabilities: string[]
+type Car = {
+  vin: string,
+  brand: string,
+  generation: string,
+  region: string,
+  asiCode: string,
+  hwType: string,
+  nickName: string,
+  modelName: string,
+  modelYear: string,
+  description: string,
+  color: string,
+  image: string,
+  fuelType: string,
+  grade: string,
+  modelCode: string,
+  capabilities: string[],
+}
 
-shape Garage
-  ok: bool
-  status: number
-  error: string
-  car: Car
-  carCount: number
+type Garage = {
+  ok: bool,
+  status: number,
+  error: string,
+  car: Car,
+  carCount: number,
   // When its read was asked; an answer an earlier launch kept was asked before this launch began
-  askedMs: number
+  askedMs: number,
+}
 
 // One section of the status snapshot's vehicleStatus tree ("Driver Side" /
 // "Rear Door" / ["Closed", "Locked"]).
-shape Section
-  category: string
-  section: string
-  values: string[]
+type Section = {
+  category: string,
+  section: string,
+  values: string[],
   // Time of this section's oldest displayed reading
-  at: number
+  at: number,
+}
 
-shape Status
-  ok: bool
-  status: number
-  error: string
-  occurredMs: number
+type Status = {
+  ok: bool,
+  status: number,
+  error: string,
+  occurredMs: number,
   // Request time used to age cached data
-  fetchedMs: number
-  fuel: number
-  range: number
-  rangeUnit: string
-  odometer: number
-  odometerUnit: string
-  caution: number
-  latitude: number
-  longitude: number
-  tripA: number
-  tripB: number
-  sections: Section[]
+  fetchedMs: number,
+  fuel: number,
+  range: number,
+  rangeUnit: string,
+  odometer: number,
+  odometerUnit: string,
+  caution: number,
+  latitude: number,
+  longitude: number,
+  tripA: number,
+  tripB: number,
+  sections: Section[],
   // The oldest doors-and-windows reading older than this snapshot, or 0.
-  closuresStaleMs: number
+  closuresStaleMs: number,
   // When its read was asked; a failure keeps the last reading and its `fetchedMs`
-  askedMs: number
+  askedMs: number,
+}
 
 // A read failed in this launch, which began at `since` (0 until it has): a launch first shows the answers the last one
 // kept, and a failure among them may no longer hold. A read in flight leaves the failure it would replace standing.
-fn garageFailed(garage: Garage, since: number): bool = since > 0 and garage.askedMs >= since and not garage.ok
-fn statusFailed(status: Status, since: number): bool = since > 0 and status.askedMs >= since and status.error != ""
+fn garageFailed(garage: Garage, since: number) -> bool = since > 0 && garage.askedMs >= since && !garage.ok
+fn statusFailed(status: Status, since: number) -> bool = since > 0 && status.askedMs >= since && status.error != ""
 
 // The warning Status shows, which the session log names too. Show the "session" warning, which offers Sign Out, ahead
 // of any other failure when a read fails with 401: Lexus refused the session, and the person is still signed in
 // (app.ts `authorized`).
-fn statusWarning(online: bool, garage: Garage, status: Status, since: number): string = not online ? "offline" : (garage.car.vin == "" ? "" : ((garageFailed(garage, since) and garage.status == 401) or (statusFailed(status, since) and status.status == 401) ? "session" : (garageFailed(garage, since) or statusFailed(status, since) ? "garage-error" : "")))
+fn statusWarning(online: bool, garage: Garage, status: Status, since: number) -> string = !online ? "offline" : (garage.car.vin == "" ? "" : ((garageFailed(garage, since) && garage.status == 401) || (statusFailed(status, since) && status.status == 401) ? "session" : (garageFailed(garage, since) || statusFailed(status, since) ? "garage-error" : "")))
 
-fn specsWarning(online: bool, garage: Garage, since: number): string = not online ? "offline" : (garage.car.vin != "" and garageFailed(garage, since) ? (garage.status == 401 ? "session" : "garage-error") : "")
+fn specsWarning(online: bool, garage: Garage, since: number) -> string = !online ? "offline" : (garage.car.vin != "" && garageFailed(garage, since) ? (garage.status == 401 ? "session" : "garage-error") : "")
 
 // The title of a warning's banner, which the session log names it by; "" for no warning
-fn warningTitle(kind: string): string = kind == "offline" ? "You're offline" : (kind == "garage-error" ? "Couldn’t refresh" : (kind == "session" ? "Lexus didn’t accept your sign-in" : ""))
+fn warningTitle(kind: string) -> string = kind == "offline" ? "You're offline" : (kind == "garage-error" ? "Couldn’t refresh" : (kind == "session" ? "Lexus didn’t accept your sign-in" : ""))
 
 // The session warning's words under its title; `saved` says the screen shows the latest data saved
-fn sessionText(saved: bool): string = `This can happen while traveling abroad.${saved ? " Showing the latest data we saved." : ""} Pull down to try again, or sign out and sign back in.`
+fn sessionText(saved: bool) -> string = `This can happen while traveling abroad.${saved ? " Showing the latest data we saved." : ""} Pull down to try again, or sign out and sign back in.`
 
-shape Tire
-  position: string
-  value: number
-  low: bool
+type Tire = {
+  position: string,
+  value: number,
+  low: bool,
+}
 
-shape Tires
-  ok: bool
-  status: string
-  unit: string
-  tires: Tire[]
+type Tires = {
+  ok: bool,
+  status: string,
+  unit: string,
+  tires: Tire[],
+}
 
-shape Engine
-  fetchedMs: number
-  ok: bool
-  status: string
-  startedMs: number
-  timer: number
+type Engine = {
+  fetchedMs: number,
+  ok: bool,
+  status: string,
+  startedMs: number,
+  timer: number,
+}
 
-shape SpecItem
-  name: string
-  value: string
+type SpecItem = {
+  name: string,
+  value: string,
+}
 
-shape Spec
-  ok: bool
-  items: SpecItem[]
+type Spec = {
+  ok: bool,
+  items: SpecItem[],
+}
 
-shape Service
-  bucket: string
-  name: string
-  status: string
-  endMs: number
+type Service = {
+  bucket: string,
+  name: string,
+  status: string,
+  endMs: number,
+}
 
-shape Services
-  ok: bool
-  items: Service[]
+type Services = {
+  ok: bool,
+  items: Service[],
+}
 
-shape CommandResult
-  ok: bool
-  status: number
-  error: string
-  command: string
-  returnCode: string
-  at: number
+type CommandResult = {
+  ok: bool,
+  status: number,
+  error: string,
+  command: string,
+  returnCode: string,
+  at: number,
+}
 
 // Remote-start climate (src/data/climate-settings.ts); `raw` is the wire object
 // a change is written back into.
-shape Climate
-  ok: bool
-  raw: string
-  on: bool
-  temperature: number
-  unit: string
-  min: number
-  max: number
-  step: number
-  front: bool
-  frontEnabled: bool
-  rear: bool
-  rearEnabled: bool
+type Climate = {
+  ok: bool,
+  raw: string,
+  on: bool,
+  temperature: number,
+  unit: string,
+  min: number,
+  max: number,
+  step: number,
+  front: bool,
+  frontEnabled: bool,
+  rear: bool,
+  rearEnabled: bool,
+}
 
-shape Address
-  line: string
+type Address = {
+  line: string,
+}
 
 // Whether this device (on the web, this browser) shows Developer Tools and
 // Try Demo: on after a `lexy://developer` link, off from Developer Tools' own
 // switch.
-shape DeveloperMode
-  on: bool
-  clearedAt: number
+type DeveloperMode = {
+  on: bool,
+  clearedAt: number,
   // The page's origin on the web, whose `/settings?developer=on` is that
   // link there; "" in the native app.
-  origin: string
+  origin: string,
   // What the app calls the device it runs on ("iPhone", "iPad", "Mac"), from
   // Lexy's module; "iPhone" from an older build's module, which has no
   // `device`; "" on the web, and where there is no module.
-  device: string
+  device: string,
+}
 
 // The saved maps app (empty when unset, or when it was deleted) and which
 // maps apps the device has (on the web, all of them, as their websites).
-shape MapsApp
-  provider: string
-  apple: bool
-  google: bool
-  waze: bool
+type MapsApp = {
+  provider: string,
+  apple: bool,
+  google: bool,
+  waze: bool,
+}
 
-shape Opened
-  ok: bool
-  error: string
+type Opened = {
+  ok: bool,
+  error: string,
+}
 
-shape Primed
-  ok: bool
-  status: number
-  error: string
-  at: number
+type Primed = {
+  ok: bool,
+  status: number,
+  error: string,
+  at: number,
+}
 
 // --- Sign-in (src/auth/lexus-auth.ts classifyAuthenticationNode) ---------------
 
-fn any(values: string[], value: string): bool = values.filter(v => v == value).length > 0
+fn any(values: string[], value: string) -> bool = values.filter(v => v == value).length > 0
 
 // Whether the prompts name a code is decided in the source, with Lexy's own
 // case-insensitive test (/\botp\b|one[ -]?time password|verification code/i):
 // Contract has no regex or case folding, and a hand-listed set of casings
 // missed ForgeRock's "One Time Password", so choosing email or SMS read the
 // code step as a password step and failed.
-fn stepOf(done: bool, types: string[], asksCode: bool): string = done ? "complete" : (any(types, "NameCallback") ? "username" : (asksCode ? "otp" : (any(types, "PasswordCallback") ? "password" : (any(types, "TextInputCallback") ? "otp" : "choice"))))
+fn stepOf(done: bool, types: string[], asksCode: bool) -> string = done ? "complete" : (any(types, "NameCallback") ? "username" : (asksCode ? "otp" : (any(types, "PasswordCallback") ? "password" : (any(types, "TextInputCallback") ? "otp" : "choice"))))
 
-fn otpCallback(types: string[]): string = any(types, "TextInputCallback") ? "TextInputCallback" : "PasswordCallback"
+fn otpCallback(types: string[]) -> string = any(types, "TextInputCallback") ? "TextInputCallback" : "PasswordCallback"
 
 // src/auth/sign-in-error.ts: what happened, why, and what to do next, by
 // the step that failed (credentials, choice, otp, resend).
-fn retryAction(stage: string): string = (
+fn retryAction(stage: string) -> string = (
   stage == "choice" ? "choose your verification method again" :
   stage == "otp" ? "tap Verify again" :
   stage == "resend" ? "request a code again" :
   "tap Sign In again"
 )
-fn rejectedText(stage: string): string = (
+fn rejectedText(stage: string) -> string = (
   stage == "otp" ? "Lexus didn't accept that code. It may have expired or already been used. Tap Resend Code and enter the new code." :
   stage == "choice" ? "Lexus couldn't send a code by that method. Try another method, or update your contact details in the Lexus app." :
   stage == "resend" ? "Lexus refused another code. Too many may have been requested. Wait a few minutes, then tap Resend Code." :
   stage == "session" ? "Lexus couldn't finish signing you in. Tap Sign In to try again." :
   "Lexus didn't accept that email and password. Check both fields; passwords are case-sensitive. If it still fails, reset your password or check for an account lock in the Lexus app."
 )
-fn signInError(stage: string, status: number): string = (
+fn signInError(stage: string, status: number) -> string = (
   status == 0 ? `Couldn't reach Lexus. Check Wi-Fi or cellular, then ${retryAction(stage)}.` :
   status == 429 ? `Lexus is limiting sign-in attempts. Wait a few minutes, then ${retryAction(stage)}.` :
   status >= 500 ? `The Lexus sign-in service is having trouble. Wait a moment, then ${retryAction(stage)}.` :
@@ -290,9 +315,9 @@ fn signInError(stage: string, status: number): string = (
 // load-error.ts classifyFailure / describeFailure: what kind of failure a
 // read was, then a short summary (the "Couldn't refresh" banner) or the
 // cause and what to do (the full-screen error).
-fn failureKind(status: number, error: string): string = status == 401 ? "session" : (status == 403 ? "permission" : (status >= 500 ? "server" : (status >= 400 ? "client" : (status == 0 and (error.includes("etwork") or error.includes("offline") or error.includes("onnection") or error.includes("nternet") or error.includes("timed out") or error.includes("Couldn’t reach")) ? "network" : "unknown"))))
-fn failureSummary(status: number, error: string): string = summaryOf(failureKind(status, error))
-fn summaryOf(kind: string): string = (
+fn failureKind(status: number, error: string) -> string = status == 401 ? "session" : (status == 403 ? "permission" : (status >= 500 ? "server" : (status >= 400 ? "client" : (status == 0 && (error.includes("etwork") || error.includes("offline") || error.includes("onnection") || error.includes("nternet") || error.includes("timed out") || error.includes("Couldn’t reach")) ? "network" : "unknown"))))
+fn failureSummary(status: number, error: string) -> string = summaryOf(failureKind(status, error))
+fn summaryOf(kind: string) -> string = (
   kind == "permission" ? "Lexus didn't let Lexy read your vehicle." :
   kind == "server" ? "The Lexus service had a problem on its end." :
   kind == "client" ? "Lexus didn't accept Lexy's request." :
@@ -300,18 +325,18 @@ fn summaryOf(kind: string): string = (
   kind == "session" ? "Your Lexus sign-in expired." :
   "Something unexpected went wrong."
 )
-fn failureAdvice(status: number, error: string): string = adviceOf(failureKind(status, error))
+fn failureAdvice(status: number, error: string) -> string = adviceOf(failureKind(status, error))
 // Developer mode's line under a failed read's message, for a report the
 // wording above hides: which read, then its HTTP status and Lexus's own words.
 // Status 0 is no HTTP status: no reply came (a network error), or Lexy could
 // not use the one that did, and the error says which
-fn failureDetail(read: string, status: number, error: string): string = (
+fn failureDetail(read: string, status: number, error: string) -> string = (
   status != 0 ? (error != "" ? `${read}: HTTP ${status}, "${error}".` : `${read}: HTTP ${status}.`) :
   failureKind(status, error) == "network" ? `${read}: network error, no HTTP reply. ${error}` :
   error != "" ? `${read}: ${error}` :
   `${read}: failed with no HTTP status or message.`
 )
-fn adviceOf(kind: string): string = (
+fn adviceOf(kind: string) -> string = (
   kind == "permission" ? "Lexus didn't let Lexy read your vehicle's data. Your saved sign-in may no longer have access, for example if the vehicle was removed from your Lexus account. Sign out and sign back in; if the vehicle still doesn't appear, check that it's listed in the Lexus app." :
   kind == "server" ? "The Lexus service had a problem on its end, not something you did. It usually recovers within a few minutes. Try again shortly." :
   kind == "client" ? "Lexus didn't accept Lexy's request. Lexus may have changed how its service works. Try again, and check for a Lexy update if it keeps happening." :
@@ -319,33 +344,33 @@ fn adviceOf(kind: string): string = (
   kind == "session" ? "Lexus didn't accept Lexy's saved sign-in. This can happen while traveling abroad. Try again later, or sign out in Settings and sign back in." :
   "Something unexpected went wrong while loading your vehicle, and Lexy couldn't tell why. Try again; if it keeps happening, restart Lexy."
 )
-fn failureText(status: number, error: string): string = status == 0 ? "Lexy couldn't reach Lexus. Your device may be offline, or the connection dropped. Check Wi-Fi or cellular data, then try again." : status == 401 ? adviceOf("session") : (status >= 500 ? "The Lexus service had a problem on its end, not something you did. Try again in a few minutes." : `Lexus didn't accept the request. Its service may be busy, or your sign-in may need refreshing. Try again; if it keeps happening, sign out and sign back in. (Lexus error ${status}${error != "" ? `: ${error}` : ""})`)
+fn failureText(status: number, error: string) -> string = status == 0 ? "Lexy couldn't reach Lexus. Your device may be offline, or the connection dropped. Check Wi-Fi or cellular data, then try again." : status == 401 ? adviceOf("session") : (status >= 500 ? "The Lexus service had a problem on its end, not something you did. Try again in a few minutes." : `Lexus didn't accept the request. Its service may be busy, or your sign-in may need refreshing. Try again; if it keeps happening, sign out and sign back in. (Lexus error ${status}${error != "" ? `: ${error}` : ""})`)
 // A rename Lexus refuses (400) is the name it won't store; anything else is the usual failure
-fn renameFailure(status: number, error: string): string = status == 400 ? "Lexus didn't accept that name and didn't say why. Try a shorter name using only letters, numbers and spaces." : failureText(status, error)
+fn renameFailure(status: number, error: string) -> string = status == 400 ? "Lexus didn't accept that name and didn't say why. Try a shorter name using only letters, numbers and spaces." : failureText(status, error)
 
 // --- Vehicle --------------------------------------------------------------------
 
-fn vehicleName(nick: string, model: string): string = nick != "" ? nick : (model != "" ? model : "My Vehicle")
+fn vehicleName(nick: string, model: string) -> string = nick != "" ? nick : (model != "" ? model : "My Vehicle")
 
-fn routeTitle(route: string): string = (
+fn routeTitle(route: string) -> string = (
   route == "specs" ? "Specs" :
   route == "settings" ? "Settings" :
   route == "rename" ? "Vehicle Name" :
   route == "map" ? "Last Parked" :
   route == "updates" ? "Updates" :
   route == "dataState" ? "Data State" :
-  route == "login" or route == "loginChoice" or route == "loginCode" ? "Login Flow" :
+  route == "login" || route == "loginChoice" || route == "loginCode" ? "Login Flow" :
   route == "eas" ? "Expo Services" :
   route == "performance" ? "Performance" :
   route == "session" ? "Session" :
   ""
 )
 
-fn can(capabilities: string[], flag: string): bool = any(capabilities, flag)
+fn can(capabilities: string[], flag: string) -> bool = any(capabilities, flag)
 
 // src/data/vehicle-mapping.ts FUEL_TYPES and HEAD_UNITS.
-fn fuelName(code: string): string = code == "G" ? "Gasoline" : (code == "H" ? "Hybrid" : (code == "E" ? "Electric" : ((code == "P" or code == "L") ? "Plug-in Hybrid" : (code == "F" ? "Fuel Cell" : (code == "" ? "Gasoline" : code)))))
-fn headUnit(generation: string): string = (
+fn fuelName(code: string) -> string = code == "G" ? "Gasoline" : (code == "H" ? "Hybrid" : (code == "E" ? "Electric" : ((code == "P" || code == "L") ? "Plug-in Hybrid" : (code == "F" ? "Fuel Cell" : (code == "" ? "Gasoline" : code)))))
+fn headUnit(generation: string) -> string = (
   generation == "21MM" ? "Lexus Multimedia (21MM)" :
   generation == "24MM" ? "Lexus Interface (24MM)" :
   generation
@@ -353,43 +378,43 @@ fn headUnit(generation: string): string = (
 
 // --- Closures (src/data/closures.ts, closure-display.ts) -------------------------
 
-fn isCorner(s: Section): bool = s.category != "Other" and s.category != "Trip Details" and (s.section.includes("Door") or s.section.includes("Window"))
-fn cornerOf(s: Section): string = `${s.section.includes("Rear") ? "rear" : "front"}-${s.category.includes("Passenger") ? "passenger" : "driver"}`
-fn partOf(s: Section): string = s.section.includes("Door") ? "door" : "window"
-fn closureName(s: Section): string = isCorner(s) ? `${s.section.includes("Rear") ? "Rear" : "Front"} ${s.category.includes("Passenger") ? "passenger" : "driver"} ${partOf(s)}` : s.section
+fn isCorner(s: Section) -> bool = s.category != "Other" && s.category != "Trip Details" && (s.section.includes("Door") || s.section.includes("Window"))
+fn cornerOf(s: Section) -> string = `${s.section.includes("Rear") ? "rear" : "front"}-${s.category.includes("Passenger") ? "passenger" : "driver"}`
+fn partOf(s: Section) -> string = s.section.includes("Door") ? "door" : "window"
+fn closureName(s: Section) -> string = isCorner(s) ? `${s.section.includes("Rear") ? "Rear" : "Front"} ${s.category.includes("Passenger") ? "passenger" : "driver"} ${partOf(s)}` : s.section
 // An opening's name inside a sentence ("Windows and trunk closed").
-fn lowerName(name: string): string = name.includes("Moon") ? "moonroof" : (name.includes("Trunk") ? "trunk" : (name.includes("Hood") ? "hood" : (name.includes("Hatch") ? "hatch" : name)))
-fn isOpen(s: Section): bool = any(s.values, "Open")
-fn isUnlocked(s: Section): bool = any(s.values, "Unlocked")
+fn lowerName(name: string) -> string = name.includes("Moon") ? "moonroof" : (name.includes("Trunk") ? "trunk" : (name.includes("Hood") ? "hood" : (name.includes("Hatch") ? "hatch" : name)))
+fn isOpen(s: Section) -> bool = any(s.values, "Open")
+fn isUnlocked(s: Section) -> bool = any(s.values, "Unlocked")
 // A section says something when it reports a position, a lock, or both; a
 // sparse snapshot after a drive often reports only the lock.
-fn reports(s: Section): bool = any(s.values, "Open") or any(s.values, "Closed") or any(s.values, "Locked") or any(s.values, "Unlocked")
+fn reports(s: Section) -> bool = any(s.values, "Open") || any(s.values, "Closed") || any(s.values, "Locked") || any(s.values, "Unlocked")
 
 // --- Formatting -------------------------------------------------------------------
 
-fn round(n: number): number = floor(n + 0.5)
+fn round(n: number) -> number = floor(n + 0.5)
 // A read's time: when the app last asked, else the epoch (the launch's).
-fn orEpoch(at: number, epoch: number): number = at == 0 ? epoch : at
-fn pad3(r: number): string = r < 10 ? `00${r}` : (r < 100 ? `0${r}` : `${r}`)
+fn orEpoch(at: number, epoch: number) -> number = at == 0 ? epoch : at
+fn pad3(r: number) -> string = r < 10 ? `00${r}` : (r < 100 ? `0${r}` : `${r}`)
 // 12,482 — Contract's formatNumber only has "compact".
-fn grouped(n: number): string = round(n) < 1000 ? `${round(n)}` : (round(n) < 1000000 ? `${floor(round(n) / 1000)},${pad3(round(n) % 1000)}` : `${floor(round(n) / 1000000)},${pad3(floor(round(n) / 1000) % 1000)},${pad3(round(n) % 1000)}`)
+fn grouped(n: number) -> string = round(n) < 1000 ? `${round(n)}` : (round(n) < 1000000 ? `${floor(round(n) / 1000)},${pad3(round(n) % 1000)}` : `${floor(round(n) / 1000000)},${pad3(floor(round(n) / 1000) % 1000)},${pad3(round(n) % 1000)}`)
 // time.ts absoluteLocalTime: "Oct 1, 2026 at 9:41 PM" (offset in minutes).
-fn clockTime(ms: number, offset: number): string = `${floor(((ms + offset * 60000) % 86400000) / 3600000) % 12 == 0 ? 12 : floor(((ms + offset * 60000) % 86400000) / 3600000) % 12}:${floor((((ms + offset * 60000) % 3600000) / 60000)) < 10 ? "0" : ""}${floor((((ms + offset * 60000) % 3600000) / 60000))} ${floor(((ms + offset * 60000) % 86400000) / 3600000) < 12 ? "AM" : "PM"}`
-fn exactTime(ms: number, offset: number): string = ms <= 0 ? "Unknown time" : `${formatDate(ms, offset, "medium")} at ${clockTime(ms, offset)}`
+fn clockTime(ms: number, offset: number) -> string = `${floor(((ms + offset * 60000) % 86400000) / 3600000) % 12 == 0 ? 12 : floor(((ms + offset * 60000) % 86400000) / 3600000) % 12}:${floor((((ms + offset * 60000) % 3600000) / 60000)) < 10 ? "0" : ""}${floor((((ms + offset * 60000) % 3600000) / 60000))} ${floor(((ms + offset * 60000) % 86400000) / 3600000) < 12 ? "AM" : "PM"}`
+fn exactTime(ms: number, offset: number) -> string = ms <= 0 ? "Unknown time" : `${formatDate(ms, offset, "medium")} at ${clockTime(ms, offset)}`
 // toLocaleString with at most one decimal (odometer-card.tsx): "1,272.1", "980".
-fn tenths(n: number): string = floor(n * 10 + 0.5) % 10 == 0 ? grouped(floor(n * 10 + 0.5) / 10) : `${grouped(floor(floor(n * 10 + 0.5) / 10))}.${floor(n * 10 + 0.5) % 10}`
-fn distanceUnit(wire: string): string = (wire.includes("K") or wire.includes("k")) ? "km" : "mi"
-fn ago(now: number, then: number, utcOffset: number): string = then <= 0 ? "never" : (now - then < 60000 ? "just now" : (now - then < 3600000 ? `${floor((now - then) / 60000)} min ago` : (now - then < 86400000 ? `${floor((now - then) / 3600000)} hr ago` : formatDate(then, utcOffset, "medium"))))
-fn tireLabel(position: string): string = position == "flTirePressure" ? "Front left" : (position == "frTirePressure" ? "Front right" : (position == "rlTirePressure" ? "Rear left" : "Rear right"))
+fn tenths(n: number) -> string = floor(n * 10 + 0.5) % 10 == 0 ? grouped(floor(n * 10 + 0.5) / 10) : `${grouped(floor(floor(n * 10 + 0.5) / 10))}.${floor(n * 10 + 0.5) % 10}`
+fn distanceUnit(wire: string) -> string = (wire.includes("K") || wire.includes("k")) ? "km" : "mi"
+fn ago(now: number, then: number, utcOffset: number) -> string = then <= 0 ? "never" : (now - then < 60000 ? "just now" : (now - then < 3600000 ? `${floor((now - then) / 60000)} min ago` : (now - then < 86400000 ? `${floor((now - then) / 3600000)} hr ago` : formatDate(then, utcOffset, "medium"))))
+fn tireLabel(position: string) -> string = position == "flTirePressure" ? "Front left" : (position == "frTirePressure" ? "Front right" : (position == "rlTirePressure" ? "Rear left" : "Rear right"))
 
 // --- Lexy's wording (src/data/time.ts, fuel.ts, remote-capabilities.ts) ----------
 
 // fuel.ts levels: full at 100, high above 25, medium above 15, low above 5.
-fn fuelTint(p: number): string = p > 25 ? "-exact-system-green" : (p > 15 ? "-exact-system-yellow" : (p > 5 ? "-exact-system-orange" : "-exact-system-red"))
-fn fuelText(p: number): string = p >= 100 ? "-exact-system-green" : (p > 25 ? "-exact-label" : fuelTint(p))
+fn fuelTint(p: number) -> string = p > 25 ? "-exact-system-green" : (p > 15 ? "-exact-system-yellow" : (p > 5 ? "-exact-system-orange" : "-exact-system-red"))
+fn fuelText(p: number) -> string = p >= 100 ? "-exact-system-green" : (p > 25 ? "-exact-label" : fuelTint(p))
 
 // One extra control's name for "More controls"' subtitle, in Lexy's order.
-fn extraName(flag: string): string = (
+fn extraName(flag: string) -> string = (
   flag == "trunkLockUnlockCapable" ? "trunk" :
   flag == "lightsCapable" ? "headlights" :
   flag == "hazardCapable" ? "hazards" :
@@ -398,11 +423,11 @@ fn extraName(flag: string): string = (
   ""
 )
 
-fn mapsCount(m: MapsApp): number = (m.apple ? 1 : 0) + (m.google ? 1 : 0) + (m.waze ? 1 : 0)
+fn mapsCount(m: MapsApp) -> number = (m.apple ? 1 : 0) + (m.google ? 1 : 0) + (m.waze ? 1 : 0)
 // The app Open in uses without asking: the saved one, else the only one
 // installed (not saved, so installing another asks again); empty to ask.
-fn mapsResolved(m: MapsApp): string = m.provider != "" ? m.provider : (mapsCount(m) == 1 ? (m.apple ? "apple" : (m.google ? "google" : "waze")) : "")
-fn mapsName(provider: string): string = (
+fn mapsResolved(m: MapsApp) -> string = m.provider != "" ? m.provider : (mapsCount(m) == 1 ? (m.apple ? "apple" : (m.google ? "google" : "waze")) : "")
+fn mapsName(provider: string) -> string = (
   provider == "google" ? "Google Maps" :
   provider == "waze" ? "Waze" :
   provider == "apple" ? "Apple Maps" :
@@ -410,9 +435,9 @@ fn mapsName(provider: string): string = (
 )
 // On the web, where no app opens, each maps app's own site with directions
 // to the car.
-fn webDirections(provider: string, latitude: number, longitude: number): string = provider == "google" ? `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}` : (provider == "waze" ? `https://www.waze.com/ul?ll=${latitude},${longitude}&navigate=yes` : `https://maps.apple.com/directions?destination=${latitude},${longitude}`)
+fn webDirections(provider: string, latitude: number, longitude: number) -> string = provider == "google" ? `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}` : (provider == "waze" ? `https://www.waze.com/ul?ll=${latitude},${longitude}&navigate=yes` : `https://maps.apple.com/directions?destination=${latitude},${longitude}`)
 
-fn capitalized(name: string): string = (
+fn capitalized(name: string) -> string = (
   name == "trunk" ? "Trunk" :
   name == "headlights" ? "Headlights" :
   name == "hazards" ? "Hazards" :
@@ -430,46 +455,32 @@ fn capitalized(name: string): string = (
 // mark in this red that is not a control writes it as its `color`, a colour
 // of its own, which keeps it behind a sheet or an alert, where the tint
 // (`AccentColor`) greys.
-fn accent(): string = "light-dark(color(display-p3 0.91 0.11 0.14), color(display-p3 1 0.27 0.28))"
+fn accent() -> string = "light-dark(color(display-p3 0.91 0.11 0.14), color(display-p3 1 0.27 0.28))"
 // A banner's wash: its role's colour at 15%, written out until relative colour
 // over a role (`rgb(from …)`) or `color-mix()` exists
-fn wash(role: string): string = (
+fn wash(role: string) -> string = (
   role == "-exact-system-orange" ? "light-dark(#ff950026, #ff9f0a26)" :
   role == "-exact-system-blue" ? "light-dark(#007aff26, #0a84ff26)" :
   "light-dark(#3c3c4326, #ebebf526)"
 )
-// A route takes its top and bottom bands: its scroller reaches the bars, as a
-// UIKit screen's does, and UIKit insets the content under them, so a bar that
-// hides as the person scrolls, or comes back, moves no box, and Exact lays
-// nothing out again. The route clears its sides, and its scroller still reaches
-// the window's edge, where its indicator sits. Taken too, a side band would be
-// the scroller's sideways content inset, a sideways range on a screen that only
-// scrolls down, and a fling that drifts sideways would lose its glide and its
-// bounce. It keeps its controller's layout margins, where the bar puts its
-// title and items, as a controller's view does, and the screen reads them as
-// `--margin-left` and `--margin-right`. The web has no layout margins: there
-// they are 16 points, or a side inset where it is wider.
-style Route
-  -exact-safe-area-ignore="container top bottom"
-  -exact-preserves-superview-layout-margins="true"
-  --margin-left="var(--exact-layout-margins-inset-left, max(16px, var(--exact-safe-area-inset-left)))"
-  --margin-right="var(--exact-layout-margins-inset-right, max(16px, var(--exact-safe-area-inset-right)))"
+
+
 // A route's scroller pads its content to the route's margins, as a UIKit list does
-style SafeScroll
+style SafeScroll:
   box-sizing="border-box"
-  padding-left="var(--margin-left)"
-  padding-right="var(--margin-right)"
+  padding-left="max(16px, env(-exact-layout-margins-inset-left))"
+  padding-right="max(16px, env(-exact-layout-margins-inset-right))"
 
 // A card's corners are its own background's. It clips nothing: a rounded clip
 // renders the card and all it holds offscreen in every frame it scrolls, so
 // what reaches a corner (a map, a wash over it) takes the radius itself.
-style Card
+style Card:
   background-color="-exact-secondary-grouped-background" border-radius=18
-style SectionTitle
+style SectionTitle:
   font="-exact-headline" color="-exact-secondary-label" padding-left=16
-style Small
+style Small:
   font-size=14 font-weight=500
-style SmallBold
+style SmallBold:
   font-size=14 font-weight=700
 // status-banner.tsx: a tinted row of a symbol and words (the tint's wash is
 // the node's own background-color).
@@ -477,6 +488,6 @@ style SmallBold
 // new place on a critically damped spring that settles in about 0.45 s, as
 // iOS's own smooth animations do, except under Reduce Motion, where it moves
 // at once
-fn bannerGlide(still: bool): string = still ? "none" : "-exact-spring(200, 28, 1)"
-style Banner
+fn bannerGlide(still: bool) -> string = still ? "none" : "-exact-spring(200, 28, 1)"
+style Banner:
   gap=8 padding-left=16 padding-right=16 padding-top=8 padding-bottom=8 border-radius=14 align-items="center"

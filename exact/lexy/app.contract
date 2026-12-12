@@ -6,7 +6,7 @@ use SpecsScreen from "./specs.contract"
 use SettingsScreen from "./settings.contract"
 use MapSheet from "./map.contract"
 use RenameScreen from "./settings.contract"
-use Time, accent, renameFailure, routeTitle, Route from "./model.contract"
+use Time, accent, renameFailure, routeTitle from "./model.contract"
 use Account from "./model.contract"
 use AuthNode from "./model.contract"
 use AuthDone from "./model.contract"
@@ -47,22 +47,22 @@ use specsWarning from "./model.contract"
 use warningTitle from "./model.contract"
 
 // The sign-in step a navigation entry shows
-fn authStep(name: string): string = (name == "authCode" or name == "loginCode") ? "otp" : ((name == "authChoice" or name == "loginChoice") ? "choice" : "credentials")
+fn authStep(name: string) -> string = (name == "authCode" || name == "loginCode") ? "otp" : ((name == "authChoice" || name == "loginChoice") ? "choice" : "credentials")
 // Whether a sign-in screen is busy: the open one while its request is out, and
 // the one that just left while it slides away
-fn screenBusy(name: string, open: string, busy: bool, left: string): bool = authStep(name) == open ? busy : authStep(name) == left
+fn screenBusy(name: string, open: string, busy: bool, left: string) -> bool = authStep(name) == open ? busy : authStep(name) == left
 // The id of the stack entry that shows the route `name`, which its screen's dialog ids end with; -1 when none does
-fn entryOf(nav: Router, name: string): number = match first(nav.tabs.map(t => t.stack).flat().filter(e => e.name == name)) { case some(e) => e.id, case none => -1 }
+fn entryOf(nav: Router, name: string) -> number = match first(nav.tabs.map(t => t.stack).flat().filter(e => e.name == name)) { case some(e) => e.id, case none => -1 }
 
-routes nav
-  tab status "/"
+routes nav:
+  tab status "/":
     authChoice "/sign-in/method"
     authCode "/sign-in/code"
     map "/map"
   tab specs "/specs"
   // `?developer=` turns developer mode on: `lexy://developer` arrives with it
   // (app.json `protocol_handlers`), and the web page's own link carries it
-  tab settings "/settings"
+  tab settings "/settings":
     rename "/settings/name"
     updates "/settings/updates"
     dataState "/settings/data-state"
@@ -74,13 +74,13 @@ routes nav
     session "/settings/session"
 
 
-component Lexy
+component Lexy:
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
   resource foregroundGrace = foregroundGrace(page.visibilityState) as shape Done
   resource viewport = exactViewport() as shape Viewport
   derive fold = foldOf(viewport)
-  derive wide = viewport.width >= 700 or fold == "across"
+  derive wide = viewport.width >= 700 || fold == "across"
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
@@ -88,24 +88,24 @@ component Lexy
   // Sign Out was pressed and afterSignOut has not yet opened Status: the signed-in screens stay until then, so the
   // sign-in mounts once, on Status, rather than first on the tab Sign Out was pressed in
   state leaving = false
-  derive shell = not entering and (leaving or account.signedIn or (account.status == 0 and account.error == ""))
+  derive shell = !entering && (leaving || account.signedIn || (account.status == 0 && account.error == ""))
   // Hand off to the dashboard once the saved session is ready
   state entering = false
-  derive entered = not pending(account)
-  task enter when entering and entered
+  derive entered = !pending(account)
+  task enter when entering && entered:
     after(1, finishEntering)
 
   // --- Clock -----------------------------------------------------------------
   // Contract's performanceNow() counts from the runner's zero; the epoch is time's.
   state clock = 0
-  task ticker mount
+  task ticker mount:
     every(5000, tick)
   // Observe visibility directly: iOS can suspend before the next tick
-  task returned when page.visibilityState == "visible"
+  task returned when page.visibilityState == "visible":
     after(1, onVisible)
-  task boot mount
+  task boot mount:
     after(1, start)
-  task climateWrite when climateUnwritten and not pending(climateSaved)
+  task climateWrite when climateUnwritten && !pending(climateSaved):
     after(1, writeClimate)
 
   // --- Sign-in ----------------------------------------------------------------
@@ -114,13 +114,13 @@ component Lexy
   state code = ""
   state authAttempt = 0
   state signStep = "credentials"
-  derive onCodeRoute = top(nav).name == "authCode" or top(nav).name == "loginCode"
-  derive onChoiceRoute = top(nav).name == "authChoice" or top(nav).name == "loginChoice"
-  derive onAuthRoute = onCodeRoute or onChoiceRoute
-  derive hasChoiceRoute = stack(nav).filter((e, i) => e.name == "authChoice" or e.name == "loginChoice").length > 0
+  derive onCodeRoute = top(nav).name == "authCode" || top(nav).name == "loginCode"
+  derive onChoiceRoute = top(nav).name == "authChoice" || top(nav).name == "loginChoice"
+  derive onAuthRoute = onCodeRoute || onChoiceRoute
+  derive hasChoiceRoute = stack(nav).filter((e, i) => e.name == "authChoice" || e.name == "loginChoice").length > 0
   derive authRouteStep = authStep(top(nav).name)
-  derive wantedAuthStep = (not shell or previewScenario != "") ? (restartStage == "choice" ? "choice" : signStep) : "credentials"
-  task authNavigation when not entering and wantedAuthStep != authRouteStep
+  derive wantedAuthStep = (!shell || previewScenario != "") ? (restartStage == "choice" ? "choice" : signStep) : "credentials"
+  task authNavigation when !entering && wantedAuthStep != authRouteStep:
     after(1, syncAuthRoute)
   state signError = ""
   // A fresh code is on its way (resend), then that it was sent.
@@ -159,21 +159,21 @@ component Lexy
   state signRequest = false
   // A sign-out still landing counts: the package forgets the session before its revocation lands, and a sign-in
   // begun meanwhile would be reset by afterSignOut
-  derive signingIn = entering or signRequest or pending(left)
+  derive signingIn = entering || signRequest || pending(left)
   // A step's last answer has landed and its next screen opens a tick later
   // (authNavigation). A failure's return to credentials is not one, so its
   // spinner stops at once; a finished preview's is.
-  derive authRouting = wantedAuthStep != authRouteStep and (wantedAuthStep != "credentials" or previewDone)
+  derive authRouting = wantedAuthStep != authRouteStep && (wantedAuthStep != "credentials" || previewDone)
   // Busy until that screen opens, so neither the spinner nor a disabled control
   // changes for the tick before it
-  derive authBusy = signingIn or authRouting
+  derive authBusy = signingIn || authRouting
   // The screen a forward push just covered, which stays busy while it slides
   // away, so its buttons do not turn enabled as they leave. A screen that Back
   // removes keeps its last look.
   state leftStep = ""
   // Clear it after a second, so a screen revealed later is idle: an iOS push
   // lasts about half of one (iOS 27.1 simulator)
-  task departure when leftStep != "" key=authRouteStep
+  task departure when leftStep != "" key=authRouteStep:
     after(1000, settleDeparture)
 
   // --- Vehicle data -------------------------------------------------------------
@@ -206,7 +206,7 @@ component Lexy
   // long enough to read, so one that ends just past it never flashes it. Waits
   // app.ts keeps, not a timer here: a runner timer fires every beat it missed
   // in the background.
-  derive updating = autoRefresh and (pending(status) or pending(garage) or pending(primed))
+  derive updating = autoRefresh && (pending(status) || pending(garage) || pending(primed))
   state updatingSlow = false
   mutation waited as shape Done then afterWait
   mutation held as shape Done
@@ -237,7 +237,7 @@ component Lexy
   state climateWritten = none
   state climateWrittenRev = 0
   derive climate = match climateWritten { case some(c) => c, case none => climateRead }
-  task climateCaughtUp when match climateWritten { case some(c) => climateRev != climateWrittenRev and not (climateUnwritten or pending(climateSaved) or pending(climateRead)), case none => false }
+  task climateCaughtUp when match climateWritten { case some(c) => climateRev != climateWrittenRev && !(climateUnwritten || pending(climateSaved) || pending(climateRead)), case none => false }
     after(1, forgetClimateWritten)
   // climate-card.ios.tsx: a rejected change rolls back (the re-read) and
   // says so.
@@ -280,7 +280,7 @@ component Lexy
   mutation developerSet as shape DeveloperMode refreshes developer
   // A developer link lands on Settings itself, so a launch from one has no
   // screen to leave; `followLink` handles links received after launch
-  task unlock when top(nav).name == "settings" and searchParam(top(nav), "developer") != ""
+  task unlock when top(nav).name == "settings" && searchParam(top(nav), "developer") != "":
     after(1, unlockDeveloper)
   mutation opened as shape Opened then afterOpen
   derive openError = match opened { case some(o) => o.error, case none => "" }
@@ -321,18 +321,18 @@ component Lexy
   // each so that neither drops the other's reply
   mutation primed as shape Primed then afterPrime
   mutation lockPrimed as shape Primed then rereadStatus
-  derive doors = status.sections.filter(s => s.category != "Other" and s.category != "Trip Details" and s.section.includes("Door"))
+  derive doors = status.sections.filter(s => s.category != "Other" && s.category != "Trip Details" && s.section.includes("Door"))
   derive unlockedDoors = doors.filter(d => d.values.filter(v => v == "Unlocked").length > 0).length
   derive lockedDoors = doors.filter(d => d.values.filter(v => v == "Locked").length > 0).length
   derive doorLock = unlockedDoors > 0 ? "unlocked" : (lockedDoors > 0 ? "locked" : "unknown")
-  derive lockSettled = lockTarget == doorLock and (not lockChained or status.occurredMs > lockBaseline)
-  derive lockPending = lockTarget != "" and not lockSettled
+  derive lockSettled = lockTarget == doorLock && (!lockChained || status.occurredMs > lockBaseline)
+  derive lockPending = lockTarget != "" && !lockSettled
   derive engineRunning = engine.status == "1"
-  derive engineSettled = engine.ok and engine.fetchedMs >= engineBaseline and engineTarget == (engineRunning ? "running" : "stopped")
-  derive enginePending = engineTarget != "" and not engineSettled
-  task lockConfirmed when lockTarget != "" and lockSettled and not pending(sent)
+  derive engineSettled = engine.ok && engine.fetchedMs >= engineBaseline && engineTarget == (engineRunning ? "running" : "stopped")
+  derive enginePending = engineTarget != "" && !engineSettled
+  task lockConfirmed when lockTarget != "" && lockSettled && !pending(sent):
     after(1, finishLock)
-  task engineConfirmed when engineTarget != "" and engineSettled and not pending(sent)
+  task engineConfirmed when engineTarget != "" && engineSettled && !pending(sent):
     after(1, finishEngine)
 
   // --- Developer Tools ---------------------------------------------------------------
@@ -341,7 +341,7 @@ component Lexy
   // This device's Observe metrics, read when Performance opens and again
   // each time (none asked before it first does).
   state observedRev = 0
-  derive observedCutoff = match observedCleared { case some(c) => c.ok and c.clearedAt > developer.clearedAt ? c.clearedAt : developer.clearedAt, case none => developer.clearedAt }
+  derive observedCutoff = match observedCleared { case some(c) => c.ok && c.clearedAt > developer.clearedAt ? c.clearedAt : developer.clearedAt, case none => developer.clearedAt }
   resource observed = observed(observedRev > 0 ? 200 : 0, observedCutoff) with observedRev as shape Observed
   // Settings → Developer Tools → Session: read each time the screen opens, in full (app.ts keeps 200 session events
   // and 100 diagnostics)
@@ -353,36 +353,36 @@ component Lexy
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) as shape Garage
   derive shownGarage = dataState == "live" ? garage : forcedGarage
-  derive shownOnline = (dataState == "offline-cached" or dataState == "offline-empty") ? false : (dataState == "live" or dataState == "loading" ? page.onLine : true)
-  derive forcedLoading = dataState == "loading" or dataState == "offline-empty"
+  derive shownOnline = (dataState == "offline-cached" || dataState == "offline-empty") ? false : (dataState == "live" || dataState == "loading" ? page.onLine : true)
+  derive forcedLoading = dataState == "loading" || dataState == "offline-empty"
   // A retry from the no-vehicle or failed-load state (Try again, Check again
   // or a pull): the state stays with its button disabled, not the skeleton
-  derive retrying = pulling and pending(garage) and shownGarage.car.vin == ""
-  derive statusLoading = dataState == "live" ? (pending(garage) or pending(status) or not account.signedIn) : forcedLoading
+  derive retrying = pulling && pending(garage) && shownGarage.car.vin == ""
+  derive statusLoading = dataState == "live" ? (pending(garage) || pending(status) || !account.signedIn) : forcedLoading
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
   // The Status and Specs warning conditions, which their banners and the session log share
   derive warning = statusWarning(shownOnline, shownGarage, status, launchEpoch)
-  derive specsLoading = not retrying and (dataState == "live" ? (pending(garage) or not account.signedIn) : forcedLoading)
+  derive specsLoading = !retrying && (dataState == "live" ? (pending(garage) || !account.signedIn) : forcedLoading)
   derive specsWarned = specsWarning(shownOnline, shownGarage, launchEpoch)
   derive warningCandidate = top(nav).name == "status" ? warning : (top(nav).name == "specs" ? specsWarned : "")
   state warningConfirmation = 0
   // Show a refresh failure or a session refusal after one visible second on this visit, counted again when the kind
   // changes; offline transitions wait only during foreground grace
-  task warningSettled when page.visibilityState == "visible" and (warningCandidate == "garage-error" or warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`
+  task warningSettled when page.visibilityState == "visible" && (warningCandidate == "garage-error" || warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`:
     after(1000, confirmWarning)
   // Log the vehicle state while Status or Specs has a warning condition, at each change of what the screen shows, its
   // visibility, connectivity or the reads' state, and once when the condition clears: a warning can leave before its
   // text is read, and a tab switch or a read while nothing warns explains nothing
-  derive vehicleState = warning == "" and specsWarned == "" ? "" : `${warningCandidate}|${page.visibilityState}|${shownOnline}|${pending(garage)}|${pending(status)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
+  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${page.visibilityState}|${shownOnline}|${pending(garage)}|${pending(status)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
   state lastVehicleState = ""
   mutation vehicleLogged as shape Done
-  task vehicleStateChanged when account.signedIn and vehicleState != lastVehicleState
+  task vehicleStateChanged when account.signedIn && vehicleState != lastVehicleState:
     after(1, recordVehicleState)
   // The status answers with no car too (no VIN): that answer is not the car's.
-  derive statusAnswered = status.ok or status.status != 0 or status.error != ""
+  derive statusAnswered = status.ok || status.status != 0 || status.error != ""
   // Keep the skeleton until both the vehicle and its status arrive
-  derive firstLoad = statusLoading and not retrying and (shownGarage.car.vin == "" or not statusAnswered)
+  derive firstLoad = statusLoading && !retrying && (shownGarage.car.vin == "" || !statusAnswered)
   // Reserve UIKit's large-title space with a blank title while loading
   derive statusTitle = firstLoad ? "​" : (shownGarage.car.vin == "" ? "My Vehicle" : (savedName != "" ? savedName : vehicleName(shownGarage.car.nickName, shownGarage.car.modelName)))
   // Status's navigation bar shows a spinner beside the car's name
@@ -390,7 +390,7 @@ component Lexy
   // otherwise (a pull shows its own spinner; a web page's load is the fetch the
   // person asked for). Nothing before there is data, or signed out. Before
   // the first tick, the time is the launch's, so the first frame has it.
-  derive refreshShown = account.signedIn and shownGarage.car.vin != "" and updatingSlow and (updating or pending(held)) and not pulling and page.navigationType == ""
+  derive refreshShown = account.signedIn && shownGarage.car.vin != "" && updatingSlow && (updating || pending(held)) && !pulling && page.navigationType == ""
   // Login Flow: the scenario the sign-in machine plays against a mock tree
   // while its screen is open ("" is the real sign-in), and whether it ended
   // signed in.
@@ -402,76 +402,82 @@ component Lexy
   state renameError = ""
   mutation renamed as shape Done then afterRename
 
-  action start
+  action start:
     // An action reads the state it started with, so this is the time
     // itself, not `clock` (still 0 here). The launch's asks need nothing
     // from here: an `…At` of 0 asks at the launch's own time (below).
     clock = time.epochAtZero + performanceNow()
     lastTick = time.epochAtZero + performanceNow()
     launchEpoch = time.epochAtZero
-    autoRefresh = account.signedIn and car.vin != ""
+    autoRefresh = account.signedIn && car.vin != ""
     updatingSlow = false
-    if account.signedIn and car.vin != ""
+    if account.signedIn && car.vin != "":
       send waited = pause(1500)
     // resume-refresh.ts at launch: a kept status past fifteen minutes old
     // asks the car to report (the launch's own re-read covers the rest).
     // The first tick sends it, once the data module can.
-    primeOnLaunch = account.signedIn and car.vin != "" and status.fetchedMs > 0 and time.epochAtZero + performanceNow() - status.fetchedMs >= 900000
+    primeOnLaunch = account.signedIn && car.vin != "" && status.fetchedMs > 0 && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000
 
-  action afterWait
+  action afterWait:
     updatingSlow = updating
-    if updating
+    if updating:
       send held = pause(2000)
 
   // An action reads the state it started with: `clock` below is the previous
   // tick's until this action commits, so the notice timeout reads the time
   // itself.
-  action onVisible
-    if lastTick > 0
+  action onVisible:
+    if lastTick > 0:
       resumeDue = true
-  action recordVehicleState
+  action recordVehicleState:
     lastVehicleState = vehicleState
     send vehicleLogged = logVehicleState(top(nav).name, dataState, page.visibilityState, shownOnline, warningTitle(warningCandidate), pending(garage), pending(status), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
-  action confirmWarning
+  action confirmWarning:
     warningConfirmation = warningConfirmation + 1
-  action tick
-    clock = time.epochAtZero + performanceNow()
-    // A launch prime waits for a signed-in car; signed out, there is none.
-    if primeOnLaunch and not account.signedIn and not pending(account)
-      primeOnLaunch = false
-    if savedName != "" and (car.nickName == savedName or car.vin == "")
+  action tick:
+    let primeLock = lockTarget != "" && !pending(status) && !pending(sent) && !lockSettled && lockPolls == 5
+    let primeLaunch = primeOnLaunch && account.signedIn && car.vin != ""
+    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(status) && !pending(primed) && !pending(lockPrimed)
+    let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
+    let rereads = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
+    let primeSignIn = primeOnSignIn && car.vin != "" && statusAnswered && !pending(status) && !pending(garage) && !pending(primed) && !pending(lockPrimed)
+    let nextStatusRev = statusRev + 1
+    if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
-    if autoRefresh and not (pending(status) or pending(primed) or pending(garage) or (primeOnLaunch and account.signedIn))
+    if autoRefresh && !(pending(status) || pending(primed) || pending(garage) || (primeOnLaunch && account.signedIn)):
       autoRefresh = false
-    if pulling and not (pending(primed) or pending(status) or pending(garage))
+    if pulling && !(pending(primed) || pending(status) || pending(garage)):
       pulling = false
-    if climateTouched and not (climateUnwritten or pending(climateSaved) or pending(climateRead))
+    if climateTouched && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
       climateTouched = false
-    if defrostHeld and not (climateUnwritten or pending(climateSaved) or pending(climateRead))
+    if defrostHeld && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
       defrostHeld = false
-    if tempHeld and not (climateUnwritten or pending(climateSaved) or pending(climateRead)) and (tempSaving or climate.temperature == tempDraft)
+    if tempHeld && !(climateUnwritten || pending(climateSaved) || pending(climateRead)) && (tempSaving || climate.temperature == tempDraft):
       tempHeld = false
       tempSaving = false
-    if notice != "" and time.epochAtZero + performanceNow() - noticeAt > 6000
+    if notice != "" && time.epochAtZero + performanceNow() - noticeAt > 6000:
       notice = ""
-    let timedOut = (lockPending and not pending(status) and not pending(sent) and lockPolls >= 10) or (enginePending and clock - engineAt >= 20000 and not pending(sent) and not pending(engine) and enginePolls >= 4)
-    if lockPending and not pending(status) and not pending(sent)
-      if lockPolls >= 10
+    let timedOut = (lockPending && !pending(status) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(engine) && enginePolls >= 4)
+    if lockPending && !pending(status) && !pending(sent):
+      if lockPolls >= 10:
         lockTarget = ""
-      else
+      else:
         lockPolls = lockPolls + 1
-        statusRev = statusRev + 1
+        statusRev = nextStatusRev
         statusAt = clock
-    if enginePending and clock - engineAt >= 20000 and not pending(sent) and not pending(engine)
-      if enginePolls >= 4
+    if enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(engine):
+      if enginePolls >= 4:
         engineTarget = ""
-      else
+      else:
         enginePolls = enginePolls + 1
         engineRev = engineRev + 1
         engineAt = clock
-    if timedOut
+    if timedOut:
       send felt = feel("error")
-    if (primeOnLaunch) and account.signedIn and car.vin != ""
+    // A launch prime waits for a signed-in car
+    if primeOnLaunch && !account.signedIn && !pending(account):
+      primeOnLaunch = false
+    if primeLaunch:
       primeOnLaunch = false
       autoRefresh = true
       updatingSlow = false
@@ -479,44 +485,39 @@ component Lexy
     // resume-refresh.ts: back from the background, data
     // under a minute old stays; older is re-read; past fifteen minutes the
     // car is asked to report first (at most every three minutes).
-    if (resumeDue or (lastTick > 0 and time.epochAtZero + performanceNow() - lastTick > 15000 or wasHidden and page.visibilityState == "visible")) and not account.signedIn
+    if (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible")) && !account.signedIn:
       resumeDue = false
-    if (resumeDue or (lastTick > 0 and time.epochAtZero + performanceNow() - lastTick > 15000 or wasHidden and page.visibilityState == "visible")) and lockTarget == "" and account.signedIn and car.vin != "" and not pending(account) and not pending(status) and not pending(primed) and not pending(lockPrimed)
+    if resumes:
       resumeDue = false
-      if time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 and time.epochAtZero + performanceNow() - lastPrimeAt > 180000
+      if primeResume:
         lastPrimeAt = time.epochAtZero + performanceNow()
         autoRefresh = true
         updatingSlow = false
-      else
-        if time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
+      else:
+        if rereads:
           autoRefresh = true
           updatingSlow = false
-          statusRev = statusRev + 1
+          statusRev = nextStatusRev
           statusAt = time.epochAtZero + performanceNow()
           climateRev = climateRev + 1
     // Back from the background: maps apps may have come or gone.
-    if lastTick > 0 and time.epochAtZero + performanceNow() - lastTick > 15000 or wasHidden and page.visibilityState == "visible"
+    if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible":
       mapsRev = mapsRev + 1
+    // One send of each, from the conditions above (LLP 1016 D5): asking
+    // the car to report, and the wait before Status shows the refresh.
+    if primeSignIn:
+      primeOnSignIn = false
+      lastPrimeAt = time.epochAtZero + performanceNow()
+    if primeLock:
+      send lockPrimed = prime(car, time.epochAtZero + performanceNow())
+    if primeLaunch || primeResume || primeSignIn:
+      send primed = prime(car, time.epochAtZero + performanceNow())
+    if primeLaunch || rereads:
+      send waited = pause(1500)
+    clock = time.epochAtZero + performanceNow()
     // Seen hidden at this tick: the next tick that sees the page again is
     // a return to the foreground, however the clock moved meanwhile (a
     // host that kept ticking in the background shows no gap).
-    // One send of each, from the conditions above (LLP 1016 D5): asking
-    // the car to report, and the wait before Status shows the refresh.
-    let primeLock = lockTarget != "" and not pending(status) and not pending(sent) and not lockSettled and lockPolls == 5
-    let primeLaunch = (primeOnLaunch) and account.signedIn and car.vin != ""
-    let resumes = (resumeDue or (lastTick > 0 and time.epochAtZero + performanceNow() - lastTick > 15000 or wasHidden and page.visibilityState == "visible")) and lockTarget == "" and account.signedIn and car.vin != "" and not pending(account) and not pending(status) and not pending(primed) and not pending(lockPrimed)
-    let primeResume = resumes and time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 and time.epochAtZero + performanceNow() - lastPrimeAt > 180000
-    let rereads = resumes and time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
-    let primeSignIn = primeOnSignIn and car.vin != "" and statusAnswered and not pending(status) and not pending(garage) and not pending(primed) and not pending(lockPrimed)
-    if primeSignIn
-      primeOnSignIn = false
-      lastPrimeAt = time.epochAtZero + performanceNow()
-    if primeLock
-      send lockPrimed = prime(car, time.epochAtZero + performanceNow())
-    if primeLaunch or primeResume or primeSignIn
-      send primed = prime(car, time.epochAtZero + performanceNow())
-    if primeLaunch or rereads
-      send waited = pause(1500)
     wasHidden = page.visibilityState == "hidden"
     lastTick = time.epochAtZero + performanceNow()
 
@@ -524,51 +525,53 @@ component Lexy
   // delivery-method choice or the code, as the tree decides.
   // Editing what was refused clears the refusal.
   // sign-in-screen.ios.tsx: Return on the email moves on to the password.
-  action focusPassword
+  action focusPassword:
     focus("password")
-  action setEmail(v: string)
+  action setEmail(v: string):
     email = v
     signError = ""
-  action setPassword(v: string)
+  action setPassword(v: string):
     password = v
     signError = ""
-  action setCode(v: string)
+  action setCode(v: string):
     code = v
     signError = ""
     signInfo = ""
-  action signIn
-    if not signingIn and signStep == "credentials"
+  action signIn:
+    if !signingIn && signStep == "credentials":
       sessionNoticeSeen = true
       restartStage = ""
       resending = false
       send felt = feel("impact-light")
-      if email.trim() == "" or password == ""
+      if email.trim() == "" || password == "":
         signError = "Enter your email and password."
-      else
+      else:
         signError = ""
         blur()
-        authAttempt = authAttempt + 1
+        let nextAttempt = authAttempt + 1
+        authAttempt = nextAttempt
         lastChoice = -1
         lastChoiceLabel = ""
         signInfo = ""
         signControl = "sign-in-button"
         signRequest = true
-        if account.demo and previewScenario == ""
+        if account.demo && previewScenario == "":
           send real = useDemo(false)
-        else
-          send started = authStart(authAttempt + 1, previewScenario)
-  action afterReal
+        else:
+          send started = authStart(nextAttempt, previewScenario)
+  action afterReal:
     send started = authStart(authAttempt, previewScenario)
-  action resend
+  action resend:
     restartSignIn("resend")
-  action restartSignIn(stage: string)
-    if not signingIn and signStep == "otp"
-      if email.trim() == "" or (password == "" and not (account.demo and previewScenario == ""))
+  action restartSignIn(stage: string):
+    if !signingIn && signStep == "otp":
+      if email.trim() == "" || (password == "" && !(account.demo && previewScenario == "")):
         startOver()
         signError = "Enter your email and password again to request a new code."
-      else
+      else:
         blur()
-        authAttempt = authAttempt + 1
+        let nextAttempt = authAttempt + 1
+        authAttempt = nextAttempt
         send felt = feel("impact-light")
         signError = ""
         signInfo = ""
@@ -579,28 +582,28 @@ component Lexy
         // method screen to spin beside
         signControl = stage == "resend" ? "resend" : ""
         signRequest = true
-        if stage == "choice"
+        if stage == "choice":
           lastChoice = -1
-        send started = authStart(authAttempt + 1, previewScenario)
-  action syncAuthRoute
-    if wantedAuthStep != authRouteStep
-      if wantedAuthStep == "credentials"
-        if onAuthRoute
+        send started = authStart(nextAttempt, previewScenario)
+  action syncAuthRoute:
+    if wantedAuthStep != authRouteStep:
+      if wantedAuthStep == "credentials":
+        if onAuthRoute:
           nav = go(nav, previewScenario == "" ? "/" : "/settings/login")
-      else
+      else:
         let realUrl = wantedAuthStep == "choice" ? "/sign-in/method" : "/sign-in/code"
         let previewUrl = wantedAuthStep == "choice" ? "/settings/login/method" : "/settings/login/code"
         let url = previewScenario == "" ? realUrl : previewUrl
-        if wantedAuthStep == "choice" and onCodeRoute
+        if wantedAuthStep == "choice" && onCodeRoute:
           nav = hasChoiceRoute ? back(nav) : replace(nav, url)
-        else
+        else:
           leftStep = authRouteStep
           // The sign-in's first screen opens on Status, its routes' tab, even
           // where a developer link launched Lexy onto Settings
-          nav = previewScenario == "" and not onAuthRoute ? open(nav, url) : push(nav, url)
-  action settleDeparture
+          nav = previewScenario == "" && !onAuthRoute ? open(nav, url) : push(nav, url)
+  action settleDeparture:
     leftStep = ""
-  action startOver
+  action startOver:
     blur()
     authAttempt = authAttempt + 1
     nodeRaw = ""
@@ -617,11 +620,11 @@ component Lexy
     lastChoice = -1
     lastChoiceLabel = ""
   // sign-in-elements.ios.tsx NewToLexusCallout: the Lexus app's App Store page.
-  action getLexusApp
+  action getLexusApp:
     send felt = feel("impact-light")
     openURL("https://apps.apple.com/us/app/lexus/id1468484450")
-  action tryDemo
-    if not signingIn and signStep == "credentials" and previewScenario == ""
+  action tryDemo:
+    if !signingIn && signStep == "credentials" && previewScenario == "":
       blur()
       authAttempt = authAttempt + 1
       sessionNoticeSeen = true
@@ -632,81 +635,83 @@ component Lexy
       send demo = useDemo(true)
   // The demo's password goes straight to the tree, never into the field,
   // so iOS doesn't offer to save a made-up one.
-  action afterDemo
+  action afterDemo:
     email = "driver@example.com"
     password = ""
     send started = authStart(authAttempt, previewScenario)
-  action signInFailed(stage: string, status: number)
+  action signInFailed(stage: string, status: number):
     // A failed restart has no method-choice challenge to submit
     let retryCredentials = restartStage == "choice"
-    if retryCredentials or (status > 0 and status < 400)
+    if retryCredentials || (status > 0 && status < 400):
       startOver()
     signError = signInError(retryCredentials ? "session" : stage, status)
     signInfo = ""
     signRequest = false
     restartStage = ""
     resending = false
-  action afterStart
-    match started
-      case some(n)
-        if n.attempt == authAttempt
-          if not n.ok
+  action afterStart:
+    match started:
+      some(n):
+        if n.attempt == authAttempt:
+          if !n.ok:
             signInFailed((restartStage != "" ? restartStage : "credentials"), n.status)
-          else
-            if stepOf(n.done, n.types, n.asksCode) == "username"
+          else:
+            if stepOf(n.done, n.types, n.asksCode) == "username":
               send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", email.trim())
-            else
+            else:
               signInFailed("credentials", 200)
-      case none
+      none:
         signError = ""
         signRequest = false
-  action afterName
-    match named
-      case some(n)
-        if n.attempt == authAttempt
-          if n.ok and stepOf(n.done, n.types, n.asksCode) == "password"
-            send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (password == "" and account.demo and previewScenario == "" ? "demo" : password))
-          else
+  action afterName:
+    match named:
+      some(n):
+        if n.attempt == authAttempt:
+          if n.ok && stepOf(n.done, n.types, n.asksCode) == "password":
+            send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (password == "" && account.demo && previewScenario == "" ? "demo" : password))
+          else:
             // A tree that answers but won't ask for the password refused the email.
             signInFailed((restartStage != "" ? restartStage : "credentials"), (n.ok ? 401 : n.status))
-      case none
+      none:
         signError = ""
         signRequest = false
-  action afterPassword
-    match passed
-      case some(n)
-        if n.attempt == authAttempt
-          if not n.ok
+  action afterPassword:
+    match passed:
+      some(n):
+        if n.attempt == authAttempt:
+          if !n.ok:
             signInFailed((restartStage != "" ? restartStage : "credentials"), n.status)
-          else
+          else:
+            let wasResending = resending
+            let previousStage = restartStage
             signError = ""
             // A restart that ends here (no choice to re-pick) is over.
-            if stepOf(n.done, n.types, n.asksCode) != "choice"
+            if stepOf(n.done, n.types, n.asksCode) != "choice":
               restartStage = ""
               resending = false
-            if stepOf(n.done, n.types, n.asksCode) == "complete"
+            if stepOf(n.done, n.types, n.asksCode) == "complete":
               send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
-            if stepOf(n.done, n.types, n.asksCode) == "otp"
+            if stepOf(n.done, n.types, n.asksCode) == "otp":
               signStep = "otp"
               nodeRaw = n.raw
               nodeTypes = n.types
-              signInfo = (resending ? "Lexus sent a new code." : "")
+              signInfo = (wasResending ? "Lexus sent a new code." : "")
               signRequest = false
-            if stepOf(n.done, n.types, n.asksCode) == "choice"
-              if n.choices.length == 0
+            if stepOf(n.done, n.types, n.asksCode) == "choice":
+              if n.choices.length == 0:
                 // A choice with nothing to choose is how the tree says "no such account".
-                signError = signInError((restartStage != "" ? restartStage : "credentials"), 401)
-                if restartStage == ""
+                signError = signInError((previousStage != "" ? previousStage : "credentials"), 401)
+                if previousStage == "":
                   signStep = "credentials"
                 restartStage = ""
                 resending = false
                 signRequest = false
-              else
+              else:
                 // Resend picks the method used last time, by its label;
                 // gone from the list, the user chooses again.
-                if lastChoice >= 0 and any(n.choices, lastChoiceLabel)
+                if lastChoice >= 0 && any(n.choices, lastChoiceLabel):
                   send chose = authChoose(authAttempt, previewScenario, n.raw, match first(n.choices.map((m, i) => m == lastChoiceLabel ? i : -1).filter(i => i >= 0)) { case some(i) => i, case none => 0 })
-                else
+                else:
                   resending = false
                   restartStage = ""
                   signRequest = false
@@ -714,14 +719,14 @@ component Lexy
                   nodeRaw = n.raw
                   choices = n.choices
                   choicePrompt = match first(n.prompts) { case some(t) => t, case none => "" }
-            if stepOf(n.done, n.types, n.asksCode) == "username" or stepOf(n.done, n.types, n.asksCode) == "password"
+            if stepOf(n.done, n.types, n.asksCode) == "username" || stepOf(n.done, n.types, n.asksCode) == "password":
               startOver()
               signError = signInError("credentials", 200)
-      case none
+      none:
         signError = ""
         signRequest = false
-  action choose(index: number)
-    if not signingIn and signStep == "choice" and index >= 0 and index < choices.length
+  action choose(index: number):
+    if !signingIn && signStep == "choice" && index >= 0 && index < choices.length:
       send felt = feel("impact-light")
       signError = ""
       lastChoice = index
@@ -729,11 +734,11 @@ component Lexy
       signControl = "method-actions"
       signRequest = true
       send chose = authChoose(authAttempt, previewScenario, nodeRaw, index)
-  action afterChoice
-    match chose
-      case some(n)
-        if n.attempt == authAttempt
-          if n.ok and stepOf(n.done, n.types, n.asksCode) == "otp"
+  action afterChoice:
+    match chose:
+      some(n):
+        if n.attempt == authAttempt:
+          if n.ok && stepOf(n.done, n.types, n.asksCode) == "otp":
             signStep = "otp"
             nodeRaw = n.raw
             nodeTypes = n.types
@@ -741,60 +746,60 @@ component Lexy
             signInfo = (resending ? "Lexus sent a new code." : "")
             resending = false
             signRequest = false
-          else
+          else:
             signInFailed(resending ? "resend" : "choice", n.status)
           restartStage = ""
-      case none
+      none:
         signError = ""
         signRequest = false
-  action verify
-    if not signingIn and signStep == "otp"
+  action verify:
+    if !signingIn && signStep == "otp":
       send felt = feel("impact-light")
-      if code.trim() == ""
+      if code.trim() == "":
         signError = "Enter the code Lexus sent you."
-      else
+      else:
         blur()
         signError = ""
         signControl = "verify-button"
         signRequest = true
         send verified = authAnswer(authAttempt, previewScenario, nodeRaw, otpCallback(nodeTypes), code.trim())
-  action afterCode
-    match verified
-      case some(n)
-        if n.attempt == authAttempt
-          if not n.ok
+  action afterCode:
+    match verified:
+      some(n):
+        if n.attempt == authAttempt:
+          if !n.ok:
             signInFailed("otp", n.status)
-          else
-            if n.done
+          else:
+            if n.done:
               send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
-            else
-              if stepOf(n.done, n.types, n.asksCode) == "otp"
+            else:
+              if stepOf(n.done, n.types, n.asksCode) == "otp":
                 nodeRaw = n.raw
                 nodeTypes = n.types
                 code = ""
                 signInfo = "Enter the new code Lexus sent you."
                 signRequest = false
                 focus("code")
-              else
+              else:
                 startOver()
                 signError = signInError("otp", 200)
-      case none
+      none:
         signError = ""
         signRequest = false
-  action afterFinish
-    match finished
-      case some(f)
-        if f.attempt == authAttempt
+  action afterFinish:
+    match finished:
+      some(f):
+        if f.attempt == authAttempt:
           // A Login Flow preview ends on its own panel; the app stays as it was.
           // Keep the code until resetPreview clears it, so the code screen
           // leaves with its field as it was
-          if f.ok and previewScenario != ""
+          if f.ok && previewScenario != "":
             blur()
             previewDone = true
             signRequest = false
             signStep = "credentials"
             password = ""
-          if f.ok and previewScenario == ""
+          if f.ok && previewScenario == "":
             sessionNoticeSeen = false
             entering = true
             signRequest = false
@@ -804,49 +809,49 @@ component Lexy
             statusAt = time.epochAtZero + performanceNow()
             engineAt = time.epochAtZero + performanceNow()
             primeOnSignIn = true
-          if not f.ok
+          if !f.ok:
             startOver()
             signError = signInError("session", f.status)
-      case none
+      none:
         signError = ""
         signRequest = false
-  action setDemoFailing(on: bool)
+  action setDemoFailing(on: bool):
     demoFailing = on
     send demoFailures = setDemoFailures(on)
-  action unlockDeveloper
+  action unlockDeveloper:
     send developerSet = setDeveloperMode(true)
     // A drive's token server (demo-tokens.ts), read before the link's query
     // is dropped below
-    if searchParam(top(nav), "demoTokens") != ""
+    if searchParam(top(nav), "demoTokens") != "":
       send demoTokens = setDemoTokens(searchParam(top(nav), "demoTokens"))
     // Leave Login Flow's preview as a tab switch does, or the sign-in would
     // push its screens back over Settings
-    if previewScenario != ""
+    if previewScenario != "":
       resetPreview()
       previewScenario = ""
     // Drop the link's query in place on the visit it launched: a new visit
     // would leave the query's URL in a browser's history, where Back would
     // turn developer mode on again. Otherwise open Settings at its root,
     // unless signed out, where the sign-in stays where it is
-    if top(nav).name == "settings" and depth(nav) == 1
+    if top(nav).name == "settings" && depth(nav) == 1:
       nav = replace(nav, "/settings")
-    else if shell
+    elif shell:
       nav = open(nav, "/settings")
-  action setDeveloper(on: bool)
+  action setDeveloper(on: bool):
     send developerSet = setDeveloperMode(on)
-  action signOut
+  action signOut:
     leaving = true
     send left = signOut(time.epochAtZero + performanceNow())
   // Clear credentials after the session hands off to the dashboard
-  action finishEntering
-    if entered
+  action finishEntering:
+    if entered:
       entering = false
       signStep = "credentials"
       signControl = ""
       password = ""
       code = ""
       nav = open(nav, "/")
-  action afterSignOut
+  action afterSignOut:
     leaving = false
     startOver()
     // A session that ended before this one was signed in to and out of says nothing now
@@ -868,26 +873,26 @@ component Lexy
   // radio) bounds only the refreshes Lexy starts itself; a pull or the
   // Refresh button is the person asking, and always asks. A pull re-reads
   // the profile too (a name set in the Lexus app shows).
-  action pullRefresh
+  action pullRefresh:
     pulling = true
-    if car.vin != ""
+    if car.vin != "":
       lastPrimeAt = time.epochAtZero + performanceNow()
       send primed = prime(car, time.epochAtZero + performanceNow())
-    else
+    else:
       statusRev = statusRev + 1
       statusAt = time.epochAtZero + performanceNow()
     garageRev = garageRev + 1
-  action afterPrime
+  action afterPrime:
     rereadStatus()
     climateRev = climateRev + 1
   // Re-read as of now: `clock` is the last tick's, up to 5 s old, which would
   // stamp the read before the report it asked for.
-  action rereadStatus
+  action rereadStatus:
     statusRev = statusRev + 1
     statusAt = time.epochAtZero + performanceNow()
-  action forgetClimateWritten
+  action forgetClimateWritten:
     climateWritten = none
-  action reloadGarage
+  action reloadGarage:
     pulling = true
     garageRev = garageRev + 1
     garageAt = clock
@@ -899,16 +904,16 @@ component Lexy
   // change followed sends that change next, its own failure unsaid. The
   // latest refused shows the car's own settings again, read anew, since an
   // earlier write may have landed.
-  action afterClimateSave
-    match climateSaved
-      case some(r)
-        if r.ok
+  action afterClimateSave:
+    match climateSaved:
+      some(r):
+        if r.ok:
           climateWritten = some(r)
           climateWrittenRev = climateRev
-        if not climateUnwritten
+        if !climateUnwritten:
           climateError = (r.ok ? "" : "Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
           send felt = feel(r.ok ? "success" : "error")
-          if not r.ok
+          if !r.ok:
             showModal(`climate-failed-${entryOf(nav, "status")}`)
             climateWritten = none
             climateRev = climateRev + 1
@@ -916,33 +921,33 @@ component Lexy
             climateTouched = false
             tempHeld = false
             tempSaving = false
-      case none
+      none:
         climateError = ""
         climateUnwritten = false
         defrostHeld = false
   // Clear confirmed targets before notifying so later ticks cannot repeat feedback
-  action finishLock
-    if lockTarget != "" and lockSettled and not pending(sent)
+  action finishLock:
+    if lockTarget != "" && lockSettled && !pending(sent):
       lockTarget = ""
       send felt = feel("success")
-  action finishEngine
-    if engineTarget != "" and engineSettled and not pending(sent)
+  action finishEngine:
+    if engineTarget != "" && engineSettled && !pending(sent):
       engineTarget = ""
       send felt = feel("success")
   // Mark the request pending; a refusal restores the preceding reconciliation
-  action run(command: string)
+  action run(command: string):
     notice = ""
     noticeAt = clock
     send felt = feel("impact-medium")
-    if command == "door-lock" or command == "door-unlock"
+    if command == "door-lock" || command == "door-unlock":
       lockPrev = lockTarget
-      lockTarget = (command == "door-lock" ? "locked" : "unlocked")
       lockPolls = 0
       lockPrevBaseline = lockBaseline
       lockPrevChained = lockChained
-      lockChained = lockPending or doorLock == (command == "door-lock" ? "locked" : "unlocked")
+      lockChained = lockPending || doorLock == (command == "door-lock" ? "locked" : "unlocked")
+      lockTarget = (command == "door-lock" ? "locked" : "unlocked")
       lockBaseline = status.occurredMs
-    if command == "engine-start" or command == "engine-stop"
+    if command == "engine-start" || command == "engine-stop":
       enginePrev = engineTarget
       enginePrevBaseline = engineBaseline
       engineBaseline = time.epochAtZero + performanceNow()
@@ -950,37 +955,37 @@ component Lexy
       enginePolls = 0
       engineAt = time.epochAtZero + performanceNow()
     send sent = command(car, command, time.epochAtZero + performanceNow())
-  action afterCommand
-    match sent
-      case some(c)
+  action afterCommand:
+    match sent:
+      some(c):
         noticeAt = clock
-        if c.ok and c.returnCode == "000000"
+        if c.ok && c.returnCode == "000000":
           // Re-read as of now: `clock` is the last tick's, up to 5 s old.
           statusRev = statusRev + 1
           statusAt = time.epochAtZero + performanceNow()
-          if c.command == "door-lock" or c.command == "door-unlock"
+          if c.command == "door-lock" || c.command == "door-unlock":
             lockPolls = 0
-          if c.command == "hazard-on" or c.command == "hazard-off"
+          if c.command == "hazard-on" || c.command == "hazard-off":
             hazardsOn = c.command == "hazard-on"
-          if c.command == "engine-start" or c.command == "engine-stop"
+          if c.command == "engine-start" || c.command == "engine-stop":
             enginePolls = 0
             engineRev = engineRev + 1
             engineBaseline = time.epochAtZero + performanceNow()
             engineAt = time.epochAtZero + performanceNow()
-        else
-          if c.command == "door-lock" or c.command == "door-unlock"
+        else:
+          if c.command == "door-lock" || c.command == "door-unlock":
             lockTarget = lockPrev
             lockBaseline = lockPrevBaseline
             lockChained = lockPrevChained
-          if c.command == "engine-start" or c.command == "engine-stop"
+          if c.command == "engine-start" || c.command == "engine-stop":
             engineTarget = enginePrev
             engineBaseline = enginePrevBaseline
           send felt = feel("error")
           commandError = (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error))
           showModal(`command-failed-${entryOf(nav, "status")}`)
-      case none
+      none:
         notice = ""
-  action openMap
+  action openMap:
     opened = none
     mapsRev = mapsRev + 1
     send felt = feel("selection")
@@ -988,67 +993,67 @@ component Lexy
   // The saved or only app opens as it is; a pick from the chooser is
   // remembered (use-maps-provider.ts: never the lone app, so a second app
   // installed later asks). On the web, where no app opens, its site does.
-  action openIn(provider: string)
+  action openIn(provider: string):
     mapsTried = provider
-    if developer.origin != ""
+    if developer.origin != "":
       openURL(webDirections(provider, status.latitude, status.longitude))
-    else
+    else:
       send opened = openMaps(provider, status.latitude, status.longitude, carName)
   // use-maps-provider.ts: a link the app didn't answer is an alert.
-  action afterOpen
-    if openError != ""
+  action afterOpen:
+    if openError != "":
       showModal(`open-failed-${entryOf(nav, "map")}`)
-  action pickAndOpen(provider: string)
+  action pickAndOpen(provider: string):
     openIn(provider)
     send mapsChosen = setMapsApp(provider)
-  action chooseMaps(provider: string)
+  action chooseMaps(provider: string):
     send mapsChosen = setMapsApp(provider)
-  action manageSubscriptions
+  action manageSubscriptions:
     send felt = feel("impact-light")
     // lexus-app.ts: the Lexus app's universal link, its App Store page
     // when it is not installed.
     openURL("https://ctlexusapp.com/shop")
-  action toggleMore
-    moreOpen = not moreOpen
-  action toggleClosures
-    closuresOpen = not closuresOpen
-  action setClimateOn(on: bool)
+  action toggleMore:
+    moreOpen = !moreOpen
+  action toggleClosures:
+    closuresOpen = !closuresOpen
+  action setClimateOn(on: bool):
     climateWanted = on
     climateTouched = true
     climateUnwritten = true
-  action dragTemperature(value: number)
+  action dragTemperature(value: number):
     tempDraft = value
     tempHeld = true
     tempSaving = false
-  action setTemperature(value: number)
+  action setTemperature(value: number):
     tempDraft = value
-    if value == climate.temperature
+    if value == climate.temperature:
       tempHeld = false
-    else
+    else:
       tempHeld = true
       tempSaving = true
       climateUnwritten = true
-  action writeClimate
+  action writeClimate:
     climateUnwritten = false
     send climateSaved = setClimate(car, climate.raw, shownClimateOn, shownTemperature, shownFront, shownRear, time.epochAtZero + performanceNow())
-  action toggleDefrost(which: string)
+  action toggleDefrost(which: string):
     send felt = feel("selection")
-    defrostFront = (which == "front" ? not shownFront : shownFront)
-    defrostRear = (which == "rear" ? not shownRear : shownRear)
+    defrostFront = (which == "front" ? !shownFront : shownFront)
+    defrostRear = (which == "rear" ? !shownRear : shownRear)
     defrostHeld = true
     climateUnwritten = true
 
   // Performance's Clear: hides what is recorded so far (Observe still sends it).
-  action clearObserved()
+  action clearObserved():
     send observedCleared = clearObserved()
 
   // Developer Tools
-  action openDevTool(url: string)
-    if url == "/settings/performance"
+  action openDevTool(url: string):
+    if url == "/settings/performance":
       observedRev = observedRev + 1
-    if url == "/settings/session"
+    if url == "/settings/session":
       sessionLogRev = sessionLogRev + 1
-    if url == "/settings/login"
+    if url == "/settings/login":
       previewScenario = "success-multi"
       previewDone = false
       signStep = "credentials"
@@ -1059,168 +1064,381 @@ component Lexy
       signInfo = ""
       lastChoice = -1
     nav = push(nav, url)
-  action checkUpdate
+  action checkUpdate:
     updateChecked = true
     deliveryCheck()
-  action applyUpdate
+  action applyUpdate:
     deliveryActivate()
-  action chooseDataState(kind: string)
+  action chooseDataState(kind: string):
     dataState = kind
-  action clearMaps
+  action clearMaps:
     send mapsChosen = setMapsApp("")
-  action resetPreview
+  action resetPreview:
     startOver()
     previewDone = false
     email = ""
     password = ""
-  action chooseScenario(id: string)
+  action chooseScenario(id: string):
     resetPreview()
     previewScenario = id
-  action runPreviewAgain
+  action runPreviewAgain:
     resetPreview()
-  action leavePreview
+  action leavePreview:
     resetPreview()
     previewScenario = ""
     nav = back(nav)
-  action openExternal(url: string)
+  action openExternal(url: string):
     openURL(url)
 
   // Navigation
-  action selectTab(name: string)
-    if previewScenario != "" and name != "settings"
+  action selectTab(name: string):
+    if previewScenario != "" && name != "settings":
       resetPreview()
       previewScenario = ""
       nav = select(go(nav, "/settings"), name)
-    else
+    else:
       nav = select(nav, name)
-    if name == "settings"
+    if name == "settings":
       mapsRev = mapsRev + 1
   // Returning to method choice needs a fresh server challenge. Leaving
   // Login Flow invalidates its attempt without changing the saved session.
-  action back
-    if not onAuthRoute or not signingIn
-      if onAuthRoute
-        if onCodeRoute and hasChoiceRoute and email.trim() != "" and (password != "" or (account.demo and previewScenario == ""))
+  action back:
+    if !onAuthRoute || !signingIn:
+      if onAuthRoute:
+        if onCodeRoute && hasChoiceRoute && email.trim() != "" && (password != "" || (account.demo && previewScenario == "")):
           restartSignIn("choice")
           nav = back(nav)
-        else
+        else:
           startOver()
           nav = go(nav, previewScenario == "" ? "/" : "/settings/login")
-      else
-        if top(nav).name == "login"
+      else:
+        if top(nav).name == "login":
           resetPreview()
           previewScenario = ""
         nav = back(nav)
-  action followLink(url: string)
+  action followLink(url: string):
     let to = go(nav, url)
     // Turn developer mode on for a developer link instead of going to its
     // location, which would push a second Settings
-    if top(to).name == "settings" and searchParam(top(to), "developer") != ""
+    if top(to).name == "settings" && searchParam(top(to), "developer") != "":
       unlockDeveloper()
-    else
+    else:
       nav = to
-  action editName
+  action editName:
     // vehicle-mapping.ts: no nickname reads as the model's name.
     draftName = carName
     renameError = ""
     nav = push(nav, "/settings/name")
-  action setDraftName(v: string)
+  action setDraftName(v: string):
     draftName = v
     renameError = ""
   // vehicle-name-screen.ios.tsx: clearing keeps the field focused.
-  action clearDraftName
+  action clearDraftName:
     draftName = ""
     focus("name-input")
   // vehicle-name-screen.ios.tsx: only a real change, and not twice.
-  action saveName
-    if draftName.trim() != "" and draftName.trim() != carName and not pending(renamed)
+  action saveName:
+    if draftName.trim() != "" && draftName.trim() != carName && !pending(renamed):
       send renamed = rename(car, draftName.trim(), time.epochAtZero + performanceNow())
-  action afterRename
-    match renamed
-      case some(r)
-        if r.ok
+  action afterRename:
+    match renamed:
+      some(r):
+        if r.ok:
           send felt = feel("success")
           savedName = draftName.trim()
           garageRev = garageRev + 1
           garageAt = clock
           nav = back(nav)
-        else
+        else:
           send felt = feel("error")
           renameError = renameFailure(r.status, r.error)
-      case none
+      none:
         renameError = ""
 
-  view
+  view:
     // Inset the viewport for the keyboard, which a route's scroll view takes as
     // content inset, rather than shrink it and lay the screen out again
     // (`resizes-content`, iOS's default): a field's focus moves nothing
-    main testId="lexy" viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent()
+    main testId="lexy" viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent():
       // Keep authentication inside the tab panels so native Back uses the same stacks
-      column flex=1 min-height=0 position="relative"
-        for t in nav.tabs key=t.name
-          column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0
-            for e in t.stack key=e.id
-              column navigationKey=`${e.id}` data-screen=e.name class=Route navigationBar=(shell or e.name == "authChoice" or e.name == "authCode" ? "auto" : "none") navigationScroll=(not shell ? "sign-in-scroll" : ((e.name == "updates" or e.name == "performance") and (fold == "across" or (wide and fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" or e.name == "loginChoice" or e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) navigationPresentation=(e.name == "map" ? "modal" : "") navigationDetent=(e.name == "map" ? "medium large" : "") navigationInitialDetent=(e.name == "map" ? "large" : "") testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column"
-                if not shell
+      column flex=1 min-height=0 position="relative":
+        for t in nav.tabs key=t.name:
+          column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
+            for e in t.stack key=e.id:
+              column navigationKey=`${e.id}` data-screen=e.name -exact-safe-area="top bottom" navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : ((e.name == "updates" || e.name == "performance") && (fold == "across" || (wide && fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) navigationPresentation=(e.name == "map" ? "modal" : "") navigationDetent=(e.name == "map" ? "medium large" : "") navigationInitialDetent=(e.name == "map" ? "large" : "") testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+                if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
-                  if t.name == nav.tab
-                    if e.name == "authChoice" or e.name == "authCode"
-                      header
-                        button id="back" press=back aria-label="Back" testId="auth-back" disabled=screenBusy(e.name, authRouteStep, authBusy, leftStep) width=44 height=44
+                  if t.name == nav.tab:
+                    if e.name == "authChoice" || e.name == "authCode":
+                      header:
+                        button id="back"
+                          press=back
+                          aria-label="Back"
+                          testId="auth-back"
+                          disabled=screenBusy(e.name, authRouteStep, authBusy, leftStep)
+                          width=44
+                          height=44
                         text "Sign In" role="heading" aria-level=1
-                    LockScreen(compact=(viewport.height < 600), developer=developer.on, step=authStep(e.name), email=email, password=password, code=code, error=(signError != "" or sessionNoticeSeen or account.error == "" ? signError : "Lexus no longer accepts the saved session. Sign in again to reconnect your vehicle."), busy=screenBusy(e.name, authRouteStep, authBusy, leftStep), spinner=signControl, info=signInfo, choices=choices, prompt=choicePrompt, setEmail=setEmail, setPassword=setPassword, setCode=setCode, signIn=signIn, choose=choose, verify=verify, resend=resend, tryDemo=tryDemo, getLexusApp=getLexusApp, nextField=focusPassword, embedded=(e.name == "authChoice" or e.name == "authCode"), fold=fold, banner="", bannerSymbol="", method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : ""))
-                else
-                  header
-                    if e.name != "status" and e.name != "specs" and e.name != "settings" and e.name != "map"
-                      button id="back" press=back testId="back" aria-label="Back" disabled=((e.name == "loginChoice" or e.name == "loginCode") and screenBusy(e.name, authRouteStep, authBusy, leftStep)) width=44 height=44
-                    text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading" aria-level=1 color=(e.name == "status" and firstLoad ? "transparent" : none)
+                    LockScreen(
+                      compact=(viewport.height < 600),
+                      developer=developer.on,
+                      step=authStep(e.name),
+                      email=email,
+                      password=password,
+                      code=code,
+                      error=(signError != "" || sessionNoticeSeen || account.error == "" ? signError : "Lexus no longer accepts the saved session. Sign in again to reconnect your vehicle."),
+                      busy=screenBusy(e.name, authRouteStep, authBusy, leftStep),
+                      spinner=signControl,
+                      info=signInfo,
+                      choices=choices,
+                      prompt=choicePrompt,
+                      setEmail=setEmail,
+                      setPassword=setPassword,
+                      setCode=setCode,
+                      signIn=signIn,
+                      choose=choose,
+                      verify=verify,
+                      resend=resend,
+                      tryDemo=tryDemo,
+                      getLexusApp=getLexusApp,
+                      nextField=focusPassword,
+                      embedded=(e.name == "authChoice" || e.name == "authCode"),
+                      fold=fold,
+                      banner="",
+                      bannerSymbol="",
+                      method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : "")
+                    )
+                else:
+                  header:
+                    if e.name != "status" && e.name != "specs" && e.name != "settings" && e.name != "map":
+                      button id="back"
+                        press=back
+                        testId="back"
+                        aria-label="Back"
+                        disabled=((e.name == "loginChoice" || e.name == "loginCode") && screenBusy(e.name, authRouteStep, authBusy, leftStep))
+                        width=44
+                        height=44
+                    text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
+                      aria-level=1
+                      color=(e.name == "status" && firstLoad ? "transparent" : none)
                     // An automatic refresh that has run a while: the system spinner
                     // in the bar, with no glass, beside the car's name: unlabelled, as Apple's
                     // progress-indicator guidelines ask, and named for VoiceOver. A bar item
                     // moves nothing as it comes and goes, and stays in the bar when the
                     // large title collapses (LLP 1141.004 D3).
-                    if e.name == "status" and refreshShown
-                      row role="status" aria-label="Getting latest status" align-items="center"
+                    if e.name == "status" && refreshShown:
+                      row role="status" aria-label="Getting latest status" align-items="center":
                         // UIKit's grey spinner, left unsaid (LLP 1141.004 D3)
                         progress
-                    if e.name == "map"
-                      button press=back testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center"
+                    if e.name == "map":
+                      button press=back testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center":
                         image "symbol:icon.xmark"
-                    if e.name == "performance"
-                      button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17
+                    if e.name == "performance":
+                      button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17:
                         text "Clear"
-                    if e.name == "login" or e.name == "loginChoice" or e.name == "loginCode"
-                      button popovertarget="scenario-chooser" testId="scenario" aria-label="Preview Scenario" width=44 height=44 display="flex" align-items="center" justify-content="center"
+                    if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
+                      button popovertarget="scenario-chooser" testId="scenario" aria-label="Preview Scenario" width=44 height=44 display="flex" align-items="center" justify-content="center":
                         image "symbol:icon.wrench.and.screwdriver"
-                  if e.name == "status"
-                    StatusScreen(offlineReady=not pending(foregroundGrace), warning=warning, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "status"), warningConfirmation=warningConfirmation, garage=shownGarage, status=status, tires=tires, climate=climate, engineRunning=engineRunning, enginePending=enginePending, engineTarget=engineTarget, lockPending=lockPending, lockTarget=lockTarget, doorLock=doorLock, hazardsOn=hazardsOn, busy=pending(sent), refreshing=(pulling and (pending(primed) or pending(status) or pending(garage))), loading=(statusLoading and not retrying), retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, firstLoad=firstLoad, notice=notice, checkedAt=status.fetchedMs, moreOpen=moreOpen, closuresOpen=closuresOpen, online=shownOnline, utcOffset=time.utcOffset, climateLoading=(pending(climateRead) and car.vin != ""), climateWriting=(climateUnwritten or pending(climateSaved)), temperature=(tempHeld ? tempDraft : climate.temperature), dragTemperature=dragTemperature, climateWanted=(climateTouched ? climateWanted : climate.on), frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled), rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled), reload=pullRefresh, run=run, openMap=openMap, toggleMore=toggleMore, wide=wide, fold=fold, toggleClosures=toggleClosures, setClimateOn=setClimateOn, setTemperature=setTemperature, toggleDefrost=toggleDefrost, commandError=commandError, climateError=climateError, engineKnown=engine.ok, signOut=signOut, signingOut=pending(left), entry=e.id)
-                  if e.name == "map"
-                    MapSheet(status=status, name=carName, address=address.line, provider=mapsResolved(mapsApp), apps=mapsApp, opening=pending(opened), error=openError, open=openIn, pick=pickAndOpen, tried=mapsTried, close=back, entry=e.id)
-                  if e.name == "specs"
-                    SpecsScreen(offlineReady=not pending(foregroundGrace), warning=specsWarned, warningsVisible=(page.visibilityState == "visible" and top(nav).name == "specs"), warningConfirmation=warningConfirmation, garage=shownGarage, spec=spec, services=services, specLoading=pending(spec), servicesLoading=pending(services), utcOffset=time.utcOffset, reload=reloadGarage, refreshing=(pulling and pending(garage)), loading=specsLoading, retrying=retrying, developer=developer.on, still=viewport.prefersReducedMotion, online=shownOnline, manage=manageSubscriptions, wide=wide, fold=fold, signOut=signOut, signingOut=pending(left), entry=e.id)
-                  if e.name == "settings"
-                    SettingsScreen(developer=developer.on, developerOrigin=developer.origin, developerPlace=developerPlace, setDeveloper=setDeveloper, openDevTool=openDevTool, car=car, name=carName, demo=account.demo, demoFailing=demoFailing, setDemoFailing=setDemoFailing, provider=mapsApp.provider, apps=mapsApp, version=appVersion(), editName=editName, chooseMaps=chooseMaps, signOut=signOut, signingOut=pending(left), fold=fold, entry=e.id)
-                  if e.name == "updates"
-                    UpdatesScreen(wide=wide, fold=fold, delivery=delivery, version=appVersion(), checked=updateChecked, check=checkUpdate, apply=applyUpdate)
-                  if e.name == "dataState"
-                    DataStateScreen(current=dataState, choose=chooseDataState, apps=mapsApp, provider=mapsApp.provider, clearMaps=clearMaps)
-                  if e.name == "login" or e.name == "loginChoice" or e.name == "loginCode"
-                    LoginPreviewScreen(fold=fold, compact=(viewport.height < 600), scenario=previewScenario, done=previewDone, runAgain=runPreviewAgain, step=authStep(e.name), email=email, password=password, code=code, error=signError, busy=screenBusy(e.name, authRouteStep, authBusy, leftStep), spinner=signControl, info=signInfo, choices=choices, prompt=choicePrompt, method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : ""), setEmail=setEmail, setPassword=setPassword, setCode=setCode, signIn=signIn, choose=choose, verify=verify, resend=resend, getLexusApp=getLexusApp, nextField=focusPassword)
-                  if e.name == "eas"
+                  if e.name == "status":
+                    StatusScreen(
+                      offlineReady=!pending(foregroundGrace),
+                      warning=warning,
+                      warningsVisible=(page.visibilityState == "visible" && top(nav).name == "status"),
+                      warningConfirmation=warningConfirmation,
+                      garage=shownGarage,
+                      status=status,
+                      tires=tires,
+                      climate=climate,
+                      engineRunning=engineRunning,
+                      enginePending=enginePending,
+                      engineTarget=engineTarget,
+                      lockPending=lockPending,
+                      lockTarget=lockTarget,
+                      doorLock=doorLock,
+                      hazardsOn=hazardsOn,
+                      busy=pending(sent),
+                      refreshing=(pulling && (pending(primed) || pending(status) || pending(garage))),
+                      loading=(statusLoading && !retrying),
+                      retrying=retrying,
+                      developer=developer.on,
+                      still=viewport.prefersReducedMotion,
+                      firstLoad=firstLoad,
+                      notice=notice,
+                      checkedAt=status.fetchedMs,
+                      moreOpen=moreOpen,
+                      closuresOpen=closuresOpen,
+                      online=shownOnline,
+                      utcOffset=time.utcOffset,
+                      climateLoading=(pending(climateRead) && car.vin != ""),
+                      climateWriting=(climateUnwritten || pending(climateSaved)),
+                      temperature=(tempHeld ? tempDraft : climate.temperature),
+                      dragTemperature=dragTemperature,
+                      climateWanted=(climateTouched ? climateWanted : climate.on),
+                      frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled),
+                      rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled),
+                      reload=pullRefresh,
+                      run=run,
+                      openMap=openMap,
+                      toggleMore=toggleMore,
+                      wide=wide,
+                      fold=fold,
+                      toggleClosures=toggleClosures,
+                      setClimateOn=setClimateOn,
+                      setTemperature=setTemperature,
+                      toggleDefrost=toggleDefrost,
+                      commandError=commandError,
+                      climateError=climateError,
+                      engineKnown=engine.ok,
+                      signOut=signOut,
+                      signingOut=pending(left),
+                      entry=e.id
+                    )
+                  if e.name == "map":
+                    MapSheet(
+                      status=status,
+                      name=carName,
+                      address=address.line,
+                      provider=mapsResolved(mapsApp),
+                      apps=mapsApp,
+                      opening=pending(opened),
+                      error=openError,
+                      open=openIn,
+                      pick=pickAndOpen,
+                      tried=mapsTried,
+                      close=back,
+                      entry=e.id
+                    )
+                  if e.name == "specs":
+                    SpecsScreen(
+                      offlineReady=!pending(foregroundGrace),
+                      warning=specsWarned,
+                      warningsVisible=(page.visibilityState == "visible" && top(nav).name == "specs"),
+                      warningConfirmation=warningConfirmation,
+                      garage=shownGarage,
+                      spec=spec,
+                      services=services,
+                      specLoading=pending(spec),
+                      servicesLoading=pending(services),
+                      utcOffset=time.utcOffset,
+                      reload=reloadGarage,
+                      refreshing=(pulling && pending(garage)),
+                      loading=specsLoading,
+                      retrying=retrying,
+                      developer=developer.on,
+                      still=viewport.prefersReducedMotion,
+                      online=shownOnline,
+                      manage=manageSubscriptions,
+                      wide=wide,
+                      fold=fold,
+                      signOut=signOut,
+                      signingOut=pending(left),
+                      entry=e.id
+                    )
+                  if e.name == "settings":
+                    SettingsScreen(
+                      developer=developer.on,
+                      developerOrigin=developer.origin,
+                      developerPlace=developerPlace,
+                      setDeveloper=setDeveloper,
+                      openDevTool=openDevTool,
+                      car=car,
+                      name=carName,
+                      demo=account.demo,
+                      demoFailing=demoFailing,
+                      setDemoFailing=setDemoFailing,
+                      provider=mapsApp.provider,
+                      apps=mapsApp,
+                      version=appVersion(),
+                      editName=editName,
+                      chooseMaps=chooseMaps,
+                      signOut=signOut,
+                      signingOut=pending(left),
+                      fold=fold,
+                      entry=e.id
+                    )
+                  if e.name == "updates":
+                    UpdatesScreen(
+                      wide=wide,
+                      fold=fold,
+                      delivery=delivery,
+                      version=appVersion(),
+                      checked=updateChecked,
+                      check=checkUpdate,
+                      apply=applyUpdate
+                    )
+                  if e.name == "dataState":
+                    DataStateScreen(
+                      current=dataState,
+                      choose=chooseDataState,
+                      apps=mapsApp,
+                      provider=mapsApp.provider,
+                      clearMaps=clearMaps
+                    )
+                  if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
+                    LoginPreviewScreen(
+                      fold=fold,
+                      compact=(viewport.height < 600),
+                      scenario=previewScenario,
+                      done=previewDone,
+                      runAgain=runPreviewAgain,
+                      step=authStep(e.name),
+                      email=email,
+                      password=password,
+                      code=code,
+                      error=signError,
+                      busy=screenBusy(e.name, authRouteStep, authBusy, leftStep),
+                      spinner=signControl,
+                      info=signInfo,
+                      choices=choices,
+                      prompt=choicePrompt,
+                      method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : ""),
+                      setEmail=setEmail,
+                      setPassword=setPassword,
+                      setCode=setCode,
+                      signIn=signIn,
+                      choose=choose,
+                      verify=verify,
+                      resend=resend,
+                      getLexusApp=getLexusApp,
+                      nextField=focusPassword
+                    )
+                  if e.name == "eas":
                     EasScreen(open=openExternal)
-                  if e.name == "performance"
-                    PerformanceScreen(wide=wide, fold=fold, observed=observed, loading=pending(observed), utcOffset=time.utcOffset)
-                  if e.name == "session"
-                    SessionScreen(log=sessionLog, loading=pending(sessionLog), signedIn=account.signedIn, expiresAt=account.expiresAt, utcOffset=time.utcOffset)
-                  if e.name == "rename"
-                    RenameScreen(fold=fold, name=draftName, saved=carName, saving=pending(renamed), error=renameError, setName=setDraftName, clear=clearDraftName, save=saveName, back=back)
+                  if e.name == "performance":
+                    PerformanceScreen(
+                      wide=wide,
+                      fold=fold,
+                      observed=observed,
+                      loading=pending(observed),
+                      utcOffset=time.utcOffset
+                    )
+                  if e.name == "session":
+                    SessionScreen(
+                      log=sessionLog,
+                      loading=pending(sessionLog),
+                      signedIn=account.signedIn,
+                      expiresAt=account.expiresAt,
+                      utcOffset=time.utcOffset
+                    )
+                  if e.name == "rename":
+                    RenameScreen(
+                      fold=fold,
+                      name=draftName,
+                      saved=carName,
+                      saving=pending(renamed),
+                      error=renameError,
+                      setName=setDraftName,
+                      clear=clearDraftName,
+                      save=saveName,
+                      back=back
+                    )
 
-      row role="tablist" aria-label="Tabs" display=(shell ? "flex" : "none")
-        for t in nav.tabs key=t.name
-          button role="tab" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=selectTab(t.name) testId=`tab-${t.name}` flex=1
+      row role="tablist" aria-label="Tabs" display=(shell ? "flex" : "none"):
+        for t in nav.tabs key=t.name:
+          button role="tab" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=selectTab(t.name) testId=`tab-${t.name}` flex=1:
             image (t.name == "status" ? "symbol:icon.car" : (t.name == "specs" ? "symbol:icon.list.bullet.rectangle" : "symbol:icon.gearshape"))
             text (t.name == "status" ? "Status" : (t.name == "specs" ? "Specs" : "Settings"))
 
-      if previewScenario != ""
+      if previewScenario != "":
         LoginScenarioChooser(chooseScenario=chooseScenario)

@@ -1,5 +1,4 @@
 {
-  "$schema": "../../../exact/scripts/app.schema.json",
   "name": "Lexy",
   "short_name": "Lexy",
   "id": "app.ide.lexy.exact",
@@ -25,7 +24,7 @@
   "frame_health": {
     "mode": "core"
   },
-  "link": ["traces"],
+  "packages": ["@exact/oauth"],
   "launch": [
     "observe"
   ],
@@ -45,11 +44,6 @@
       "minimumOS": "26.0",
       "deviceFamily": [
         "iphone"
-      ],
-      "queriesSchemes": [
-        "maps",
-        "comgooglemaps",
-        "waze"
       ]
     },
     "macos": {
