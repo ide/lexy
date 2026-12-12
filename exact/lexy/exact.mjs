@@ -43,7 +43,8 @@ if (command === 'ios' || command === 'device') {
   const plist = resolve(bundle, 'Info.plist');
   const set = (key, type, value) => run('plutil', ['-replace', key, type, value, plist]);
   copyFileSync(resolve(app, 'PrivacyInfo.xcprivacy'), resolve(bundle, 'PrivacyInfo.xcprivacy'));
-  if (JSON.parse(readFileSync(resolve(app, 'app.json'), 'utf8')).frame_health?.mode === 'core') {
+  const manifest = JSON.parse(readFileSync(resolve(app, 'app.json'), 'utf8'));
+  if (manifest.frame_health?.mode === 'core') {
     for (const [key, directory] of [['ExactCommit', exact], ['ExactAppCommit', app]]) {
       const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' });
       if (revision.status === 0) {
@@ -57,6 +58,20 @@ if (command === 'ios' || command === 'device') {
   set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
+  // Exact3 builds for iOS 16 on iPhone and iPad; apply the host that app.json names
+  const ios = manifest.host?.ios ?? {};
+  if (ios.minimumOS) {
+    set('MinimumOSVersion', '-string', ios.minimumOS);
+  }
+  if (ios.deviceFamily) {
+    const families = { iphone: 1, ipad: 2 };
+    const unknown = ios.deviceFamily.filter(name => !(name in families));
+    if (unknown.length) {
+      console.error(`app.json names unknown iOS device families: ${unknown.join(', ')}. Use "iphone" or "ipad".`);
+      process.exit(1);
+    }
+    set('UIDeviceFamily', '-json', JSON.stringify(ios.deviceFamily.map(name => families[name])));
+  }
   if (command === 'ios') {
     run('codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements', bundle]);
     run('codesign', ['--verify', '--strict', bundle]);
