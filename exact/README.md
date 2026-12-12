@@ -22,6 +22,15 @@ The checks build the Contract plan and TypeScript bytecode and exercise sign-in,
 
 On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
 
+Check the rendered Settings groups on both displays and in both appearances. With Maps App and Name fully visible, capture the accessibility tree and screenshot together. The check uses each button’s bounds to compare its corners against the surrounding page and the row fill. Repeat while holding a row to check the highlight.
+
+```sh
+directory=$(mktemp -d)
+axe describe-ui --udid "$UDID" > "$directory/settings.json"
+axe screenshot --udid "$UDID" --output "$directory/settings.png"
+xcrun swift ../experiments/SettingsCorners.swift "$directory/settings.json" "$directory/settings.png"
+```
+
 On the folded Duo, swipe horizontally on each tab. The title and cards should stay aligned. Open More controls and Doors & Windows, unfold the phone, fold it again and repeat the swipes. Verify that Last Parked still pans, that the map action clears the bottom edge and that the side controls remain accessible. Switch appearance with the app open and check the other tabs too.
 
 UIKit supplies the content margins and vertical insets. Keep native alerts outside scroll views. The host includes the unwrapped text of hidden dialogs in the scrollable area, which can make a vertical page scroll sideways.

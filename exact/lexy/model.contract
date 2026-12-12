@@ -465,9 +465,8 @@ style SafeScroll:
   padding-left="env(-exact-layout-margins-inset-left)"
   padding-right="env(-exact-layout-margins-inset-right)"
 
-// A card's corners are its own background's. It clips nothing: a rounded clip
-// renders the card and all it holds offscreen in every frame it scrolls, so
-// what reaches a corner (a map, a wash over it) takes the radius itself.
+// Card rounds the background. Groups with full-width row backgrounds also
+// clip their contents to the group's bounds.
 style Card:
   background-color="-exact-secondary-grouped-background" border-radius=18
 style FittedAction:

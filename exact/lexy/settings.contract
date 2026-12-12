@@ -49,6 +49,14 @@ component SectionFooter:
       margin-left=16
       margin-right=16
 
+// The group owns its outer corners, including the backgrounds UIKit draws
+// behind individual rows when the user presses them.
+component SettingsGroup:
+  slot
+  view:
+    column class=Card hatch="clipped":
+      children
+
 component SettingsRowFace:
   props:
     symbol: string
@@ -85,7 +93,7 @@ component DeveloperTools:
   view:
     column:
       SectionHeader(title="Developer Tools")
-      column class=Card:
+      SettingsGroup():
         button hatch="list-row" text-align="left" press=open("/settings/updates") testId="dev-updates" display="flex":
           SettingsRowFace(
             symbol="square.stack.3d.up.fill",
@@ -212,7 +220,7 @@ component SettingsScreen:
           )
         column:
           SectionHeader(title="Maps")
-          column class=Card:
+          SettingsGroup():
             // The same chooser as the map's, of the installed apps only
             // (settings-screen.ios.tsx's promptChoice).
             button hatch="list-row" text-align="left" commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "settings-maps-chooser") command="show-modal" testId="maps-app" display="flex":
@@ -225,7 +233,7 @@ component SettingsScreen:
           SectionFooter(words="The app used to open your vehicle’s location for directions.")
         column:
           SectionHeader(title="Vehicle")
-          column class=Card:
+          SettingsGroup():
             button hatch="list-row" text-align="left" press=editName disabled=(car.vin == "") testId="edit-name" display="flex":
               SettingsRowFace(
                 symbol="car.fill",
@@ -235,7 +243,7 @@ component SettingsScreen:
               )
         column:
           SectionHeader(title="Lexus Account")
-          column class=Card:
+          SettingsGroup():
             // A native button, as Copy Log is: its title and symbol take the
             // destructive red together, so UIKit fades both as it highlights.
             // Start the label at the leading edge on a book fold, where a
@@ -247,7 +255,7 @@ component SettingsScreen:
         if demo:
           column:
             SectionHeader(title="Demo")
-            column class=Card:
+            SettingsGroup():
               row padding-left=16 padding-right=16 min-height=52 justify-content="space-between" align-items="center" gap=12:
                 text "Simulate Server Errors" font-size=17 flex-shrink=1
                 input type="checkbox" switch width=61 height=28
@@ -261,7 +269,7 @@ component SettingsScreen:
             )
         column:
           SectionHeader(title="About")
-          column class=Card:
+          SettingsGroup():
             row padding=16 justify-content="space-between" align-items="center":
               text "Version" font-size=17
               text version testId="version"
