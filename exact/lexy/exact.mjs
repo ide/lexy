@@ -10,7 +10,8 @@ const tool = name => resolve(exact, 'target/debug', name);
 const [command, ...args] = process.argv.slice(2);
 
 function run(executable, argv, cwd = app, capture = false) {
-  const result = spawnSync(executable, argv, { cwd, stdio: ['inherit', capture ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8' });
+  // Send a child's output to stderr: stdout carries only the bundle path, which exact/ci/ios.sh reads
+  const result = spawnSync(executable, argv, { cwd, stdio: ['inherit', capture ? 'pipe' : 2, 'inherit'], encoding: 'utf8' });
   if (result.error) {
     console.error(`Could not start ${executable}. ${result.error.message}. Check EXACT3 and build the tools listed in exact/README.md.`);
   }
