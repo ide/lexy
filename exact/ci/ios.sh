@@ -24,6 +24,9 @@ die() { printf 'exact/ci: %s\n' "$*" >&2; exit 1; }
 remember() { printf '%s\n' "$@" >> "$STATE/env.sh"; }
 # Publish step outputs to EAS and print them for local runs
 output() { if command -v set-output >/dev/null 2>&1; then set-output "$1" "$2"; fi; printf '%s=%s\n' "$1" "$2"; }
+# Run Bun from outside the checkout: inside it, Bun reads the Expo app's root tsconfig and
+# warns that it does not support `moduleSuffixes`
+exact_bun() { (cd "$STATE" && bun "$@"); }
 
 toolchain() {
   log "Bun $BUN_VERSION"
@@ -38,7 +41,8 @@ toolchain() {
   rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$APP/rust-toolchain.toml")
   log "Rust $rust"
   if ! command -v rustup >/dev/null 2>&1; then
-    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path >&2
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+      sh -s -- -y -q --profile minimal --default-toolchain none --no-modify-path > /dev/null
     export PATH="$HOME/.cargo/bin:$PATH"
     remember "export PATH=\"\$HOME/.cargo/bin:\$PATH\""
   fi
@@ -78,7 +82,7 @@ signing() {
   local creds=${1:-}
   [ -f "$creds" ] || die "signing needs the credentials JSON (eas.job.secrets.buildCredentials)"
   log "signing"
-  bun "$REPO/exact/ci/signing.mjs" "$creds" "$STATE" >> "$STATE/env.sh"
+  exact_bun "$REPO/exact/ci/signing.mjs" "$creds" "$STATE" >> "$STATE/env.sh"
   rm -f "$creds"
 }
 
@@ -88,13 +92,16 @@ archive() {
   local id=${EXACT_CI_APP_ID:-app.ide.lexy}
   : "${EXACT3:?run the deps phase to prepare the pinned Exact3 checkout}"
   local version build exact_version
-  version=${EXACT_CI_VERSION:-$(bun -e '
+  version=${EXACT_CI_VERSION:-$(exact_bun -e '
     const v = JSON.parse(await Bun.file("'"$REPO"'/app.json").text()).expo.version.split(".").map(Number);
     while (v.length < 3) v.push(0); v[2] += 1; console.log(v.join("."));')}
   build=${EXACT_CI_BUILD_NUMBER:-}
   if [ -z "$build" ] || [ "$build" = undefined ]; then build=$(date -u +%Y%m%d%H%M); fi
   exact_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$EXACT/Cargo.toml" | head -1)
   log "version $version ($build), Exact3 $exact_version (${EXACT_COMMIT:0:8})"
+  # Put the checked-in version file back when the phase ends, so a local build leaves the tree clean
+  cp "$APP/exact-version.contract" "$STATE/exact-version.contract"
+  trap 'mv "$STATE/exact-version.contract" "$APP/exact-version.contract"' EXIT
   cat > "$APP/exact-version.contract" <<EOF
 // Generated at build: this build's version and the Exact framework it was made with.
 fn appVersion() -> string = "$version ($build)"
@@ -104,7 +111,7 @@ EOF
   local ipa=$APP/dist/Lexy.ipa
   mkdir -p "$APP/dist"
   local bundle stage
-  bundle=$(cd "$APP" && bun exact.mjs device)
+  bundle=$(exact_bun "$APP/exact.mjs" device)
   [ -f "$bundle/Info.plist" ] || die "Device build did not produce an app. Check the Exact3 build log."
   stage=$(mktemp -d "$STATE/archive.XXXXXX")
   security cms -D -i "$EXACT_PROFILE" -o "$stage/profile.plist"
