@@ -248,7 +248,7 @@ component SpecsScreen:
                               color="-exact-secondary-label"
                           text s.status class=SmallBold
                             color=(s.status == "Active" ? "-exact-system-green" : "-exact-secondary-label")
-                    button press=manage testId="manage-subscriptions" appearance="auto" buttonStyle="plain" min-height=44 padding=0 display="flex" align-items="center":
+                    button press=manage testId="manage-subscriptions" appearance="auto" buttonStyle="plain" min-height=61 padding=0 display="flex" align-items="center":
                       text "Manage your subscriptions in the Lexus app" font-size=14
                         color=accent()
                         text-align="center"
