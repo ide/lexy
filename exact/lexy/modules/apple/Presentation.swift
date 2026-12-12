@@ -16,6 +16,10 @@ final class Presentation {
         let key = ObjectIdentifier(view)
         let old = states.updateValue(data, forKey: key)
         switch name {
+        case "route-clock":
+            if let screen = data["screen"], screen != old?["screen"] {
+                RouteClock.shared.screenChanged(screen)
+            }
         case "relative":
             if data != old {
                 dates[key] = RelativeText(view, data, context)

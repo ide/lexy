@@ -41,7 +41,7 @@ final class LexyModule: ExactModule {
             return
         }
         if request["op"] as? String == "observe" {
-            reply.fail("This host does not provide Observe metrics. Use the session log for local diagnostics.")
+            reply.send(RouteClock.shared.report(limit: request["limit"] as? Int ?? 0))
             return
         }
         if request["op"] as? String == "link" {

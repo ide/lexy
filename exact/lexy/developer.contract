@@ -12,8 +12,7 @@ use SectionFooter from "./settings.contract"
 use LockScreen from "./sign-in.contract"
 use exactVersion from "./exact-version.contract"
 
-// This device's own Observe metrics (Exact's modules/observe keeps them for 7
-// days before and after sending; app.ts reads them through the native module).
+// Local launch and screen samples read through the native module
 type ObservedMetric = {
   session: string,
   time: number,
@@ -537,7 +536,7 @@ fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: num
   key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, name=m.name, route=m.route,
   detail="Unknown time", at=m.time * 1000, value=milliseconds(m.value),
   lines=(launch ? [m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`] : [m.steps]).filter(line => line != ""),
-  report=(launch && m.name == "timeToInteractive" ? metricReport(m, utcOffset) : "")
+  report=(launch ? metricReport(m, utcOffset) : "")
 )
 
 // Leaves out a section with no rows: UIKit draws no card for it
@@ -558,67 +557,60 @@ component PerformanceScreen:
     copy(selectedReport)
   derive expanded = fold == "across" || (wide && fold != "down")
   derive navigation = observed.metrics.filter(m => m.session == observed.session && m.category == "navigation")
-  derive sent = observed.metrics.filter(m => m.sent).length
   derive launches = PerformanceSection(key="launch", heading=(observed.launch == observed.session ? "This Launch" : "Last Launch"), rows=observed.latest.map(m => performanceMetric(m, `perf-launch-${m.name}`, true, utcOffset)), footer="")
-  derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer=`${sent} of ${observed.metrics.length} sent to Observe.`)
-  derive screens = PerformanceSection(key="screens", heading="Screens", rows=navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, false, utcOffset)), footer="")
+  derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer="Time from process start to the first display link callback after mounting. Only samples from the past seven days are shown.")
+  derive screens = PerformanceSection(key="screens", heading="Screens", rows=navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, false, utcOffset)), footer="Time from the route change reaching UIKit to the next display link callback.")
   derive message = !observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.rows.length == 0 && screens.rows.length == 0 && medians.rows.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
   derive leading = observed.ok ? performanceSections([launches]) : []
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view:
-    column testId="performance-panes" display="flex" flex-direction=(expanded ? "row" : "column") flex=1 min-height=0 width="100%" height="100%":
-      PerformanceList(
-        sections=(expanded ? leading : leading.concat(trailing)),
-        message=message,
-        expanded=expanded,
-        first=true,
-        shown=true,
-        utcOffset=utcOffset,
-        id="performance-recent",
-        aimMetric=aimMetric
-      )
-      PerformanceList(
-        sections=trailing,
-        message="",
-        expanded=expanded,
-        first=false,
-        shown=expanded,
-        utcOffset=utcOffset,
-        id="performance-medians",
-        aimMetric=aimMetric
-      )
+    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll overflow-x="hidden" flex=1 min-height=0 width="100%":
+      column display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=16 padding-top=16 padding-bottom=16 align-items="start":
+        column grid-column=(expanded ? "1" : "1 / span 2"):
+          PerformanceList(
+            sections=(expanded ? leading : leading.concat(trailing)),
+            message=message,
+            utcOffset=utcOffset,
+            id="performance-recent",
+            aimMetric=aimMetric
+          )
+        if expanded:
+          column grid-column="2" grid-row="1":
+            PerformanceList(
+              sections=trailing,
+              message="",
+              utcOffset=utcOffset,
+              id="performance-medians",
+              aimMetric=aimMetric
+            )
     dialog id="metric-menu" role="alertdialog" aria-label="Copy performance report?":
       button press=copyMetric commandfor="metric-menu" command="close" testId="copy-metric":
         text "Copy"
 
 component PerformanceList:
   props:
-    shown: bool
     utcOffset: number
     sections: PerformanceSection[]
     message: string
-    expanded: bool
-    first: bool
     id: string
     aimMetric: action
   view:
-    scroll id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` class=SafeScroll overflow-x="hidden" display=(shown ? "flex" : "none") flex=1 min-width=1 min-height=0 height="100%" width="100%":
-      column padding=16 gap=16:
-        if message != "":
-          text message testId=`${id}-message` font-size=13 color="-exact-secondary-label"
-        for s in sections key=s.key:
-          column:
-            SectionHeader(title=s.heading)
-            column class=Card:
-              for r, i in s.rows key=r.key:
-                if i > 0:
-                  Divider()
-                column padding=16:
-                  PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
-            if s.footer != "":
-              SectionFooter(words=s.footer)
+    column testId=`${id}-list` gap=16:
+      if message != "":
+        text message testId=`${id}-message` font-size=13 color="-exact-secondary-label"
+      for s in sections key=s.key:
+        column:
+          SectionHeader(title=s.heading)
+          column class=Card:
+            for r, i in s.rows key=r.key:
+              if i > 0:
+                Divider()
+              column padding=16:
+                PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
+          if s.footer != "":
+            SectionFooter(words=s.footer)
 
-// Include the launch phases and waits in the report copied from the TTI row
+// Include the launch phases and waits in the report copied from a launch row
 component PerformanceRowView:
   props:
     r: PerformanceRow

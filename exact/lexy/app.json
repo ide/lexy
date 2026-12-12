@@ -24,17 +24,9 @@
   "frame_health": {
     "mode": "core"
   },
-  "launch": [
-    "observe"
-  ],
-  "moduleConfig": {
-    "observe": {
-      "projectId": "50920011-b780-458b-9aaa-e305a424af77",
-      "dispatchInDebug": true
-    }
-  },
   "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "points", "stamp", "phrase"],
   "hatches": {
+    "route-clock": ["ios"],
     "login-field": ["ios"],
     "presentation": ["ios"],
     "banner": ["ios"],
