@@ -1,3 +1,5 @@
+import { decodeBytes, encodeBytes } from '../transport';
+
 // Adapted from expo/exact packages/oauth at b7232e06c5. See LICENSE in this directory.
 // @exact/oauth (LLP 1146 D5, D8, D9): an OAuth 2.0 and OpenID Connect client
 // for `app.ts`. Authorization code with PKCE through `openAuthSession` or the
@@ -918,7 +920,7 @@ async function tokenRequest(config: OAuthConfig, endpoint: string, body: Record<
   const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
   const fields = { ...body };
   if (config.tokenAuth === 'basic' && config.clientSecret !== undefined) {
-    headers.Authorization = `Basic ${btoa(`${formEncode(config.clientId)}:${formEncode(config.clientSecret)}`)}`;
+    headers.Authorization = `Basic ${encodeBytes(`${formEncode(config.clientId)}:${formEncode(config.clientSecret)}`)}`;
   } else {
     fields.client_id = config.clientId;
     if (config.clientSecret) fields.client_secret = config.clientSecret;
@@ -1150,12 +1152,12 @@ function form(fields: Record<string, string>): string {
 function base64url(bytes: Uint8Array): string {
   let s = '';
   for (const byte of bytes) s += String.fromCharCode(byte);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return encodeBytes(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function base64urlDecode(s: string): Uint8Array {
   const b = s.replace(/-/g, '+').replace(/_/g, '/');
-  const text = atob(b + '='.repeat((4 - (b.length % 4)) % 4));
+  const text = decodeBytes(b + '='.repeat((4 - (b.length % 4)) % 4));
   return Uint8Array.from(text, (c) => c.charCodeAt(0));
 }
 

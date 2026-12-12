@@ -1,3 +1,5 @@
+import { bufferedResponse, encodeBytes } from './transport';
+
 // An in-memory Lexus: the identity tree and the REST plane, answering the same
 // wire shapes the real hosts do (modelled on src/auth/preview-lexus-backend.ts
 // and the fixtures in src/data/vehicle-mapping.test.ts). app.ts routes every
@@ -19,7 +21,7 @@ const ACT_AFTER_MS = 3000;
 export const ROUND_TRIP_MS = 1000;
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
-  new Response(body === '' ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  bufferedResponse(status, body === '' ? '' : JSON.stringify(body), { 'Content-Type': 'application/json', ...headers });
 
 type Car = {
   locked: boolean;
@@ -33,7 +35,7 @@ type Car = {
   reportedAt: number;
 };
 
-const car: Car = { locked: true, trunkOpen: false, engineSince: 0, nickName: 'Demo Vehicle', pending: [], reportedAt: 0 };
+export const car: Car = { locked: true, trunkOpen: false, engineSince: 0, nickName: 'Demo Vehicle', pending: [], reportedAt: 0 };
 
 function settle(at: number) {
   const due = car.pending.filter(p => p.at + ACT_AFTER_MS <= at);
@@ -61,7 +63,7 @@ async function untilDue(at: number, wait: Wait): Promise<number> {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
-const b64url = (text: string) => btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64url = (text: string) => encodeBytes(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 // --- Identity ----------------------------------------------------------------
 

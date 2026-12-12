@@ -2,8 +2,8 @@
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
-import { bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
-import { demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
+import { readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
+import { car as demoCar, demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
 
@@ -1175,7 +1175,11 @@ export const sources: Sources = {
     const initial = !pageObserved;
     pageObserved = true;
     if (!initial && visibility === 'visible') {
-      await new Promise<void>((resolve): void => { setTimeout(resolve, 1000); });
+      if (typeof setTimeout === 'function') {
+        await new Promise<void>((resolve): void => { setTimeout(resolve, 1000); });
+      } else {
+        await wait(1000);
+      }
     }
     return { ok: true, status: 200, error: '' };
   },
@@ -1204,6 +1208,8 @@ export const sources: Sources = {
     return { ok: true, status: 200, error: '' };
   },
   signOut: async (at) => {
+    jar.clear();
+    sso = { attempt: -1, token: '' };
     const store = requireStore();
     saw(at);
     // The package forgets the session once a refresh in flight has landed, then asks Lexus to revoke it; the persisted
@@ -1218,6 +1224,7 @@ export const sources: Sources = {
   authStart: (attempt, preview): Promise<Result<'authStart'>> => {
     const store = requireStore();
     jar.clear();
+    sso = { attempt: -1, token: '' };
     return postNode(store, attempt, preview);
   },
   authAnswer: (attempt, preview, raw, type, value): Promise<Result<'authStart'>> => postNode(requireStore(), attempt, preview, raw, type, value),
@@ -1473,4 +1480,31 @@ export function installServices(store: Store, storage: Storage, module: NativeMo
 
 function requireStore(): Store {
   return secretStore ?? sessionStore;
+}
+
+// Ibex starts each export with fresh globals. The carrier serializes calls for one screen.
+// Keep sign-in steps and the demo car in that carrier, outside Contract and persistent storage.
+export function sessionSource<A extends unknown[], R>(source: (...args: A) => R | Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A): Promise<R> => {
+    if (secretStore !== undefined) {
+      return source(...args);
+    }
+    const memory = readSession();
+    if (memory) {
+      const state = JSON.parse(memory);
+      sso = state.sso;
+      pageObserved = state.pageObserved;
+      latestAt = state.latestAt;
+      for (const [key, value] of state.cookies) {
+        jar.set(key, value);
+      }
+      Object.assign(demoCar, state.demoCar);
+      Object.assign(demoServer, state.demoServer);
+    }
+    try {
+      return await source(...args);
+    } finally {
+      replaceSession(JSON.stringify({ sso, cookies: [...jar], pageObserved, latestAt, demoCar, demoServer }));
+    }
+  };
 }

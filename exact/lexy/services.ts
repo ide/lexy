@@ -85,3 +85,11 @@ export const bundledStorage: LexyStorage = {
     },
   },
 };
+
+export function readSession(): string {
+  return __exact_turn_host('session.read', '');
+}
+
+export function replaceSession(value: string): void {
+  __exact_turn_host('session.replace', value);
+}
