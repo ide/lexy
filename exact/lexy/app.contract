@@ -286,6 +286,8 @@ component Lexy:
   derive openError = match opened { case some(o) => o.error, case none => "" }
   // A haptic (src/utils/haptics.ts) where Lexy plays one.
   mutation felt as shape Opened
+  mutation copied as shape Opened
+  mutation external as shape Opened
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
@@ -622,7 +624,7 @@ component Lexy:
   // sign-in-elements.ios.tsx NewToLexusCallout: the Lexus app's App Store page.
   action getLexusApp:
     send felt = feel("impact-light")
-    openURL("https://apps.apple.com/us/app/lexus/id1468484450")
+    send external = launchLink("https://apps.apple.com/us/app/lexus/id1468484450")
   action tryDemo:
     if !signingIn && signStep == "credentials" && previewScenario == "":
       blur()
@@ -996,7 +998,7 @@ component Lexy:
   action openIn(provider: string):
     mapsTried = provider
     if developer.origin != "":
-      openURL(webDirections(provider, status.latitude, status.longitude))
+      send external = launchLink(webDirections(provider, status.latitude, status.longitude))
     else:
       send opened = openMaps(provider, status.latitude, status.longitude, carName)
   // use-maps-provider.ts: a link the app didn't answer is an alert.
@@ -1012,7 +1014,7 @@ component Lexy:
     send felt = feel("impact-light")
     // lexus-app.ts: the Lexus app's universal link, its App Store page
     // when it is not installed.
-    openURL("https://ctlexusapp.com/shop")
+    send external = launchLink("https://ctlexusapp.com/shop")
   action toggleMore:
     moreOpen = !moreOpen
   action toggleClosures:
@@ -1087,8 +1089,10 @@ component Lexy:
     resetPreview()
     previewScenario = ""
     nav = back(nav)
+  action copyDiagnostics(text: string):
+    send copied = copyReport(text)
   action openExternal(url: string):
-    openURL(url)
+    send external = launchLink(url)
 
   // Navigation
   action selectTab(name: string):
@@ -1407,6 +1411,7 @@ component Lexy:
                     EasScreen(open=openExternal)
                   if e.name == "performance":
                     PerformanceScreen(
+                      copy=copyDiagnostics,
                       wide=wide,
                       fold=fold,
                       observed=observed,
@@ -1415,6 +1420,7 @@ component Lexy:
                     )
                   if e.name == "session":
                     SessionScreen(
+                      copy=copyDiagnostics,
                       log=sessionLog,
                       loading=pending(sessionLog),
                       signedIn=account.signedIn,

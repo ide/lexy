@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` at `c987a1ce` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `lexy-ios` branch of `expo/exact3` at `2354a9c1` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
@@ -14,7 +14,7 @@ bun exact.mjs check
 bun exact.mjs ios
 ```
 
-The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The bundled source reads its declared Keychain items through Ibex and uses the app’s SQLite store. An isolated Duo test verifies the signed-out response, preference persistence and rollback. It uses a separate bundle identifier and synthetic data. The iOS checks still report unsupported styles and commands. Sign-in also needs network and asynchronous native module support. Use main for device archives.
+The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The bundled source reads its declared Keychain items through Ibex and uses the app’s SQLite store. An isolated Duo test verifies the signed-out response, preference persistence, rollback and native calls from the carrier queue. It uses a separate bundle identifier and synthetic data. The iOS checks still report unsupported styles and commands. Sign-in also needs network and asynchronous native module support. Use main for device archives.
 
 UIKit adjusts the full-window scroller’s vertical insets. The screens read horizontal margins through `env()`. Check the side rail and Status scroll range on the unfolded Duo once the app runs.
 

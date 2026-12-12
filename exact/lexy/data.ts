@@ -2,7 +2,7 @@
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
-import { bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
+import { bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
@@ -70,7 +70,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 
 type Store = OAuthStore;
 let secretStore: Store | undefined;
-let native: NativeModule | null = null;
+let native: NativeModule | null = bundledModule;
 let hostStorage: Storage | null = null;
 // Whether `foregroundGrace` has seen the page: its first visibility is the launch's, which waits for
 // nothing, and a later `visible` is a return from the background
@@ -1265,6 +1265,19 @@ export const sources: Sources = {
     const store = requireStore();
     await choose('maps', provider);
     return mapsApp(store);
+  },
+  copyReport: (text): Result<'copyReport'> => {
+    if (!native?.available) {
+      return { ok: false, error: 'The clipboard is unavailable on this device.' };
+    }
+    native.call({ op: 'copy', text });
+    return { ok: true, error: '' };
+  },
+  launchLink: async (url): Promise<Result<'launchLink'>> => {
+    if (native?.available && (await native.later({ op: 'link', url })).opened === true) {
+      return { ok: true, error: '' };
+    }
+    return { ok: false, error: 'The device could not open this link.' };
   },
   feel: (kind) => {
     haptic(kind as HapticStyle);

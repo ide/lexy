@@ -555,6 +555,7 @@ fn performanceSections(sections: PerformanceSection[]) -> PerformanceSection[] =
 
 component PerformanceScreen:
   props:
+    copy: action
     wide: bool
     fold: string
     observed: Observed
@@ -564,7 +565,7 @@ component PerformanceScreen:
   action aimMetric(report: string):
     selectedReport = report
   action copyMetric:
-    copyText(selectedReport)
+    copy(selectedReport)
   derive expanded = fold == "across" || (wide && fold != "down")
   derive navigation = observed.metrics.filter(m => m.session == observed.session && m.category == "navigation")
   derive sent = observed.metrics.filter(m => m.sent).length
@@ -676,13 +677,14 @@ fn sessionLogText(log: SessionLog, utcOffset: number) -> string = log.events.map
 // hands on all of it.
 component SessionScreen:
   props:
+    copy: action
     log: SessionLog
     loading: bool
     signedIn: bool
     expiresAt: number
     utcOffset: number
   action copyLog:
-    copyText(sessionLogText(log, utcOffset))
+    copy(sessionLogText(log, utcOffset))
   view:
     scroll id="screen-scroll" testId="session-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
       SettingsColumn(id="session-column"):

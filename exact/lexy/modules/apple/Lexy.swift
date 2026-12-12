@@ -6,7 +6,7 @@ import MapKit
 import UIKit
 
 final class LexyModule: ExactModule {
-    nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyStorage.request }
+    nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyServices.request }
 
     override class var views: [String: ExactNativeFactory] {
         [
@@ -26,10 +26,21 @@ final class LexyModule: ExactModule {
             reply.fail("This host does not provide Observe metrics. Use the session log for local diagnostics.")
             return
         }
-        // Any app's URL: Contract's openURL takes only http(s), mailto and tel,
-        // and the maps apps answer their own schemes (maps:, comgooglemaps:, waze:).
+        if request["op"] as? String == "link" {
+            guard let text = request["url"] as? String, let url = URL(string: text),
+                  url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
+                  ["apps.apple.com", "ctlexusapp.com", "expo.dev", "maps.apple.com", "www.google.com", "www.waze.com"].contains(url.host ?? "") else {
+                return reply.fail("Unsupported link. Use an HTTPS link to a Lexy destination.")
+            }
+            UIApplication.shared.open(url) { opened in reply.send(["opened": opened]) }
+            return
+        }
         if request["op"] as? String == "open" {
-            guard let text = request["url"] as? String, let url = URL(string: text) else { return reply.fail("open: no URL") }
+            guard let text = request["url"] as? String, let url = URL(string: text),
+                  let scheme = url.scheme, ["maps", "comgooglemaps", "waze"].contains(scheme)
+                    || (scheme == "https" && ["maps.apple.com", "www.google.com", "waze.com"].contains(url.host ?? "")) else {
+                return reply.fail("Invalid maps URL. Choose Apple Maps, Google Maps or Waze.")
+            }
             DispatchQueue.main.async { UIApplication.shared.open(url) { opened in reply.send(["opened": opened]) } }
             return
         }
@@ -72,10 +83,14 @@ final class LexyModule: ExactModule {
     }
 
     override func call(_ request: [String: Any]) throws -> [String: Any] {
+        if request["op"] as? String == "copy", let text = request["text"] as? String {
+            UIPasteboard.general.string = text
+            return ["ok": true]
+        }
         if request["op"] as? String == "performance-clock" {
             return ["ms": ProcessInfo.processInfo.systemUptime * 1000, "epoch": Date().timeIntervalSince1970 * 1000]
         }
-        guard request["op"] as? String == "haptic" else { throw NSError(domain: "LexyModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unknown Lexy request. Use haptic or performance-clock."]) }
+        guard request["op"] as? String == "haptic" else { throw NSError(domain: "LexyModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unknown Lexy request. Use copy, haptic or performance-clock."]) }
         switch request["style"] as? String {
         case "selection": UISelectionFeedbackGenerator().selectionChanged()
         case "impact-light": UIImpactFeedbackGenerator(style: .light).impactOccurred()

@@ -1,7 +1,24 @@
-import type { SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
+import type { NativeModule, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import type { OAuthStore } from './oauth';
 
 declare function __exact_turn_host(operation: string, payload: string): string;
+
+type Request = Record<string, unknown>;
+
+function nativeRequest(request: Request): Request {
+  return JSON.parse(__exact_turn_host('lexy.native', JSON.stringify(request)));
+}
+
+export const bundledModule: NativeModule = {
+  available: true,
+  call: nativeRequest,
+  async later(request: Request): Promise<Request> {
+    return nativeRequest(request);
+  },
+  watch(): void {
+    throw new Error('Lexy has no native subscriptions. Request a snapshot instead.');
+  },
+};
 
 export const sessionStore: OAuthStore = {
   get(name: string): string | null {
