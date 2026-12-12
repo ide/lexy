@@ -51,8 +51,7 @@ internal preview builds it also carries the entry points to the developer tools.
 
 - **Production build** — no Developer Tools section at all.
 - **Vehicle name not yet known** (profile loading, or no vehicle on the account) — the Name row
-  shows "…" and does not respond, since the rename screen needs the current name as its starting
-  value.
+  leaves the value blank in Exact. The row stays unavailable until there is a vehicle to rename.
 - **No supported maps app installed** — the Maps row reads "Unavailable" and tapping it explains
   what to install instead of offering a chooser.
 - **Sign-out failure** — clearing the stored session is best-effort; on failure nothing changes, the
@@ -66,7 +65,8 @@ internal preview builds it also carries the entry points to the developer tools.
 - **Name** — pushes `/settings/vehicle-name`.
 - **Sign Out** — clears the stored session and the query cache; the root layout's auth guard then
   swaps to the sign-in screen.
-- **Version** — long-press the value and choose "Copy" to copy the whole version string. In Exact on iOS, the "Built with" value offers the same action.
+- **Version** — long-press the value and choose "Copy" to copy the whole version string. In Exact on iOS, both version values use the [edit menu](https://developer.apple.com/documentation/uikit/uieditmenuinteraction). The value stays in place while the menu is open.
+- Short Settings pages support vertical rubber-banding. UIKit handles the drag and the return to rest.
 - **Developer Tools rows** — push `/settings/updates`, `/settings/data-state`, `/settings/login`,
   and `/settings/eas` respectively.
 

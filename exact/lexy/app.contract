@@ -96,11 +96,10 @@ component Lexy:
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
-  // Show the dashboard skeleton until the session resolves to avoid a sign-in flash
   // Sign Out was pressed and afterSignOut has not yet opened Status: the signed-in screens stay until then, so the
   // sign-in mounts once, on Status, rather than first on the tab Sign Out was pressed in
   state leaving = false
-  derive shell = !entering && (leaving || account.signedIn || (account.status == 0 && account.error == ""))
+  derive shell = !restoring && !entering && (leaving || account.signedIn)
   // Hand off to the dashboard once the saved session is ready
   state entering = false
   derive entered = !pending(account)
@@ -207,9 +206,13 @@ component Lexy:
   state resumeDue = false
   // A refresh the app started on its own (launch, resume): the only kind
   // announced on screen (use-vehicle-auto-refresh.ts useIsAutoRefreshing).
-  state autoRefresh = false
+  state refreshSource = ""
+  derive pulling = refreshSource == "pull"
+  derive refreshingVehicle = pending(status) || pending(garage) || pending(primed)
+  task refreshSettled when refreshSource != "" && !refreshingVehicle && launchVIN == "":
+    after(1, finishRefresh)
   // Keep both deadlines independent of the queue that runs vehicle requests
-  derive updating = autoRefresh && (pending(status) || pending(garage) || pending(primed))
+  derive updating = refreshSource == "background" && refreshingVehicle
   state updatingSlow = false
   state holdSpinner = false
   task slowRefresh when updating:
@@ -218,8 +221,6 @@ component Lexy:
     after(2000, releaseRefresh)
   task refreshFinished when updatingSlow && !updating && !holdSpinner:
     after(1, hideRefresh)
-  // Show the pull spinner only for requests started by that pull
-  state pulling = false
   // Read the signed-in owner’s saved garage and its VIN’s readings before
   // starting live requests. The same resource keys keep those answers visible.
   state restoring = true
@@ -329,17 +330,12 @@ component Lexy:
     after(1, clearCommands)
   state lockTarget = ""
   state lockPolls = 0
-  // Reversing a pending command, or confirming an already matching reading,
-  // needs a newer vehicle report
-  state lockChained = false
-  state lockPrevChained = false
-  // What showed before the last command was sent, put back if it is refused.
-  state lockPrev = ""
-  state enginePrev = ""
+  // The submitted intent drives the label. Only acceptance replaces the
+  // target, report baseline and polling budget of an earlier command.
+  state submitting = ""
+  state lockAcceptedAt = 0
   state lockBaseline = 0
-  state lockPrevBaseline = 0
   state engineBaseline = 0
-  state enginePrevBaseline = 0
   state engineTarget = ""
   state enginePolls = 0
   state notice = ""
@@ -353,11 +349,13 @@ component Lexy:
   derive unlockedDoors = doors.filter(d => d.values.filter(v => v == "Unlocked").length > 0).length
   derive lockedDoors = doors.filter(d => d.values.filter(v => v == "Locked").length > 0).length
   derive doorLock = unlockedDoors > 0 ? "unlocked" : (lockedDoors > 0 ? "locked" : "unknown")
-  derive lockSettled = sameVehicle && lockTarget == doorLock && (!lockChained || status.occurredMs > lockBaseline)
-  derive lockPending = sameVehicle && lockTarget != "" && !lockSettled
+  derive lockIntent = submitting == "door-lock" ? "locked" : (submitting == "door-unlock" ? "unlocked" : lockTarget)
+  derive engineIntent = submitting == "engine-start" ? "running" : (submitting == "engine-stop" ? "stopped" : engineTarget)
+  derive lockSettled = sameVehicle && status.ok && status.fetchedMs >= lockAcceptedAt && lockTarget == doorLock && (lockBaseline == 0 || status.occurredMs > lockBaseline)
+  derive lockPending = sameVehicle && lockIntent != "" && (lockIntent != lockTarget || !lockSettled)
   derive engineRunning = engine.status == "1"
-  derive engineSettled = sameVehicle && engine.ok && engine.fetchedMs >= engineBaseline && engineTarget == (engineRunning ? "running" : "stopped")
-  derive enginePending = sameVehicle && engineTarget != "" && !engineSettled
+  derive engineSettled = sameVehicle && engine.ok && engine.fetchedMs >= engineBaseline && (engineTarget == "running" ? engineRunning : engine.status == "0")
+  derive enginePending = sameVehicle && engineIntent != "" && (engineIntent != engineTarget || !engineSettled)
   task lockConfirmed when lockTarget != "" && lockSettled && !pending(sent):
     after(1, finishLock)
   task engineConfirmed when engineTarget != "" && engineSettled && !pending(sent):
@@ -417,7 +415,7 @@ component Lexy:
   // otherwise (a pull shows its own spinner; a web page's load is the fetch the
   // person asked for). Nothing before there is data, or signed out. Before
   // the first tick, the time is the launch's, so the first frame has it.
-  derive refreshShown = account.signedIn && shownGarage.car.vin != "" && updatingSlow && !pulling && page.navigationType == ""
+  derive refreshShown = !firstLoad && account.signedIn && shownGarage.car.vin != "" && updatingSlow && !pulling && page.navigationType == ""
   // Login Flow: the scenario the sign-in machine plays against a mock tree
   // while its screen is open ("" is the real sign-in), and whether it ended
   // signed in.
@@ -446,12 +444,14 @@ component Lexy:
     launchEpoch = time.epochAtZero
   action refreshRestored:
     restoring = false
-    autoRefresh = account.signedIn && car.vin != "" && status.ok
+    refreshSource = account.signedIn && car.vin != "" && status.ok ? "background" : ""
     // resume-refresh.ts at launch: a kept status past fifteen minutes old
     // asks the car to report (the launch's own re-read covers the rest).
     // The first tick sends it, once the data module can.
     launchVIN = account.signedIn && car.vin != "" && status.ok && status.fetchedMs > 0 && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 ? car.vin : ""
 
+  action finishRefresh:
+    refreshSource = ""
   action showRefresh:
     updatingSlow = true
     holdSpinner = true
@@ -477,10 +477,6 @@ component Lexy:
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
-    if autoRefresh && !(pending(status) || pending(primed) || pending(garage) || (launchVIN != "" && account.signedIn)):
-      autoRefresh = false
-    if pulling && !(pending(primed) || pending(status) || pending(garage)):
-      pulling = false
     if climateTouched && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
       climateTouched = false
     if defrostHeld && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
@@ -512,7 +508,7 @@ component Lexy:
       launchVIN = ""
     if primeLaunch:
       launchVIN = ""
-      autoRefresh = true
+      refreshSource = "background"
       lastPrimeAt = time.epochAtZero + performanceNow()
     // resume-refresh.ts: back from the background, data
     // under a minute old stays; older is re-read; past fifteen minutes the
@@ -523,10 +519,10 @@ component Lexy:
       resumeDue = false
       if primeResume:
         lastPrimeAt = time.epochAtZero + performanceNow()
-        autoRefresh = true
+        refreshSource = "background"
       else:
         if rereads:
-          autoRefresh = true
+          refreshSource = "background"
           statusRev = nextStatusRev
           statusAt = time.epochAtZero + performanceNow()
           climateRev = climateRev + 1
@@ -887,10 +883,11 @@ component Lexy:
     climateWritten = none
     launchVIN = ""
     primeOnSignIn = false
-    autoRefresh = false
+    refreshSource = ""
+    updatingSlow = false
+    holdSpinner = false
     email = ""
     password = ""
-    confirmingVIN = ""
     clearCommands()
     garageRev = garageRev + 1
     nav = open(nav, "/")
@@ -900,9 +897,13 @@ component Lexy:
   // radio) bounds only the refreshes Lexy starts itself; a pull or the
   // Refresh button is the person asking, and always asks. A pull re-reads
   // the profile too (a name set in the Lexus app shows).
-  action pullRefresh:
+  action beginPull:
     launchVIN = ""
-    pulling = true
+    refreshSource = "pull"
+    updatingSlow = false
+    holdSpinner = false
+  action pullRefresh:
+    beginPull()
     if car.vin != "":
       lastPrimeAt = time.epochAtZero + performanceNow()
       send primed = prime(car, time.epochAtZero + performanceNow())
@@ -921,7 +922,7 @@ component Lexy:
   action forgetClimateWritten:
     climateWritten = none
   action reloadGarage:
-    pulling = true
+    beginPull()
     garageRev = garageRev + 1
     garageAt = clock
 
@@ -960,9 +961,10 @@ component Lexy:
     if engineTarget != "" && engineSettled && !pending(sent):
       engineTarget = ""
       send felt = feel("success")
-  // Mark the request pending; a refusal restores the preceding reconciliation
   state confirmingVIN = ""
   action clearCommands:
+    submitting = ""
+    confirmingVIN = ""
     commandVIN = ""
     lockTarget = ""
     engineTarget = ""
@@ -979,24 +981,11 @@ component Lexy:
     notice = ""
     noticeAt = clock
     send felt = feel("impact-medium")
-    if command == "door-lock" || command == "door-unlock":
-      lockPrev = lockTarget
-      lockPolls = 0
-      lockPrevBaseline = lockBaseline
-      lockPrevChained = lockChained
-      lockChained = lockPending || doorLock == (command == "door-lock" ? "locked" : "unlocked")
-      lockTarget = (command == "door-lock" ? "locked" : "unlocked")
-      lockBaseline = status.occurredMs
-    if command == "engine-start" || command == "engine-stop":
-      enginePrev = engineTarget
-      enginePrevBaseline = engineBaseline
-      engineBaseline = time.epochAtZero + performanceNow()
-      engineTarget = (command == "engine-start" ? "running" : "stopped")
-      enginePolls = 0
-      engineAt = time.epochAtZero + performanceNow()
+    submitting = command
     commandVIN = car.vin
     send sent = command(car, command, time.epochAtZero + performanceNow())
   action afterCommand:
+    submitting = ""
     if sameVehicle:
       reconcileCommand()
   action reconcileCommand:
@@ -1004,30 +993,30 @@ component Lexy:
       some(c):
         noticeAt = clock
         if c.ok && c.returnCode == "000000":
-          // Re-read as of now: `clock` is the last tick's, up to 5 s old.
+          let acceptedAt = time.epochAtZero + performanceNow()
           statusRev = statusRev + 1
-          statusAt = time.epochAtZero + performanceNow()
+          statusAt = acceptedAt
           if c.command == "door-lock" || c.command == "door-unlock":
+            let target = c.command == "door-lock" ? "locked" : "unlocked"
+            lockAcceptedAt = acceptedAt
+            // A reversal or a matching cached state needs a new vehicle report
+            lockBaseline = lockTarget != "" || doorLock == target ? status.occurredMs : 0
+            lockTarget = target
             lockPolls = 0
           if c.command == "hazard-on" || c.command == "hazard-off":
             hazardsOn = c.command == "hazard-on"
           if c.command == "engine-start" || c.command == "engine-stop":
+            engineTarget = c.command == "engine-start" ? "running" : "stopped"
             enginePolls = 0
             engineRev = engineRev + 1
-            engineBaseline = time.epochAtZero + performanceNow()
-            engineAt = time.epochAtZero + performanceNow()
+            engineBaseline = acceptedAt
+            engineAt = acceptedAt
         else:
-          if c.command == "door-lock" || c.command == "door-unlock":
-            lockTarget = lockPrev
-            lockBaseline = lockPrevBaseline
-            lockChained = lockPrevChained
-          if c.command == "engine-start" || c.command == "engine-stop":
-            engineTarget = enginePrev
-            engineBaseline = enginePrevBaseline
           send felt = feel("error")
           notifyFailure("Command didn't go through", (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error)))
       none:
-        notice = ""
+        send felt = feel("error")
+        notifyFailure("Command status unavailable", "Check your vehicle before trying again.")
   action openMap:
     opened = none
     mapsRev = mapsRev + 1
@@ -1211,11 +1200,11 @@ component Lexy:
         for t in nav.tabs key=t.name:
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
             for e in t.stack key=e.id:
-              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? (restoring ? "" : "sign-in-scroll") : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
                 if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
-                  if t.name == nav.tab:
+                  if !restoring && t.name == nav.tab:
                     if e.name == "authChoice" || e.name == "authCode":
                       header:
                         button id="back"
@@ -1294,14 +1283,15 @@ component Lexy:
                       tires=tires,
                       climate=climate,
                       engineRunning=engineRunning,
+                      offerStop=(engineTarget == "" ? engineRunning : engineTarget == "running"),
                       enginePending=enginePending,
-                      engineTarget=engineTarget,
+                      engineTarget=engineIntent,
                       lockPending=lockPending,
-                      lockTarget=lockTarget,
+                      lockTarget=lockIntent,
                       doorLock=doorLock,
                       hazardsOn=(sameVehicle && hazardsOn),
                       busy=pending(sent),
-                      refreshing=(pulling && (pending(primed) || pending(status) || pending(garage))),
+                      refreshing=(pulling && refreshingVehicle),
                       loading=(statusLoading && !retrying),
                       retrying=retrying,
                       developer=developer.on,
@@ -1383,7 +1373,7 @@ component Lexy:
                       setDeveloper=setDeveloper,
                       openDevTool=openDevTool,
                       car=car,
-                      name=carName,
+                      name=(savedName == "" && car.nickName == "" && car.modelName == "" ? "" : carName),
                       demo=account.demo,
                       demoFailing=demoFailing,
                       setDemoFailing=setDemoFailing,

@@ -55,8 +55,8 @@ component CommandButton:
     entry: number
   view:
     // Availability blocks new requests without changing the card or the semantic icon colour
-    column flex=1 min-width=0 hatch="normal-tint" border-radius=18 background-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill"):
-      button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+    column flex=1 min-width=0 hatch="normal-tint":
+      button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
         text label font-size=13 font-weight=600 color="-exact-label" line-clamp=1
 
 component CommandConfirmation:
@@ -475,6 +475,7 @@ component StatusScreen:
     tires: Tires
     climate: Climate
     engineRunning: bool
+    offerStop: bool
     enginePending: bool
     engineTarget: string
     lockPending: bool
@@ -815,7 +816,7 @@ component StatusScreen:
                         iconSize=20,
                         entry=entry
                       )
-                      if engineRunning:
+                      if offerStop:
                         CommandButton(
                           prepare=prepare,
                           command="engine-stop",
@@ -841,7 +842,7 @@ component StatusScreen:
                         )
                     if extras.length > 0:
                       column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
-                        button text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                        button hatch="list-row" text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                           // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                           row flex=1 min-width=0 align-items="center" gap=12:
                             RowBadge(tint="-exact-system-blue"):
@@ -951,7 +952,7 @@ component StatusScreen:
                       class=SectionTitle hatch="headline"
                       margin-top=4
                     column class=Card hatch="disclosure":
-                      button text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                      button hatch="list-row" text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
                           // Write the tint as a choice of literals, not a derive: the iOS core product links
@@ -1140,7 +1141,7 @@ component StatusScreen:
       CommandConfirmations(
         capabilities=car.capabilities,
         hazardsOn=hazardsOn,
-        engineRunning=engineRunning,
+        engineRunning=offerStop,
         run=run,
         entry=entry
       )

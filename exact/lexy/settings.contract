@@ -64,7 +64,7 @@ component SettingsRowFace:
         height=22
       column flex=1 min-width=0 gap=2:
         text title font-size=17 line-height="20px" font-weight=600 color="-exact-label"
-        text subtitle font-size=13 line-height="15px" font-weight=500 color="-exact-secondary-label"
+        text subtitle font-size=13 line-height="15px" min-height=15 font-weight=500 color="-exact-secondary-label"
       if opensScreen:
         image "symbol:icon.chevron.right" font-size=14
           font-weight=600
@@ -86,7 +86,7 @@ component DeveloperTools:
     column:
       SectionHeader(title="Developer Tools")
       column class=Card:
-        button text-align="left" press=open("/settings/updates") testId="dev-updates" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/updates") testId="dev-updates" display="flex":
           SettingsRowFace(
             symbol="square.stack.3d.up.fill",
             title="Updates",
@@ -94,7 +94,7 @@ component DeveloperTools:
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
-        button text-align="left" press=open("/settings/data-state") testId="dev-data-state" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/data-state") testId="dev-data-state" display="flex":
           SettingsRowFace(
             symbol="cylinder.split.1x2.fill",
             title="Data State",
@@ -102,7 +102,7 @@ component DeveloperTools:
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
-        button text-align="left" press=open("/settings/login") testId="dev-login" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/login") testId="dev-login" display="flex":
           SettingsRowFace(
             symbol="person.badge.key.fill",
             title="Login Flow",
@@ -110,7 +110,7 @@ component DeveloperTools:
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
-        button text-align="left" press=open("/settings/session") testId="dev-session" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/session") testId="dev-session" display="flex":
           SettingsRowFace(
             symbol="clock.arrow.circlepath",
             title="Session",
@@ -118,7 +118,7 @@ component DeveloperTools:
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
-        button text-align="left" press=open("/settings/performance") testId="dev-performance" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/performance") testId="dev-performance" display="flex":
           SettingsRowFace(
             symbol="gauge.with.dots.needle.67percent",
             title="Performance",
@@ -126,7 +126,7 @@ component DeveloperTools:
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
-        button text-align="left" press=open("/settings/eas") testId="dev-eas" display="flex":
+        button hatch="list-row" text-align="left" press=open("/settings/eas") testId="dev-eas" display="flex":
           SettingsRowFace(
             symbol="cloud.fill",
             title="Expo Services",
@@ -215,7 +215,7 @@ component SettingsScreen:
           column class=Card:
             // The same chooser as the map's, of the installed apps only
             // (settings-screen.ios.tsx's promptChoice).
-            button text-align="left" commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "settings-maps-chooser") command="show-modal" testId="maps-app" display="flex":
+            button hatch="list-row" text-align="left" commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "settings-maps-chooser") command="show-modal" testId="maps-app" display="flex":
               SettingsRowFace(
                 symbol="map.fill",
                 title="Maps App",
@@ -226,11 +226,11 @@ component SettingsScreen:
         column:
           SectionHeader(title="Vehicle")
           column class=Card:
-            button text-align="left" press=editName disabled=(car.vin == "") testId="edit-name" display="flex":
+            button hatch="list-row" text-align="left" press=editName disabled=(car.vin == "") testId="edit-name" display="flex":
               SettingsRowFace(
                 symbol="car.fill",
                 title="Name",
-                subtitle=(car.vin == "" ? "…" : name),
+                subtitle=(car.vin == "" ? "" : name),
                 opensScreen=true
               )
         column:

@@ -378,6 +378,32 @@ telling.
   skeleton on the real screen, for inspecting exactly that state. It is absent
   from production.
 
+### Command feedback in Exact
+
+The driver confirms a command for the displayed vehicle. One submission can be in flight. Doors and engine each keep their own accepted target while the submission runs.
+
+```mermaid
+stateDiagram-v2
+    Ready --> Confirming : Tap
+    Confirming --> Ready : Cancel or vehicle changed
+    Confirming --> Sending : Confirm for the same VIN, medium impact
+    Sending --> Ready : Refusal or transport failure, error
+    Sending --> Ready : Acceptance, update the affected target
+```
+
+For each reportable target, the button becomes available again as soon as submission ends. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
+
+```mermaid
+stateDiagram-v2
+    Idle --> Waiting : Accepted
+    Waiting --> Waiting : New acceptance replaces target and restarts polling
+    Waiting --> Idle : Fresh matching reading, success
+    Waiting --> Idle : Poll budget exhausted, error
+    Waiting --> Idle : Vehicle or account changed, silent
+```
+
+Readings fetched before acceptance cannot confirm a command. For a reversal or an already matching door reading, the vehicle report must advance as well. An unknown engine state proves neither running nor stopped. Commands without a corresponding reading end at submission and give no success haptic.
+
 ## Platform notes
 
 - A command confirmation applies only to the vehicle displayed when the driver tapped the control. If discovery changes the selected VIN, the driver must start a new confirmation. A manual refresh supersedes a queued launch wake-up. An automatic wake-up for a stale saved reading applies only to that same VIN.
@@ -397,7 +423,7 @@ telling.
 - The lock and engine labels reserve enough space for the pending verbs. Neither label moves its neighbor while the car confirms a command. Once the request succeeds, the user can reverse the command while confirmation is pending.
 - Doors & Windows and More controls reveal their contents within the card as its bounds change. The sections below move with the card edge. With Reduce Motion on, the layout changes immediately.
 
-- Exact sends one impact haptic when a command starts. Lock and engine success notifications wait for the vehicle reading to confirm the requested state; request acceptance alone does not notify success. Rejection or reconciliation timeout gives one error notification. Commands without a reportable outcome have no success notification.
+- Exact resolves the local session, garage and readings before choosing the first dashboard. A cached dashboard stays visible during refresh. On a cache miss the skeleton has a blank large navigation title that reserves the same space as the vehicle name.
 - After sign-in, Exact finishes the first status request before starting the vehicle wake-up. The climate-settings request starts with the status request and runs beside it, as the engine and tire requests do, so none of them holds up the initial snapshot. Their replies are saved through the status request's ordered queue, so each is answered no earlier than a status request in flight ends. Vehicle GET requests have a 15-second deadline and retain cached readings on failure.
 - In Exact, every refresh reads the climate settings with the status: a sign-in, a launch, a return to the app and a pull. A refresh that wakes the car reads them after the wake-up. The re-reads that confirm a lock read only the status. A climate reply without settings is a failure, so the card keeps the last settings it read. A saved climate change stays on the card until a climate read that started after the save finished has itself finished, and no other change is being saved. Exact does not retry a failed read; the next refresh reads again, as it does for the status.
 - Exact places loading cards in the same grid as the dashboard, including separate book-fold segments. The hero keeps its loaded height; unknown controls use neutral shapes. Loading pulses only while online. Refreshes retain the last available readings.

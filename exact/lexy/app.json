@@ -39,6 +39,7 @@
     "disclosure": ["ios"],
     "reflow": ["ios"],
     "clipped": ["ios"],
+    "list-row": ["ios"],
     "normal-tint": ["ios"],
     "small": ["ios"],
     "command-icon": ["ios"],

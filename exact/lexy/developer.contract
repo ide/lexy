@@ -122,7 +122,7 @@ component ChoiceRow:
     press: action
     id: string
   view:
-    button text-align="left" press=press testId=id aria-selected=chosen display="flex":
+    button hatch="list-row" text-align="left" press=press testId=id aria-selected=chosen display="flex":
       row gap=12 padding=16 align-items="center" width="100%" box-sizing="border-box":
         column flex=1 min-width=0 gap=2:
           text title font-size=17 line-height="20px" color="-exact-label"
@@ -196,7 +196,7 @@ component UpdatesScreen:
           column:
             SectionHeader(title="Actions")
             column class=Card:
-              button text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
+              button hatch="list-row" text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
                 image "symbol:icon.arrow.down.circle.fill"
                 text "Apply Downloaded Update" font-size=17
                   color=(delivery.staged ? accent() : "-exact-tertiary-label")
@@ -280,7 +280,7 @@ component DataStateScreen:
         column:
           SectionHeader(title="Persisted State")
           column class=Card:
-            button text-align="left" press=clearMaps disabled=(provider == "") testId="clear-maps" padding=16 display="flex":
+            button hatch="list-row" text-align="left" press=clearMaps disabled=(provider == "") testId="clear-maps" padding=16 display="flex":
               column gap=2 align-items="flex-start":
                 text "Clear Maps provider" font-size=17
                   color=(provider == "" ? "-exact-tertiary-label" : "-exact-system-red")
@@ -396,28 +396,28 @@ component EasScreen:
         column:
           SectionHeader(title="Dashboard")
           column class=Card:
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy") testId="eas-home" display="flex":
+            button hatch="list-row" text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy") testId="eas-home" display="flex":
               EasRow(
                 symbol="house.fill",
                 title="Project Home",
                 subtitle="The project overview and its recent activity."
               )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/observe") testId="eas-observe" display="flex":
+            button hatch="list-row" text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/observe") testId="eas-observe" display="flex":
               EasRow(
                 symbol="waveform.path.ecg",
                 title="Observe",
                 subtitle="Launch, render, and navigation metrics from real devices."
               )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/workflows") testId="eas-workflows" display="flex":
+            button hatch="list-row" text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/workflows") testId="eas-workflows" display="flex":
               EasRow(
                 symbol="flowchart.fill",
                 title="Workflows",
                 subtitle="The runs that build this Exact app."
               )
             box height=0.5 margin-left=60 background-color="-exact-separator"
-            button text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/builds") testId="eas-builds" display="flex":
+            button hatch="list-row" text-align="left" press=open("https://expo.dev/accounts/ide/projects/lexy/builds") testId="eas-builds" display="flex":
               EasRow(
                 symbol="hammer.fill",
                 title="Builds",

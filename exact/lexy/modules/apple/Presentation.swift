@@ -55,12 +55,15 @@ final class Presentation {
             guard #available(iOS 26, *) else { preconditionFailure("Lexy requires iOS 26.") }
             let edges = data["screen"] == "status" ? [scroll.topEdgeEffect, scroll.bottomEdgeEffect] : []
             let styles = edges.map { $0.style }
+            let bounce = scroll.alwaysBounceVertical
+            scroll.alwaysBounceVertical = true
             // A drag that starts and ends inside a full-width row can otherwise
             // reach touchUpInside when the scroll view only scrolls vertically.
             let rows = RowDrag()
             scroll.addGestureRecognizer(rows.gesture)
             for edge in edges { edge.style = .soft }
-            cleanup[key] = {
+            cleanup[key] = { [weak scroll] in
+                scroll?.alwaysBounceVertical = bounce
                 rows.gesture.view?.removeGestureRecognizer(rows.gesture)
                 for (edge, style) in zip(edges, styles) { edge.style = style }
             }
@@ -112,6 +115,29 @@ final class Presentation {
                 cleanup[key] = { [weak view] in view?.clipsToBounds = clips }
             }
             view.clipsToBounds = true
+        case "list-row":
+            guard old == nil, let row = view as? UIControl else { return }
+            // Exact lays out the row content. UIKit owns the highlighted background
+            // and its transition, including cancellation when the scroll view takes over.
+            let cell = UICollectionViewListCell()
+            cell.frame = row.bounds
+            cell.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            cell.layer.zPosition = -1
+            cell.backgroundConfiguration = .listGroupedCell()
+            cell.isUserInteractionEnabled = false
+            cell.accessibilityElementsHidden = true
+            row.insertSubview(cell, at: 0)
+            let down = UIAction { _ in cell.isHighlighted = true }
+            let up = UIAction { _ in cell.isHighlighted = false }
+            let inside: UIControl.Event = [.touchDown, .touchDragEnter]
+            let outside: UIControl.Event = [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit]
+            row.addAction(down, for: inside)
+            row.addAction(up, for: outside)
+            cleanup[key] = { [weak row] in
+                row?.removeAction(down, for: inside)
+                row?.removeAction(up, for: outside)
+                cell.removeFromSuperview()
+            }
         case "normal-tint":
             if old == nil {
                 let mode = view.tintAdjustmentMode
@@ -123,34 +149,27 @@ final class Presentation {
                   let glyph = data["glyph"] else { return }
             if old == nil {
                 let original = configuration
-                let update = button.configurationUpdateHandler
+                let handler = button.configurationUpdateHandler
                 cleanup[key] = { [weak button] in
-                    button?.configurationUpdateHandler = update
+                    button?.configurationUpdateHandler = handler
                     button?.configuration = original
                 }
             }
             let size = Double(data["points"] ?? "") ?? 15
-            let symbol = UIImage(systemName: glyph, withConfiguration: UIImage.SymbolConfiguration(pointSize: size))
+            configuration.image = UIImage(systemName: glyph, withConfiguration: UIImage.SymbolConfiguration(pointSize: size))
             configuration.imagePadding = 6
-            if name == "command-icon" {
-                let title = configuration.titleTextAttributesTransformer
-                configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                    var attributes = title?(incoming) ?? incoming
-                    attributes.font = .systemFont(ofSize: 13, weight: .semibold)
-                    return attributes
-                }
-            }
             if name == "small" {
                 configuration.buttonSize = .small
                 if data["ink"] == "accent" {
+                    let symbol = configuration.image
+                    var tint = button.tintColor
                     configuration.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
-                    // Resolve the inherited tint again when UIKit mounts or dims the button
                     button.configurationUpdateHandler = { button in
+                        guard tint != button.tintColor || button.configuration?.image == nil else { return }
+                        tint = button.tintColor
                         button.configuration?.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
                     }
                     configuration.imagePadding = 8
-                } else {
-                    configuration.image = symbol
                 }
             } else {
                 let colors: [String: UIColor] = [
@@ -158,9 +177,12 @@ final class Presentation {
                     "-exact-system-blue": .systemBlue, "-exact-system-red": .systemRed,
                     "-exact-system-cyan": .systemCyan, "-exact-system-yellow": .systemYellow
                 ]
+                let ink = colors[data["ink"] ?? ""] ?? .label
+                configuration.cornerStyle = .fixed
+                configuration.background.cornerRadius = 18
                 configuration.imagePlacement = .top
                 configuration.contentInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
-                configuration.image = symbol?.withTintColor(colors[data["ink"] ?? ""] ?? .label, renderingMode: .alwaysOriginal)
+                configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in ink }
             }
             button.configuration = configuration
         case "presentation", "body-glide", "reflow":
@@ -194,7 +216,9 @@ final class Presentation {
                 let enabled = view.isUserInteractionEnabled
                 view.isUserInteractionEnabled = true
                 view.addInteraction(menu.interaction)
+                view.addGestureRecognizer(menu.press)
                 cleanup[key] = { [weak view] in
+                    view?.removeGestureRecognizer(menu.press)
                     view?.removeInteraction(menu.interaction)
                     view?.isUserInteractionEnabled = enabled
                 }
@@ -268,20 +292,24 @@ final class Presentation {
 }
 
 @MainActor
-private final class CopyMenu: NSObject, UIContextMenuInteractionDelegate {
+private final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
     var report = ""
-    lazy var interaction = UIContextMenuInteraction(delegate: self)
+    lazy var interaction = UIEditMenuInteraction(delegate: self)
+    lazy var press = UILongPressGestureRecognizer(target: self, action: #selector(show))
 
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+    @objc private func show(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let view = interaction.view else { return }
+        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: gesture.location(in: view)))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let view = interaction.view else { return nil }
         let text = report.isEmpty ? words(view).joined(separator: "\n") : report
         guard !text.isEmpty else { return nil }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
-                UIPasteboard.general.string = text
-            }])
-        }
+        return UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = text
+        }])
     }
 
     private func words(_ view: UIView) -> [String] {
