@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-This branch checks Lexy's screens against `expo/exact3` at `e253bbdc934e54f3c03ddeb2a393d134f82a2783`. The archive scripts below still target the Exact app on main. Use main for device builds.
+This branch checks Lexy's screens against `expo/exact3` at `36d87862cea7434139ddddc230878eebc8245fc9`. The archive scripts below still target the Exact app on main. Use main for device builds.
 
 With Exact3 and Lexy in sibling checkouts, run these commands from the Lexy repository root.
 
@@ -17,7 +17,7 @@ The Contract check passes with warnings, mostly about bounds on list iteration. 
 
 With the matching TypeScript tools installed, `contract build app.contract --target ios` reaches type checking in a clean app directory. Lexy dispatches requests through `answer` with injected storage and native services. Exact3 expects 34 named exports with positional arguments. Start with the pure demo sources, then verify how the host provides storage, OAuth and map access before connecting live data. Bun's local OAuth package uses symlinks outside the app directory, which the native compiler refuses during source collection.
 
-The route uses `-exact-safe-area="top bottom"` and reads layout margins through `env()`. The compiler accepts the edge selection. Verify its effect on the Duo by comparing the default route with this one as the bar hides and returns. Check the content position, horizontal range and layout operations separately. The Exact3 experiment omits explicit margin propagation, the soft scroll-edge setting, the traces link and map query schemes.
+The full-window viewport leaves the route's vertical insets to UIKit's automatic adjustment. The screen reads horizontal margins through `env()`. Check the side rail and the Status scroll range on the unfolded Duo when the native app runs. The experiment omits explicit margin propagation, the soft scroll-edge setting, the traces link and map query schemes.
 
 ## Exact on main
 
