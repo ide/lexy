@@ -135,38 +135,6 @@ component ChoiceRow:
               width=20
               height=20
 
-// Scroll the whole page on a phone and each pane independently when expanded
-component DeveloperPanes:
-  props:
-    expanded: bool
-    id: string
-  slot
-  view:
-    if expanded:
-      column id="screen-scroll" testId=`${id}-scroll` flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left="0px" padding-right="0px":
-        column testId=id display="flex" flex-direction="row" height="100%" width="100%" padding-bottom="0px" box-sizing="border-box":
-          children
-    else:
-      column id="screen-scroll" testId=`${id}-scroll` overflow-y="auto" overflow-x="hidden" flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left="max(16px, env(-exact-layout-margins-inset-left))" padding-right="max(16px, env(-exact-layout-margins-inset-right))":
-        column testId=id display="flex" flex-direction="column" height="auto" width="100%" padding-bottom="16px" box-sizing="border-box":
-          children
-
-component DeveloperPane:
-  props:
-    expanded: bool
-    first: bool
-    id: string
-  slot
-  view:
-    if expanded:
-      column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex="1 1 0%" min-width=0 min-height=0 box-sizing="border-box" height="100%" overflow-y="auto" overflow-x="hidden":
-        column gap=24 padding-left=(first ? "max(16px, env(-exact-layout-margins-inset-left))" : "16px") padding-right=(first ? "16px" : "max(16px, env(-exact-layout-margins-inset-right))") padding-top=16 padding-bottom="16px" box-sizing="border-box" width="100%":
-          children
-    else:
-      column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex="none" min-width=0 min-height=0 box-sizing="border-box" height="auto":
-        column gap=24 padding-left="0px" padding-right="0px" padding-top=(first ? "16px" : "24px") padding-bottom="0px" box-sizing="border-box" width="100%":
-          children
-
 // update-diagnostics-screen.ios.tsx, for Exact's update store: what is
 // running, what it shipped with, and whether a newer bundle waits.
 component UpdatesScreen:
@@ -178,61 +146,62 @@ component UpdatesScreen:
     apply: action
   derive expanded = fold == "across" || (wide && fold != "down")
   view:
-    DeveloperPanes(expanded=expanded, id="updates-panes"):
-      DeveloperPane(expanded=expanded, first=true, id="updates-details"):
-        column:
-          SectionHeader(title="Running")
-          column class=Card:
-            FactRow(label="Version", value=version, id="updates-version")
-            Divider()
-            FactRow(
-              label="Source",
-              value=(delivery.seq > delivery.embeddedSeq ? "Downloaded update" : "Embedded in the build"),
-              id="updates-source"
+    scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll flex=1 min-height=0 width="100%" overflow-x="hidden":
+      column testId="updates-panes" display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=24 padding-top=16 padding-bottom=16 align-items="start":
+        column testId="updates-details" grid-column=(expanded ? "1" : "1 / span 2") gap=24:
+          column:
+            SectionHeader(title="Running")
+            column class=Card:
+              FactRow(label="Version", value=version, id="updates-version")
+              Divider()
+              FactRow(
+                label="Source",
+                value=(delivery.seq > delivery.embeddedSeq ? "Downloaded update" : "Embedded in the build"),
+                id="updates-source"
+              )
+              Divider()
+              FactRow(label="Sequence", value=`${delivery.seq}`, id="updates-seq")
+              Divider()
+              FactRow(
+                label="Embedded sequence",
+                value=`${delivery.embeddedSeq}`,
+                id="updates-embedded-seq"
+              )
+            SectionFooter(words=`Built with Exact ${exactVersion()}.`)
+          column:
+            SectionHeader(title="Stream")
+            column class=Card:
+              FactRow(label="Stream", value=delivery.stream, id="updates-stream")
+              Divider()
+              FactRow(
+                label="Compatibility",
+                value=(delivery.compatibilityId != "" ? delivery.compatibilityId : "—"),
+                id="updates-compat"
+              )
+              Divider()
+              FactRow(
+                label="Interpreted",
+                value=(delivery.interpreted.length == 0 ? "None" : delivery.interpreted.join(", ")),
+                id="updates-interpreted"
+              )
+            SectionFooter(words="Updates must match this build’s native code.")
+          if delivery.sunset != "":
+            column gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" testId="updates-sunset":
+              text "This build is being retired" font-size=15
+                font-weight=600
+                color="-exact-system-orange"
+              text delivery.sunset font-size=13 color="-exact-secondary-label"
+        column testId="updates-actions" grid-column=(expanded ? "2" : "1 / span 2") grid-row=(expanded ? "1" : "2"):
+          column:
+            SectionHeader(title="Actions")
+            column class=Card:
+              button text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
+                image "symbol:icon.arrow.down.circle.fill"
+                text "Apply Downloaded Update" font-size=17
+                  color=(delivery.staged ? "AccentColor" : "-exact-tertiary-label")
+            SectionFooter(
+              words=(delivery.staged ? "A downloaded update is ready." : "This build uses the bundled app. Install a new build to update it.")
             )
-            Divider()
-            FactRow(label="Sequence", value=`${delivery.seq}`, id="updates-seq")
-            Divider()
-            FactRow(
-              label="Embedded sequence",
-              value=`${delivery.embeddedSeq}`,
-              id="updates-embedded-seq"
-            )
-          SectionFooter(words=`Built with Exact ${exactVersion()}.`)
-        column:
-          SectionHeader(title="Stream")
-          column class=Card:
-            FactRow(label="Stream", value=delivery.stream, id="updates-stream")
-            Divider()
-            FactRow(
-              label="Compatibility",
-              value=(delivery.compatibilityId != "" ? delivery.compatibilityId : "—"),
-              id="updates-compat"
-            )
-            Divider()
-            FactRow(
-              label="Interpreted",
-              value=(delivery.interpreted.length == 0 ? "None" : delivery.interpreted.join(", ")),
-              id="updates-interpreted"
-            )
-          SectionFooter(words="Updates must match this build’s native code.")
-        if delivery.sunset != "":
-          column gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" testId="updates-sunset":
-            text "This build is being retired" font-size=15
-              font-weight=600
-              color="-exact-system-orange"
-            text delivery.sunset font-size=13 color="-exact-secondary-label"
-      DeveloperPane(expanded=expanded, first=false, id="updates-actions"):
-        column:
-          SectionHeader(title="Actions")
-          column class=Card:
-            button text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
-              image "symbol:icon.arrow.down.circle.fill"
-              text "Apply Downloaded Update" font-size=17
-                color=(delivery.staged ? "AccentColor" : "-exact-tertiary-label")
-          SectionFooter(
-            words=(delivery.staged ? "A downloaded update is ready." : "This build uses the bundled app. Install a new build to update it.")
-          )
 
 // data-state-screen.ios.tsx: one override at a time, Live by default and
 // after every launch (it lives in memory only).
