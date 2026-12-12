@@ -28,6 +28,7 @@ icons
   icon.checkmark.seal.fill = icon(sf "checkmark.seal.fill", svg "icons/checkmark-seal-fill.svg")
   icon.checkmark.shield.fill = icon(sf "checkmark.shield.fill", svg "icons/checkmark-shield-fill.svg")
   icon.chevron.right = icon(sf "chevron.right", svg "icons/chevron-right.svg")
+  icon.circle.fill = icon(sf "circle.fill", svg "icons/circle-fill.svg")
   icon.clock.arrow.circlepath = icon(sf "clock.arrow.circlepath", svg "icons/clock-arrow-circlepath.svg")
   icon.cloud.fill = icon(sf "cloud.fill", svg "icons/cloud-fill.svg")
   icon.cylinder_split_1x2_fill = icon(sf "cylinder.split.1x2.fill", svg "icons/cylinder-split-1x2-fill.svg")

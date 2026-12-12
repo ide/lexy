@@ -46,16 +46,11 @@ component MapSheet:
     open: action
     pick: action
     tried: string
-    close: action
     entry: number
   // The car's own stamp, clamped to the read that brought it, as on Status.
   derive locatedMs = status.fetchedMs > 0 ? min(status.occurredMs, status.fetchedMs) : status.occurredMs
   view:
-    column testId="map-sheet" padding-bottom="max(16px, env(safe-area-inset-bottom))" flex=1 min-height=0 box-sizing="border-box" padding-left="env(safe-area-inset-left)" padding-right="env(safe-area-inset-right)" background-color="-exact-grouped-background":
-      row padding-top=12 padding-left=64 padding-right=12 align-items="center" gap=8 flex-shrink=0:
-        text "Last Parked" hatch="headline" font-size=17 font-weight=600 text-align="center" flex=1 min-width=0
-        button press=close testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center" border-radius=22 background-color="-exact-tertiary-fill":
-          image "symbol:icon.xmark" width=20 height=20 object-fit="contain" font-size=16 font-weight=600 color="-exact-label"
+    column testId="map-sheet" padding-bottom=8 flex=1 min-height=0 box-sizing="border-box" background-color="-exact-grouped-background":
       if status.latitude == 0 && status.longitude == 0:
         column flex=1 align-items="center" justify-content="center":
           text "Location unavailable" font-size=16 font-weight=500 color="-exact-secondary-label"

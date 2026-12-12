@@ -5,7 +5,6 @@ final class Presentation {
     private var states: [ObjectIdentifier: [String: String]] = [:]
     private var cleanup: [ObjectIdentifier: () -> Void] = [:]
     private let failures = FailureQueue()
-    private let refresh = UIActivityIndicatorView(style: .medium)
     private let start = CACurrentMediaTime()
     private let context: ExactModuleContext
     private var dates: [ObjectIdentifier: RelativeText] = [:]
@@ -51,21 +50,6 @@ final class Presentation {
             dates[key]?.refresh()
         case "vertical":
             guard let scroll = view as? UIScrollView else { return }
-            if data["refresh"] != old?["refresh"] {
-                DispatchQueue.main.async { [weak self, weak scroll] in
-                    guard let self, let scroll, let item = scroll.owner?.navigationItem else { return }
-                    if states[key]?["refresh"] == "true" {
-                        refresh.accessibilityLabel = "Getting latest status"
-                        refresh.startAnimating()
-                        let indicator = UIBarButtonItem(customView: refresh)
-                        if #available(iOS 26, *) { indicator.hidesSharedBackground = true }
-                        item.rightBarButtonItem = indicator
-                    } else if item.rightBarButtonItem?.customView === refresh {
-                        item.rightBarButtonItem = nil
-                        refresh.stopAnimating()
-                    }
-                }
-            }
             guard old == nil else { return }
             // The skeleton compiles Swift for iOS 16 before exact.mjs applies Lexy’s minimum.
             guard #available(iOS 26, *) else { preconditionFailure("Lexy requires iOS 26.") }
@@ -122,7 +106,7 @@ final class Presentation {
                 item?.leadingBarButtonGroups = leading
                 item?.trailingBarButtonGroups = trailing
             }
-        case "detail", "clipped":
+        case "disclosure", "clipped":
             if old == nil {
                 let clips = view.clipsToBounds
                 cleanup[key] = { [weak view] in view?.clipsToBounds = clips }
@@ -149,8 +133,9 @@ final class Presentation {
             let symbol = UIImage(systemName: glyph, withConfiguration: UIImage.SymbolConfiguration(pointSize: size))
             configuration.imagePadding = 6
             if name == "command-icon" {
+                let title = configuration.titleTextAttributesTransformer
                 configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                    var attributes = incoming
+                    var attributes = title?(incoming) ?? incoming
                     attributes.font = .systemFont(ofSize: 13, weight: .semibold)
                     return attributes
                 }
@@ -158,7 +143,8 @@ final class Presentation {
             if name == "small" {
                 configuration.buttonSize = .small
                 if data["ink"] == "accent" {
-                    // The inherited tint becomes available when UIKit mounts the button
+                    configuration.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
+                    // Resolve the inherited tint again when UIKit mounts or dims the button
                     button.configurationUpdateHandler = { button in
                         button.configuration?.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
                     }
@@ -177,7 +163,7 @@ final class Presentation {
                 configuration.image = symbol?.withTintColor(colors[data["ink"] ?? ""] ?? .label, renderingMode: .alwaysOriginal)
             }
             button.configuration = configuration
-        case "presentation", "body-glide":
+        case "presentation", "body-glide", "reflow":
             if data["pulse"] != old?["pulse"] { pulse(view.layer, data["pulse"] ?? "") }
         case "banner":
             guard old == nil else { return }
@@ -244,14 +230,15 @@ final class Presentation {
             glide.duration = glide.settlingDuration
             glide.fromValue = (layer.presentation()?.frame.minY ?? previous.minY) + view.frame.height * layer.anchorPoint.y
             layer.add(glide, forKey: "lexy.glide")
-        } else if name == "detail", previous.height != view.frame.height {
+        } else if (name == "disclosure" && previous.height != view.frame.height)
+                    || (name == "reflow" && previous.minY != view.frame.minY) {
             let from = layer.presentation()?.frame ?? previous
             let height = CABasicAnimation(keyPath: "bounds.size.height")
             height.fromValue = from.height
             let position = CABasicAnimation(keyPath: "position.y")
             position.fromValue = from.minY + from.height * layer.anchorPoint.y
             let group = CAAnimationGroup()
-            group.animations = [height, position]
+            group.animations = name == "disclosure" ? [height, position] : [position]
             group.duration = 0.3
             group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             layer.add(group, forKey: "lexy.detail")

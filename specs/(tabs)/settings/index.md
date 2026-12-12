@@ -66,7 +66,7 @@ internal preview builds it also carries the entry points to the developer tools.
 - **Name** — pushes `/settings/vehicle-name`.
 - **Sign Out** — clears the stored session and the query cache; the root layout's auth guard then
   swaps to the sign-in screen.
-- **Version** — selectable for copy; it is what a bug report needs to quote.
+- **Version** — long-press the value and choose "Copy" to copy the whole version string. In Exact on iOS, the "Built with" value offers the same action.
 - **Developer Tools rows** — push `/settings/updates`, `/settings/data-state`, `/settings/login`,
   and `/settings/eas` respectively.
 

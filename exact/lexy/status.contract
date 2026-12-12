@@ -54,9 +54,9 @@ component CommandButton:
     iconSize: number
     entry: number
   view:
-    // Keep semantic icon colours behind a confirmation
-    column flex=1 min-width=0 hatch="normal-tint":
-      button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+    // Availability blocks new requests without changing the card or the semantic icon colour
+    column flex=1 min-width=0 hatch="normal-tint" border-radius=18 background-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill"):
+      button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
         text label font-size=13 font-weight=600 color="-exact-label" line-clamp=1
 
 component CommandConfirmation:
@@ -382,7 +382,7 @@ component RowBadge:
   slot
   view:
     box width=36 height=36 border-radius=18 accent-color=tint position="relative" display="flex" align-items="center" justify-content="center":
-      box position="absolute" inset=0 border-radius=18 background-color=(tint == "-exact-system-blue" ? "-exact-system-blue" : (tint == "-exact-system-orange" ? "-exact-system-orange" : (tint == "-exact-system-green" ? "-exact-system-green" : "-exact-secondary-label"))) opacity=0.15
+      image "symbol:icon.circle.fill" position="absolute" inset=0 width=36 height=36 object-fit="contain" color=tint opacity=0.15 aria-hidden=true
       box position="relative" display="flex":
         children
 
@@ -395,7 +395,7 @@ component StatusLine:
     words: string
   view:
     row gap=4 align-items="center":
-      image `symbol:sf/${symbol}` font-size=pointsize
+      image `symbol:sf/${symbol}` font-size=pointsize hatch="normal-tint"
         color=tint
         object-fit="scale-down"
         width=22
@@ -507,7 +507,6 @@ component StatusScreen:
     warningsVisible: bool
     warningConfirmation: number
     offlineReady: bool
-    automaticRefresh: bool
     engineKnown: bool
     climateWanted: bool
     // Each defrost as shown: the tapped value while it saves.
@@ -573,7 +572,7 @@ component StatusScreen:
   derive extrasText = extras.length == 0 ? "" : (extras.length == 1 ? capitalized(extras.join("")) : `${extras.filter((n, i) => i < extras.length - 1).map((n, i) => i == 0 ? capitalized(n) : n).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.filter((n, i) => i == extras.length - 1).join("")}`)
   derive canEngine = can(car.capabilities, "remoteEngineStartStop")
   view:
-    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" data-screen="status" data-refresh=automaticRefresh:
+    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" data-screen="status":
       column box-sizing="border-box" min-height="100%":
         column box-sizing="border-box" padding-top=16 gap=16 flex-grow=(car.vin == "" && !loading ? 1 : 0):
           // Banners (src/components/ui/status-banner.tsx)
@@ -710,7 +709,7 @@ component StatusScreen:
                 column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                   row justify-content="space-between" align-items="center":
                     row gap=4 align-items="center":
-                      image `symbol:sf/${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17
+                      image `symbol:sf/${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17 hatch="normal-tint"
                         color=(fuelKnown ? fuelTint(fuel) : "-exact-tertiary-label")
                         object-fit="scale-down"
                         width=17
@@ -764,21 +763,20 @@ component StatusScreen:
                   // Remote controls (vehicle-controls.ios.tsx)
                   column gap=8 testId="controls":
                     // The title's inset is the row's, so statuses that wrap under the title start where its
-                    // words do. Only what shows counts toward the line, the words, their symbols and the gap,
-                    // so the statuses move under the title only when less than the gap would part them.
+                    // words do. Keep room for “Unlocking” and “Stopping” throughout confirmation.
                     row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
                       text "Remote Controls"
                         class=SectionTitle hatch="headline"
                         margin-left=0
                         margin-top=4
-                      row gap=8 align-items="center" flex-wrap="wrap":
+                      row gap=8 align-items="center" flex-wrap="wrap" hatch="normal-tint":
                         row gap=4 align-items="center" flex-shrink=0 testId="lock-state":
                           image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13 line-height="15px"
                             color=lockColor
                             object-fit="scale-down"
                             width=13
                             height=13
-                          text lockWord testId="lock-label"
+                          text lockWord testId="lock-label" min-width="5em"
                             class=SmallBold
                             color=lockColor
                             hatch="presentation" data-pulse=(lockPending ? "pending" : "")
@@ -790,7 +788,7 @@ component StatusScreen:
                               object-fit="scale-down"
                               width=13
                               height=13
-                            text engineWord class=SmallBold
+                            text engineWord class=SmallBold min-width="4.5em"
                               color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
                               hatch="presentation" data-pulse=(enginePending ? "pending" : "")
                     // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
@@ -842,7 +840,7 @@ component StatusScreen:
                           entry=entry
                         )
                     if extras.length > 0:
-                      column class=Card margin-top=8 testId="more-controls":
+                      column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
                         button text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                           // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                           row flex=1 min-width=0 align-items="center" gap=12:
@@ -878,7 +876,7 @@ component StatusScreen:
                               entry=entry
                             )
                         else:
-                          column box-sizing="border-box" overflow="hidden" height=(moreOpen ? "auto" : "0px") hatch="detail" inert=(!moreOpen) testId="more-detail":
+                          column box-sizing="border-box" height=(moreOpen ? "auto" : "0px") inert=(!moreOpen) testId="more-detail":
                             MoreControls(
                               prepare=prepare,
                               capabilities=car.capabilities,
@@ -892,11 +890,11 @@ component StatusScreen:
                   // climate-card.ios.tsx: the header always shows; the switch
                   // only with settings (a placeholder while they load).
                   if true:
-                    column class=Card testId="climate" padding=16 gap=16 hatch="presentation" data-pulse=(climateWriting ? "climateWriting" : ""):
+                    column class=Card testId="climate" padding=16 gap=16 hatch="reflow" data-pulse=(climateWriting ? "climateWriting" : ""):
                       column gap=4:
                         row justify-content="space-between" align-items="center":
                           row gap=4 align-items="center":
-                            image "symbol:icon.thermometer.medium" font-size=17
+                            image "symbol:icon.thermometer.medium" font-size=17 hatch="normal-tint"
                               color=accent()
                               object-fit="scale-down"
                               width=17
@@ -948,11 +946,11 @@ component StatusScreen:
                                   text "Rear Defrost" font-size=15 color=(rearDefrost ? accent() : "-exact-secondary-label")
                 // Doors & windows (closures-summary.ios.tsx)
                 if rows.length > 0:
-                  column gap=8 testId="closures" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
+                  column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                     text "Doors & Windows"
                       class=SectionTitle hatch="headline"
                       margin-top=4
-                    column class=Card:
+                    column class=Card hatch="disclosure":
                       button text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
@@ -978,7 +976,7 @@ component StatusScreen:
                           width=16
                           height=20
                           hatch="chevron" data-open=closuresOpen
-                      column box-sizing="border-box" overflow="hidden" height=(closuresOpen ? "auto" : "0px") hatch="detail" inert=(!closuresOpen) testId="closures-detail":
+                      column box-sizing="border-box" height=(closuresOpen ? "auto" : "0px") inert=(!closuresOpen) testId="closures-detail":
                         column gap=16 padding-top=2 padding-left=16 padding-right=16 padding-bottom=16:
                           if corners.filter(s => cornerOf(s).includes("front-")).length > 0:
                             row gap=16 align-items="flex-start":
@@ -1058,12 +1056,12 @@ component StatusScreen:
                           height=12
                         text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
                 // Odometer (odometer-card.tsx)
-                column gap=8 testId="odometer" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
+                column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                   text "Odometer" class=SectionTitle hatch="headline" margin-top=4
                   row class=Card padding=16 align-items="center" gap=8:
                     column flex=1 gap=4:
                       row gap=4 align-items="center":
-                        image "symbol:icon.gauge_with_dots_needle_67percent" font-size=17
+                        image "symbol:icon.gauge_with_dots_needle_67percent" font-size=17 hatch="normal-tint"
                           color="-exact-secondary-label"
                           object-fit="scale-down"
                           width=17
@@ -1098,7 +1096,7 @@ component StatusScreen:
                             text odoUnit class=Small color="-exact-secondary-label"
                 // Tire pressure (tire-pressure-card.tsx)
                 if tires.ok && tires.tires.length > 0:
-                  column gap=8 testId="tires" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
+                  column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                     text "Tire Pressure" class=SectionTitle hatch="headline" margin-top=4
                     // Full width like the other cards; the readings keep together at its leading edge
                     column class=Card padding=16:
@@ -1130,7 +1128,7 @@ component StatusScreen:
           if car.vin != "" && !firstLoad:
             // Both sentences start at the cards' text edge. Each button
             // opens an alert with its exact time.
-            column align-items="flex-start" gap=2 padding=16 testId="synced":
+            column align-items="flex-start" gap=2 padding=16 testId="synced" hatch="reflow":
               button commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" align-items="flex-start":
                 text "Vehicle last synced with Lexus unknown." hatch="relative" data-stamp=(status.ok && syncedMs > 0 ? syncedMs : 0) data-phrase="Vehicle last synced with Lexus" width="100%" font-size=13 line-height="15px" color="-exact-secondary-label" text-align="start"
               button commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" align-items="flex-start":

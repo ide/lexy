@@ -1211,7 +1211,7 @@ component Lexy:
         for t in nav.tabs key=t.name:
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
             for e in t.stack key=e.id:
-              column navigationKey=`${e.id}` data-screen=e.name navigationBar=((shell && e.name != "map") || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
                 if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
@@ -1257,7 +1257,12 @@ component Lexy:
                       method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : "")
                     )
                 else:
-                  if e.name != "map":
+                  if e.name == "map":
+                    header:
+                      text routeTitle(e.name) role="heading" aria-level=2
+                      button press=back testId="close-map" aria-label="Close":
+                        image "symbol:icon.xmark"
+                  else:
                     header:
                       if e.name != "status" && e.name != "specs" && e.name != "settings":
                         button id="back"
@@ -1268,8 +1273,10 @@ component Lexy:
                           width=44
                           height=44
                       text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
-                        aria-level=((e.name == "rename" || e.name == "login" || e.name == "loginChoice" || e.name == "loginCode") ? 2 : 1)
+                        aria-level=((e.name == "login" || e.name == "loginChoice" || e.name == "loginCode") ? 2 : 1)
                         color=(e.name == "status" && firstLoad ? "transparent" : none)
+                      if e.name == "status" && refreshShown:
+                        progress role="status" aria-label="Getting latest status" testId="status-refresh"
                       if e.name == "performance":
                         button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17:
                           text "Clear"
@@ -1324,7 +1331,6 @@ component Lexy:
                       setClimateOn=setClimateOn,
                       setTemperature=setTemperature,
                       toggleDefrost=toggleDefrost,
-                      automaticRefresh=refreshShown,
                       engineKnown=engine.ok,
                       signOut=signOut,
                       signingOut=pending(left),
@@ -1341,7 +1347,6 @@ component Lexy:
                       open=openIn,
                       pick=pickAndOpen,
                       tried=mapsTried,
-                      close=back,
                       entry=e.id
                     )
                   if e.name == "specs":
@@ -1459,15 +1464,13 @@ component Lexy:
                     )
                   if e.name == "rename":
                     RenameScreen(
-                      fold=fold,
                       name=draftName,
                       saved=carName,
                       saving=pending(renamed),
                       error=renameError,
                       setName=setDraftName,
                       clear=clearDraftName,
-                      save=saveName,
-                      back=back
+                      save=saveName
                     )
 
       row role="tablist" aria-label="Tabs" display=(shell ? "flex" : "none"):

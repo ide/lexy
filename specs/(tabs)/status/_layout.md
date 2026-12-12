@@ -28,7 +28,9 @@ every tab stack uses identically: large titles enabled, transparent header with
 no shadow (large-title shadow included), transparent large-title background, the
 label color for both title styles, and the grouped background behind content.
 The map screen opts out of the large title and of header transparency, using an
-opaque grouped-background header instead.
+opaque grouped-background header instead. In Exact on iOS the sheet uses its own
+navigation bar and safe area at each detent. The grouped background fills the
+sheet behind the bottom safe area, including while dragging.
 
 ## Interactions
 

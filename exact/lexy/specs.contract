@@ -47,7 +47,7 @@ component Capability:
     label: string
   view:
     row flex-grow=1 flex-basis="40%" gap=8 align-items="center":
-      image `symbol:sf/${symbol}` font-size=20
+      image `symbol:sf/${symbol}` font-size=20 hatch="normal-tint"
         color=accent()
         object-fit="scale-down"
         width=20
@@ -248,7 +248,7 @@ component SpecsScreen:
                               color="-exact-secondary-label"
                           text s.status class=SmallBold
                             color=(s.status == "Active" ? "-exact-system-green" : "-exact-secondary-label")
-                    button press=manage testId="manage-subscriptions" appearance="auto" buttonStyle="plain" padding-top=22 padding-bottom=22 display="flex" align-items="center":
+                    button press=manage testId="manage-subscriptions" appearance="auto" buttonStyle="plain" min-height=44 padding=0 display="flex" align-items="center":
                       text "Manage your subscriptions in the Lexus app" font-size=14
                         color=accent()
                         text-align="center"

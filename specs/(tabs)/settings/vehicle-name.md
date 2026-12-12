@@ -51,7 +51,9 @@ what every screen, and the Home Screen widget, calls this car.
 
 ## Platform notes
 
-- Exact's content fills the width on a wide display, as a UIKit inset-grouped list does. It starts in the trailing segment on a book fold and below the hinge on a laptop fold.
+- Exact on iOS uses the same large title and inset margins as Settings, including on an unfolded
+  Duo. The Save button fits its label and sits in the center below the field. The navigation
+  controller pushes Name and pops back to Settings when the write succeeds.
 
 - Exact uses a compact UIKit title and keeps heading level 1.
 
