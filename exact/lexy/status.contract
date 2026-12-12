@@ -564,7 +564,6 @@ component StatusScreen:
   derive subline = lockPending ? restText : (issues == 0 ? (doorsPart != "" && restText != "" ? `${doorsPart} · ${restText}` : `${doorsPart}${restText}`) : ((doorsPart != "" ? 1 : 0) + restCount == 0 ? "" : (doorsPart == "Doors locked" ? "Everything else closed and locked" : "Everything else closed")))
   // The one exception's own symbol: a door, a window, an opening.
   derive singleSymbol = match first(openRows) { case some(s) => (isCorner(s) ? (partOf(s) == "door" ? "lock.open.fill" : (s.category.includes("Passenger") ? "car.window.left" : "car.window.right")) : (s.section.includes("Moon") ? "moon.fill" : (s.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill"))), case none => "lock.open.fill" }
-  derive verdictTint = lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange")
   derive verdictSymbol = lockPending ? (lockTarget == "locked" ? "lock.fill" : "lock.open.fill") : (issues == 0 ? (allLocked ? "checkmark.shield.fill" : "checkmark.circle.fill") : (issues == 1 ? singleSymbol : (openRows.length == 0 ? "lock.open.fill" : "exclamationmark.triangle.fill")))
   derive fuel = round(status.fuel)
   // Not read yet is not empty: until the first reading, the fuel card
@@ -1016,7 +1015,9 @@ component StatusScreen:
                       button text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
-                          RowBadge(tint=verdictTint):
+                          // Write the tint as a choice of literals, not a derive: the iOS core product links
+                          // only a closed set of accent colours
+                          RowBadge(tint=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))):
                             image `symbol:sf/${verdictSymbol}` font-size=18
                               color="AccentColor"
                               object-fit="scale-down"
