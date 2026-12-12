@@ -16,7 +16,7 @@ globalThis.fetch = (async (url: string | URL | Request): Promise<Response> => {
   sent.push(String(url));
   throw new Error(`The demo sent a request to ${String(url)}`);
 }) as typeof fetch;
-const { answer } = await import('./app.ts');
+const { answer } = await import('./check-sources.ts');
 const store = memoryStore();
 const { storage, database } = memoryStorage();
 const at = 1_790_900_000_000;

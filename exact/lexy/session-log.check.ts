@@ -15,7 +15,7 @@ const gate = gateway();
 const realm = lexusRealm(gate.answer);
 globalThis.fetch = realm.fetch as typeof fetch;
 
-const { answer } = await import('./app.ts');
+const { answer } = await import('./check-sources.ts');
 const { storage, database } = memoryStorage();
 const store = memoryStore();
 const now = 1_790_900_000_000;

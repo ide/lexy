@@ -13,7 +13,7 @@ const realm = lexusRealm((url: string, init: RequestInit): Promise<Response> => 
   requested?.();
 }));
 globalThis.fetch = realm.fetch as typeof fetch;
-const { answer } = await import('./app');
+const { answer } = await import('./check-sources');
 
 async function nextRequest(): Promise<Request> {
   if (pending.length === 0) {

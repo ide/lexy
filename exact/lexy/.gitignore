@@ -2,3 +2,9 @@
 /dist/
 /app.contract.d.ts
 /.exact/
+/app.ibc
+/app.bundle.json
+/app.bundle.mjs
+/app.plan
+/.*.exact-publication.lock
+/app.plan.admission.json

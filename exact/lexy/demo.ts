@@ -66,7 +66,7 @@ const b64url = (text: string) => btoa(text).replace(/\+/g, '-').replace(/\//g, '
 // --- Identity ----------------------------------------------------------------
 
 const prompt = (value: string) => ({ name: 'prompt', value });
-const nodes: Record<string, unknown> = {
+const nodes = {
   username: { authId: 'demo-username', callbacks: [{ type: 'NameCallback', output: [prompt('User Name')], input: [{ name: 'IDToken1', value: '' }] }] },
   password: { authId: 'demo-password', callbacks: [{ type: 'PasswordCallback', output: [prompt('Password')], input: [{ name: 'IDToken1', value: '' }] }] },
   choice: {
@@ -347,7 +347,8 @@ export async function demoFetch(url: string, init: RequestInit, at: number, wait
 export const PREVIEW_SCENARIOS = ['success-multi', 'success-single', 'wrong-password', 'wrong-code', 'network-error'] as const;
 export type PreviewScenario = (typeof PREVIEW_SCENARIOS)[number];
 
-const previewNode = (step: keyof typeof nodes) => ({ ...(nodes[step] as Record<string, unknown>), authId: `preview-${step}` });
+const previewNodes = new Map(Object.entries(nodes));
+const previewNode = (step: keyof typeof nodes): Record<string, unknown> => ({ ...previewNodes.get(step), authId: `preview-${step}` });
 
 function previewAuthenticate(posted: Record<string, any>, scenario: PreviewScenario): Response {
   switch (Array.isArray(posted.callbacks) ? posted.authId : 'start') {

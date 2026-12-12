@@ -12,7 +12,7 @@ const realm = lexusRealm(gate.answer);
 // Every request the app makes, to Lexus or anywhere else
 let requests = 0;
 globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => { requests++; return realm.fetch(input, init); }) as typeof fetch;
-const { answer } = await import('./app.ts');
+const { answer } = await import('./check-sources.ts');
 const store = memoryStore();
 const { storage, database } = memoryStorage();
 const now = 1_790_900_000_000;

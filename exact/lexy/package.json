@@ -1,8 +1,5 @@
 {
   "name": "lexy-exact",
   "type": "module",
-  "private": true,
-  "dependencies": {
-    "@exact/oauth": "file:../../../exact/packages/oauth"
-  }
+  "private": true
 }

@@ -19,7 +19,7 @@ let next: object = full;
 import { lexusRealm, memoryStorage, memoryStore, signIn } from './check-support';
 const realm = lexusRealm(async () => new Response(JSON.stringify({ payload: { status: next } }), { status: 200, headers: { 'content-type': 'application/json' } }));
 globalThis.fetch = realm.fetch as typeof fetch;
-const { answer } = await import(L + '/app.ts');
+const { answer } = await import(L + '/check-sources.ts');
 const store = memoryStore();
 // An in-memory app:/data holding a build's files from before the database
 // (a closure fold and a maps choice), and the database as bun:sqlite, with

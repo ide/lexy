@@ -7,7 +7,7 @@ let body: unknown;
 let statusCode = 200;
 const realm = lexusRealm(async (): Promise<Response> => new Response(JSON.stringify(body), { status: statusCode }));
 globalThis.fetch = realm.fetch as typeof fetch;
-const { answer } = await import('./app');
+const { answer } = await import('./check-sources');
 const store = memoryStore();
 const { storage, database } = memoryStorage();
 const at = 1_790_900_000_000;

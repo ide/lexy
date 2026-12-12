@@ -1,23 +1,24 @@
 # Lexy on Exact3
 
-This branch checks Lexy's screens against `expo/exact3` at `36d87862cea7434139ddddc230878eebc8245fc9`. The archive scripts below still target the Exact app on main. Use main for device builds.
-
-With Exact3 and Lexy in sibling checkouts, run these commands from the Lexy repository root.
+Use the `app-source-digest` branch of `expo/exact3` at `b15b28558` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
-(cd ../exact3 && cargo build --locked -p contract -p exact-cli --bin contract --bin exact)
-cd exact/lexy
-../../../exact3/target/debug/contract check app.contract
-../../../exact3/target/debug/contract types app.contract -o app.contract.d.ts
-../../../exact3/target/debug/contract types --check app.contract
-../../../exact3/target/debug/exact build ios --sdk simulator --plan --json
+cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
 ```
 
-The Contract check passes with warnings, mostly about bounds on list iteration. The simulator plan reports 149 reasons the prebuilt development host cannot run Lexy. Of those, 133 are uses of 18 unsupported styles. The other requirements include native modules and hatches, SVG accessibility, the update store and the TypeScript runtime.
+On Apple Silicon, point `EXACT_TS_TOOLS_DIR` at a directory containing `bin/exact-ts-build` linked to the debug binary, `bin/esbuild` from `@esbuild/darwin-arm64@0.28.2` and `lib` from `@typescript/typescript-darwin-arm64@7.0.2`. Run these commands from `exact/lexy`.
 
-With the matching TypeScript tools installed, `contract build app.contract --target ios` reaches type checking in a clean app directory. Lexy dispatches requests through `answer` with injected storage and native services. Exact3 expects 34 named exports with positional arguments. Start with the pure demo sources, then verify how the host provides storage, OAuth and map access before connecting live data. Bun's local OAuth package uses symlinks outside the app directory, which the native compiler refuses during source collection.
+```sh
+bun exact.mjs check
+../../../exact3/target/debug/exact check ios
+bun exact.mjs ios
+```
 
-The full-window viewport leaves the route's vertical insets to UIKit's automatic adjustment. The screen reads horizontal margins through `env()`. Check the side rail and the Status scroll range on the unfolded Duo when the native app runs. The experiment omits explicit margin propagation, the soft scroll-edge setting, the traces link and map query schemes.
+The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The iOS checks still report unsupported controls, styles and commands. The native host needs to attach session storage, secrets and module calls before sign-in can work. Use main for device archives.
+
+UIKit adjusts the full-window scroller’s vertical insets. The screens read horizontal margins through `env()`. Check the side rail and Status scroll range on the unfolded Duo once the app runs.
+
+`experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript for its service dependencies.
 
 ## Exact on main
 

@@ -24,7 +24,6 @@
   "frame_health": {
     "mode": "core"
   },
-  "packages": ["@exact/oauth"],
   "launch": [
     "observe"
   ],

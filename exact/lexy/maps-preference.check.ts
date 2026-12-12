@@ -1,6 +1,6 @@
 // bun exact/lexy/maps-preference.check.ts
 import { strict as assert } from 'node:assert';
-import { answer, overlay } from './app';
+import { answer, overlay } from './check-sources';
 import type { NativeModule, Result, SQLCommand, SQLValue, Write } from './app.contract.d.ts';
 import { memoryStorage, memoryStore } from './check-support';
 

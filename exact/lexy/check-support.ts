@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
-import type { Answer, Database as Connection, SQLCommand, SQLExecution, SQLRows, SQLValue, Storage, Store } from './app.contract.d.ts';
+import type { Answer } from './check-sources';
+import type { Database as Connection, SQLCommand, SQLExecution, SQLRows, SQLValue, Storage, Store } from './app.contract.d.ts';
 
 export function memoryStorage(options: {
   files?: Map<string, Uint8Array>;

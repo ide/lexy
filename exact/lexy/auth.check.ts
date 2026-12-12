@@ -46,7 +46,7 @@ globalThis.fetch = (async (url: string | URL | Request, init: RequestInit = {}):
   assert.equal(init.exactTimeout, token ? 60_000 : 15000, 'identity exchanges bound headers and body');
   return instead(String(url), init) ?? realm.fetch(url, init);
 }) as typeof fetch;
-const { answer } = await import('./app');
+const { answer } = await import('./check-sources');
 
 const started = await answer('authStart', [1, ''], store, storage, null);
 assert(started.ok && started.attempt === 1);
