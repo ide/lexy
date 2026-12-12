@@ -36,7 +36,8 @@
   "data": ["screen", "expanded"],
   "hatches": { "developer-panes": ["ios"], "login-field": ["ios"] },
   "modules": [
-    "lexy-map"
+    "lexy-map",
+    "lexy-mark"
   ],
   "host": {
     "ios": {

@@ -29,11 +29,9 @@ type Viewport = {
 // Distinguish side-by-side segments ("across") from stacked segments ("down")
 fn foldOf(v: Viewport) -> string = v.horizontalViewportSegments == 2 ? "across" : (v.verticalViewportSegments == 2 ? "down" : "")
 
-// A SafeScroll's content on a book fold keeps 16 points clear of the hinge:
-// a leading column's width, and a trailing column's offset past the grid's
-// 16-point gap
+// Span both tracks for the trailing pane on a book fold so its margin is
+// relative to the content edge. Keep both panes 16 points clear of the hinge.
 fn leadingSegmentWidth(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-width 0 0) - max(16px, env(-exact-layout-margins-inset-left)) - 16px)" : "auto"
-fn hingeGap(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-left 1 0) - env(viewport-segment-width 0 0) + 16px)" : "0px"
 // Place a box at a SafeScroll's content edge on the trailing segment of a book
 // fold, or start it on the lower segment of a laptop fold, 16 points clear of
 // the hinge

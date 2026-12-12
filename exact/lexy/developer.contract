@@ -136,16 +136,21 @@ component ChoiceRow:
               width=20
               height=20
 
-// One content tree: stack on a phone, independently scroll each pane when expanded.
+// Scroll the whole page on a phone and each pane independently when expanded
 component DeveloperPanes:
   props:
     expanded: bool
     id: string
   slot
   view:
-    column id="screen-scroll" testId=`${id}-scroll` overflow-y=(expanded ? "visible" : "auto") overflow-x=(expanded ? "visible" : "hidden") flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left=(expanded ? "0px" : "max(16px, env(-exact-layout-margins-inset-left))") padding-right=(expanded ? "0px" : "max(16px, env(-exact-layout-margins-inset-right))"):
-      column hatch="developer-panes" data-expanded=expanded testId=id display="flex" flex-direction=(expanded ? "row" : "column") height=(expanded ? "100%" : "auto") width="100%" padding-bottom=(expanded ? "0px" : "16px") box-sizing="border-box":
-        children
+    if expanded:
+      column id="screen-scroll" testId=`${id}-scroll` flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left="0px" padding-right="0px":
+        column hatch="developer-panes" data-expanded=true testId=id display="flex" flex-direction="row" height="100%" width="100%" padding-bottom="0px" box-sizing="border-box":
+          children
+    else:
+      column id="screen-scroll" testId=`${id}-scroll` overflow-y="auto" overflow-x="hidden" flex=1 min-height=0 width="100%" box-sizing="border-box" padding-left="max(16px, env(-exact-layout-margins-inset-left))" padding-right="max(16px, env(-exact-layout-margins-inset-right))":
+        column hatch="developer-panes" data-expanded=false testId=id display="flex" flex-direction="column" height="auto" width="100%" padding-bottom="16px" box-sizing="border-box":
+          children
 
 component DeveloperPane:
   props:
@@ -154,9 +159,14 @@ component DeveloperPane:
     id: string
   slot
   view:
-    column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex=(expanded ? "1 1 0%" : "none") min-width=0 min-height=0 box-sizing="border-box" height=(expanded ? "100%" : "auto") overflow-y=(expanded ? "auto" : "visible") overflow-x=(expanded ? "hidden" : "visible"):
-      column gap=24 padding-left=(expanded ? (first ? "max(16px, env(-exact-layout-margins-inset-left))" : "16px") : "0px") padding-right=(expanded ? (first ? "16px" : "max(16px, env(-exact-layout-margins-inset-right))") : "0px") padding-top=(expanded || first ? "16px" : "24px") padding-bottom=(expanded ? "16px" : "0px") box-sizing="border-box" width="100%":
-        children
+    if expanded:
+      column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex="1 1 0%" min-width=0 min-height=0 box-sizing="border-box" height="100%" overflow-y="auto" overflow-x="hidden":
+        column gap=24 padding-left=(first ? "max(16px, env(-exact-layout-margins-inset-left))" : "16px") padding-right=(first ? "16px" : "max(16px, env(-exact-layout-margins-inset-right))") padding-top=16 padding-bottom="16px" box-sizing="border-box" width="100%":
+          children
+    else:
+      column id=(first ? "developer-first-scroll" : "developer-second-scroll") testId=id flex="none" min-width=0 min-height=0 box-sizing="border-box" height="auto":
+        column gap=24 padding-left="0px" padding-right="0px" padding-top=(first ? "16px" : "24px") padding-bottom="0px" box-sizing="border-box" width="100%":
+          children
 
 // update-diagnostics-screen.ios.tsx, for Exact's update store: what is
 // running, what it shipped with, and whether a newer bundle waits.
@@ -603,7 +613,7 @@ component PerformanceList:
     id: string
     aimMetric: action
   view:
-    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` listStyle="inset-grouped" visibility=(shown ? "visible" : "hidden") flex=(shown ? "1 1 0%" : "0 0 0px") min-width=0 min-height=0 height=(shown ? "100%" : "0px") width="100%":
+    list id=(expanded ? (first ? "developer-first-scroll" : "developer-second-scroll") : "screen-scroll") testId=`${id}-list` listStyle="inset-grouped" display=(shown ? "flex" : "none") flex=1 min-width=1 min-height=0 height="100%" width="100%":
       if message != "":
         section:
           footer:

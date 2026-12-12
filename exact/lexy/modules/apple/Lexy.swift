@@ -9,7 +9,10 @@ final class LexyModule: ExactModule {
     nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyStorage.request }
 
     override class var views: [String: ExactNativeFactory] {
-        ["lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) }]
+        [
+            "lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) },
+            "lexy-mark": ExactNativeFactory(for: LexyModule.self) { _, _, events in LexyMark(events: events) },
+        ]
     }
 
     override func later(_ request: [String: Any], reply: ExactReply) {
