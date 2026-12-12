@@ -1,3 +1,4 @@
+import { bufferedResponse } from './transport';
 import type { NativeModule, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import type { OAuthStore } from './oauth';
 
@@ -92,4 +93,29 @@ export function readSession(): string {
 
 export function replaceSession(value: string): void {
   __exact_turn_host('session.replace', value);
+}
+
+export async function requestHTTP(url: string, init: RequestInit): Promise<Response> {
+  if (typeof __exact_turn_host !== 'function') {
+    return fetch(url, init);
+  }
+  if (init.body != null && typeof init.body !== 'string') {
+    throw new TypeError('Lexy sends JSON or form data. Encode the request body as text.');
+  }
+  const headers: [string, string][] = [];
+  new Headers(init.headers).forEach((value, key): void => {
+    headers.push([key, value]);
+  });
+  const payload = JSON.stringify({
+    url,
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body,
+    timeout: init.exactTimeout ?? 15000,
+  });
+  const reply = JSON.parse(__exact_turn_host('lexy.http', payload));
+  if (reply.status >= 300 && reply.status < 400 && init.redirect !== 'manual') {
+    throw new TypeError('The server returned an unexpected redirect. Check the configured endpoint.');
+  }
+  return bufferedResponse(reply.status, reply.body, reply.headers);
 }

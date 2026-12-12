@@ -2,7 +2,7 @@
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
-import { readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
+import { requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { car as demoCar, demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
@@ -99,7 +99,7 @@ async function identityFetch(url: string, init: RequestInit): Promise<Response> 
   // The tree's steps wait 15 s. A token request keeps the package's 60 s: Lexus spends the refresh token it is sent
   // as soon as it has the request, so a reply given up on leaves a spent token and signs the person out at the next
   // refresh
-  const response = await fetch(url, { exactTimeout: 15000, ...init, headers });
+  const response = await requestHTTP(url, { exactTimeout: 15000, ...init, headers });
   keepCookies(response.headers.get('set-cookie'));
   return response;
 }
@@ -116,7 +116,7 @@ const wait = async (ms: number) => {
 
 // Lexus's transport, its identity host's through the cookie jar; the demo's
 // in-memory Lexus; and a Login Flow preview's mock tree (Settings → Developer Tools)
-const lexusTransport: Request = (url, init) => (url.startsWith(IDENTITY + '/') ? identityFetch(url, init) : fetch(url, init));
+const lexusTransport: Request = (url, init) => (url.startsWith(IDENTITY + '/') ? identityFetch(url, init) : requestHTTP(url, init));
 const demoTransport: Request = (url, init) => demoFetch(url, init, latestAt, wait);
 const previewTransport = (scenario: PreviewScenario): Request => (url, init) => previewFetch(scenario, url, init, wait);
 

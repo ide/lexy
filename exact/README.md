@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` at `db20798b` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `lexy-ios` branch of `expo/exact3` at `23a5ff2d` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
@@ -11,11 +11,13 @@ On Apple Silicon, point `EXACT_TS_TOOLS_DIR` at a directory containing `bin/exac
 ```sh
 bun exact.mjs check
 ../experiments/demo.zsh
+xcrun swiftc modules/apple/HTTP.swift ../experiments/HTTPCheck.swift -o "$TMPDIR/lexy-http-check"
+"$TMPDIR/lexy-http-check"
 ../../../exact3/target/debug/exact check ios
 bun exact.mjs ios
 ```
 
-The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The demo test runs the compiled bytecode in Ibex, exercises the sign-in steps and rejects reuse of a completed attempt. The bundled source reads its declared Keychain items through Ibex and uses the app’s SQLite store. An isolated Duo test verifies the signed-out response, preference persistence, rollback, demo sign-in and a garage read from a fresh carrier. It uses a separate bundle identifier and synthetic data. The iOS checks still report unsupported styles and commands. Sign-in also needs network and asynchronous native module support. Use main for device archives.
+The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The demo test runs the compiled bytecode in Ibex, exercises the sign-in steps and rejects reuse of a completed attempt. The bundled source reads its declared Keychain items through Ibex and uses the app’s SQLite store. An isolated Duo test verifies the signed-out response, preference persistence, rollback, demo sign-in and a garage read from a fresh carrier. It uses a separate bundle identifier and synthetic data. The iOS checks still report unsupported styles and commands. The HTTP check supplies synthetic responses through URLProtocol. The Ibex check verifies that only the same sign-in attempt sends a saved cookie. Neither test contacts Lexus. Native requests share a serial queue, so a long request delays later calls. Live sign-in and vehicle features remain unverified. Use main for device archives.
 
 UIKit adjusts the full-window scroller’s vertical insets. The screens read horizontal margins through `env()`. Check the side rail and Status scroll range on the unfolded Duo once the app runs.
 

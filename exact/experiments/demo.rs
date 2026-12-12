@@ -71,3 +71,64 @@ fn demo_sign_in() {
     assert!(host.borrow().kept);
     assert_eq!(call("authFinish", finish)[1], Value::Bool(false));
 }
+
+#[derive(Default)]
+struct Identity {
+    requests: Vec<String>,
+    memory: String,
+}
+
+impl TurnHost for Identity {
+    fn request(&mut self, op: &str, text: &str) -> Result<String, String> {
+        match op {
+            "session.read" => Ok(self.memory.clone()),
+            "session.replace" => {
+                self.memory = text.to_owned();
+                Ok(String::new())
+            }
+            "secret.get" => Ok("null".into()),
+            "lexy.http" => {
+                self.requests.push(text.to_owned());
+                Ok(r#"{"status":200,"headers":{"set-cookie":"route=test; HttpOnly"},"body":"{\"callbacks\":[{\"type\":\"NameCallback\",\"input\":[{\"name\":\"answer\",\"value\":\"\"}]}]}"}"#.into())
+            }
+            _ => Err(format!("Unexpected operation {op}")),
+        }
+    }
+}
+
+#[test]
+fn identity_cookie_stays_with_the_attempt() {
+    let mut app = IbexAppCarrier::from_bytes(
+        &std::fs::read("app.plan").unwrap(),
+        std::fs::read("app.ibc").unwrap(),
+        Default::default(),
+    )
+    .unwrap()
+    .with_turn_host();
+    let host = Rc::new(RefCell::new(Identity::default()));
+    let mut raw = Value::str("");
+    for name in ["authStart", "authAnswer", "authStart"] {
+        let mut args = vec![Value::Number(1.), Value::str("")];
+        if name == "authAnswer" {
+            args.extend([
+                raw,
+                Value::str("NameCallback"),
+                Value::str("driver@example.com"),
+            ]);
+        }
+        let (bytes, _) = app
+            .invoke_bytes_with_host(name, &Value::list(args).to_bytes(), host.clone())
+            .unwrap();
+        let Value::Record(answer) = Value::from_bytes(&bytes).unwrap() else {
+            panic!("missing reply")
+        };
+        assert_eq!(answer[1], Value::Bool(true), "{:?}", answer[3]);
+        raw = answer[4].clone();
+    }
+    let requests = &host.borrow().requests;
+    assert_eq!(requests.len(), 3);
+    for (i, request) in requests.iter().enumerate() {
+        assert_eq!(request.contains("route=test"), i == 1);
+        assert!(request.contains("application/json"));
+    }
+}

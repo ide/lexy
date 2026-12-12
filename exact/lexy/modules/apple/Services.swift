@@ -2,6 +2,7 @@ import Foundation
 
 enum LexyServices {
     static func request(_ operation: String, _ payload: Data) throws -> Data {
+        if operation == "lexy.http" { return try LexyHTTP.send(payload) }
         guard operation == "lexy.native" else { return try LexyStorage.request(operation, payload) }
         guard !Thread.isMainThread else {
             throw failure("The main thread cannot wait for UIKit. Run this source on the carrier queue.")

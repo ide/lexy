@@ -4,7 +4,7 @@ here=${0:A:h}
 cd "${EXACT3:-$here/../../../exact3}"
 cargo build --locked -p exact-plan -p exact-js-ibex
 directory=$(mktemp -d)
-trap 'rm -rf "$directory"' EXIT
+trap 'if test -f "$directory/demo"; then unlink "$directory/demo"; fi; rmdir "$directory"' EXIT
 dependencies=()
 for directoryPath in target/debug/deps(N/) target/debug/build/*/*/out(N/); do
   dependencies+=("-Ldependency=$directoryPath")
