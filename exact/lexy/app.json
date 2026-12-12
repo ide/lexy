@@ -33,8 +33,21 @@
       "dispatchInDebug": true
     }
   },
-  "data": ["screen", "expanded"],
-  "hatches": { "developer-panes": ["ios"], "login-field": ["ios"] },
+  "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "points", "stamp", "phrase"],
+  "hatches": {
+    "login-field": ["ios"],
+    "presentation": ["ios"],
+    "banner": ["ios"],
+    "chevron": ["ios"],
+    "detail": ["ios"],
+    "clipped": ["ios"],
+    "normal-tint": ["ios"],
+    "small": ["ios"],
+    "command-icon": ["ios"],
+    "relative": ["ios"],
+    "selection": ["ios"],
+    "body-glide": ["ios"]
+  },
   "modules": [
     "lexy-map",
     "lexy-mark"

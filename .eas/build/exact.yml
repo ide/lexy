@@ -1,44 +1,21 @@
-# The Exact app (exact/lexy) as an ad hoc .ipa for the team's registered
-# devices, signed with the ad hoc credentials EAS keeps for app.ide.lexy, so it
-# installs over the Expo app. Used by eas.json's `exact` profile. exact/lexy is
-# not an Xcode project: exact/ci/ios.sh does the work, one phase per step
-# (see that file, and exact/README.md "On a phone (ad hoc)").
+# Build the Exact3 app for registered devices with the Lexy ad hoc profile.
 build:
   name: Lexy on Exact (iOS, ad hoc)
   steps:
     - eas/checkout
 
     - run:
-        name: Toolchains (Bun, Rust, Metal)
+        name: Toolchains (Bun, Rust, Xcode)
         command: bash exact/ci/ios.sh toolchain
 
     - run:
-        name: Exact at the pinned commit
-        id: deps
-        outputs: [hermes_key, hermes_cache]
+        name: Exact3 at the pinned commit
         command: bash exact/ci/ios.sh deps
 
     # Fetch the ad hoc credentials for a build an Expo workflow started;
     # `eas build` sends them with the job instead. This reads the app config,
     # so it follows deps, which installs the Expo app's node_modules.
     - eas/resolve_build_config
-
-    # Cache verified Hermes bundles by their pinned bundle table
-    - eas/restore_cache:
-        name: Restore Hermes
-        inputs:
-          key: ${ steps.deps.hermes_key }
-          path: ${ steps.deps.hermes_cache }
-
-    - run:
-        name: Hermes
-        command: bash exact/ci/ios.sh hermes
-
-    - eas/save_cache:
-        name: Save Hermes
-        inputs:
-          key: ${ steps.deps.hermes_key }
-          path: ${ steps.deps.hermes_cache }
 
     - run:
         name: Signing (ad hoc keychain and profile)
@@ -55,8 +32,7 @@ build:
         outputs: [ipa, version, build_number]
         inputs:
           build_number: ${ eas.job.version.buildNumber }
-        # A fresh distribution archive starts a stream; a supplied publisher receipt takes precedence.
-        command: EXACT_UPDATE_GENESIS=1 EXACT_CI_BUILD_NUMBER='${ inputs.build_number }' bash exact/ci/ios.sh archive
+        command: EXACT_CI_BUILD_NUMBER='${ inputs.build_number }' bash exact/ci/ios.sh archive
 
     - eas/upload_artifact:
         name: Upload Lexy.ipa

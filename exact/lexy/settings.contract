@@ -56,7 +56,7 @@ component SettingsRowFace:
     opensScreen: bool
   view:
     row gap=16 padding=16 align-items="center" width="100%" box-sizing="border-box":
-      image `symbol:icon.${symbol}` font-size=22
+      image `symbol:sf/${symbol}` font-size=22
         color="AccentColor"
         object-fit="scale-down"
         width=28
@@ -87,15 +87,15 @@ component DeveloperTools:
       column class=Card:
         button text-align="left" press=open("/settings/updates") testId="dev-updates" display="flex":
           SettingsRowFace(
-            symbol="square_stack_3d_up_fill",
+            symbol="square.stack.3d.up.fill",
             title="Updates",
-            subtitle="This build’s update stream, and checking for a new one.",
+            subtitle="See which app version is running.",
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
         button text-align="left" press=open("/settings/data-state") testId="dev-data-state" display="flex":
           SettingsRowFace(
-            symbol="cylinder_split_1x2_fill",
+            symbol="cylinder.split.1x2.fill",
             title="Data State",
             subtitle="Force loading, offline, error, and empty states.",
             opensScreen=true
@@ -119,9 +119,9 @@ component DeveloperTools:
         box height=0.5 margin-left=60 background-color="-exact-separator"
         button text-align="left" press=open("/settings/performance") testId="dev-performance" display="flex":
           SettingsRowFace(
-            symbol="gauge_with_dots_needle_67percent",
+            symbol="gauge.with.dots.needle.67percent",
             title="Performance",
-            subtitle="This device’s launch and screen times, as Observe records them.",
+            subtitle="Review available launch and screen measurements.",
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
@@ -218,7 +218,7 @@ component SettingsScreen:
           column class=Card:
             // The same chooser as the map's, of the installed apps only
             // (settings-screen.ios.tsx's promptChoice).
-            button text-align="left" popovertarget=(mapsCount(apps) == 0 ? "" : "settings-maps-chooser") commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "") command="show-modal" testId="maps-app" display="flex":
+            button text-align="left" commandfor=(mapsCount(apps) == 0 ? `settings-no-maps-${entry}` : "settings-maps-chooser") command="show-modal" testId="maps-app" display="flex":
               SettingsRowFace(
                 symbol="map.fill",
                 title="Maps App",
@@ -273,7 +273,7 @@ component SettingsScreen:
               text version testId="version"
                 font-size=17
                 color="-exact-secondary-label"
-                user-select="text"
+                hatch="selection" data-copyable=true
             // A grouped list's divider, inset to the text.
             box height=0.5 margin-left=16 background-color="-exact-separator"
             row padding=16 justify-content="space-between" align-items="center" gap=16:
@@ -283,7 +283,7 @@ component SettingsScreen:
                 color="-exact-secondary-label"
                 text-align="right"
                 flex-shrink=1
-                user-select="text"
+                hatch="selection" data-copyable=true
 
 component RenameScreen:
   props:

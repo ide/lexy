@@ -1,9 +1,5 @@
 // Data shapes and pure display rules; app.ts decodes the API replies
 
-// Lexy's loading indicators (the skeletons' pulse, the fuel bar's)
-// keep one rhythm wherever they show (LLP 1055.002).
-timeline Activity
-
 // The device's page facts (Exact's exactPage): online as navigator.onLine.
 type Page = {
   visibilityState: string,
@@ -482,10 +478,5 @@ style SmallBold:
   font-size=14 font-weight=700
 // status-banner.tsx: a tinted row of a symbol and words (the tint's wash is
 // the node's own background-color).
-// What a banner's coming and going moves: the content after it glides to its
-// new place on a critically damped spring that settles in about 0.45 s, as
-// iOS's own smooth animations do, except under Reduce Motion, where it moves
-// at once
-fn bannerGlide(still: bool) -> string = still ? "none" : "-exact-spring(200, 28, 1)"
 style Banner:
   gap=8 padding-left=16 padding-right=16 padding-top=8 padding-bottom=8 border-radius=14 align-items="center"

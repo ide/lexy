@@ -60,8 +60,7 @@ routes nav:
     authCode "/sign-in/code"
     map "/map" modal detents="large,medium"
   tab specs "/specs"
-  // `?developer=` turns developer mode on: `lexy://developer` arrives with it
-  // (app.json `protocol_handlers`), and the web page's own link carries it
+  // LexyModule maps `lexy://developer` to the same query as the web link
   tab settings "/settings":
     rename "/settings/name"
     updates "/settings/updates"
@@ -350,7 +349,6 @@ component Lexy:
   state sessionLogRev = 0
   resource sessionLog = sessionLog(sessionLogRev > 0 ? 300 : 0) with sessionLogRev as shape SessionLog
   mutation observedCleared as shape ObservedCleared refreshes observed
-  state updateChecked = false
   // Data State: the override the vehicle screens are shown, Live at launch.
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) as shape Garage
@@ -1066,9 +1064,6 @@ component Lexy:
       signInfo = ""
       lastChoice = -1
     nav = push(nav, url)
-  action checkUpdate:
-    updateChecked = true
-    deliveryCheck()
   action applyUpdate:
     deliveryActivate()
   action chooseDataState(kind: string):
@@ -1169,7 +1164,7 @@ component Lexy:
         for t in nav.tabs key=t.name:
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
             for e in t.stack key=e.id:
-              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : ((e.name == "updates" || e.name == "performance") && (fold == "across" || (wide && fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+              column navigationKey=`${e.id}` data-screen=e.name navigationBar=((shell && e.name != "map") || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? "sign-in-scroll" : ((e.name == "updates" || e.name == "performance") && (fold == "across" || (wide && fold != "down")) ? "developer-first-scroll" : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll")))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
                 if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
@@ -1214,36 +1209,34 @@ component Lexy:
                       method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : "")
                     )
                 else:
-                  header:
-                    if e.name != "status" && e.name != "specs" && e.name != "settings" && e.name != "map":
-                      button id="back"
-                        press=back
-                        testId="back"
-                        aria-label="Back"
-                        disabled=((e.name == "loginChoice" || e.name == "loginCode") && screenBusy(e.name, authRouteStep, authBusy, leftStep))
-                        width=44
-                        height=44
-                    text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
-                      aria-level=1
-                      color=(e.name == "status" && firstLoad ? "transparent" : none)
-                    // An automatic refresh that has run a while: the system spinner
-                    // in the bar, with no glass, beside the car's name: unlabelled, as Apple's
-                    // progress-indicator guidelines ask, and named for VoiceOver. A bar item
-                    // moves nothing as it comes and goes, and stays in the bar when the
-                    // large title collapses (LLP 1141.004 D3).
-                    if e.name == "status" && refreshShown:
-                      row role="status" aria-label="Getting latest status" align-items="center":
-                        // UIKit's grey spinner, left unsaid (LLP 1141.004 D3)
-                        progress
-                    if e.name == "map":
-                      button press=back testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center":
-                        image "symbol:icon.xmark"
-                    if e.name == "performance":
-                      button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17:
-                        text "Clear"
-                    if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
-                      button popovertarget="scenario-chooser" testId="scenario" aria-label="Preview Scenario" width=44 height=44 display="flex" align-items="center" justify-content="center":
-                        image "symbol:icon.wrench.and.screwdriver"
+                  if e.name != "map":
+                    header:
+                      if e.name != "status" && e.name != "specs" && e.name != "settings":
+                        button id="back"
+                          press=back
+                          testId="back"
+                          aria-label="Back"
+                          disabled=((e.name == "loginChoice" || e.name == "loginCode") && screenBusy(e.name, authRouteStep, authBusy, leftStep))
+                          width=44
+                          height=44
+                      text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
+                        aria-level=1
+                        color=(e.name == "status" && firstLoad ? "transparent" : none)
+                      // An automatic refresh that has run a while: the system spinner
+                      // in the bar, with no glass, beside the car's name: unlabelled, as Apple's
+                      // progress-indicator guidelines ask, and named for VoiceOver. A bar item
+                      // moves nothing as it comes and goes, and stays in the bar when the
+                      // large title collapses (LLP 1141.004 D3).
+                      if e.name == "status" && refreshShown:
+                        row role="status" aria-label="Getting latest status" align-items="center":
+                          // UIKit's grey spinner, left unsaid (LLP 1141.004 D3)
+                          progress
+                      if e.name == "performance":
+                        button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17:
+                          text "Clear"
+                      if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
+                        button commandfor="scenario-chooser" command="show-modal" testId="scenario" aria-label="Preview Scenario" width=44 height=44 display="flex" align-items="center" justify-content="center":
+                          image "symbol:icon.wrench.and.screwdriver"
                   if e.name == "status":
                     StatusScreen(
                       offlineReady=!pending(foregroundGrace),
@@ -1367,8 +1360,6 @@ component Lexy:
                       fold=fold,
                       delivery=delivery,
                       version=appVersion(),
-                      checked=updateChecked,
-                      check=checkUpdate,
                       apply=applyUpdate
                     )
                   if e.name == "dataState":

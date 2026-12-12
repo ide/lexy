@@ -10,9 +10,15 @@ private final class MarkView: UIView {
         super.init(frame: frame)
         isOpaque = false
         contentMode = .redraw
+        guard #available(iOS 17, *) else { return }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
             (view: MarkView, _: UITraitCollection) in view.setNeedsDisplay()
         }
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if #unavailable(iOS 17) { setNeedsDisplay() }
     }
 
     required init?(coder: NSCoder) { nil }

@@ -2,7 +2,6 @@
 // the car over its parked map, fuel, remote controls, remote-start climate,
 // doors and windows, odometer, tires, and when it last synced.
 use SafeScroll, leadingSegmentWidth, trailingSegmentInset from "./model.contract"
-use bannerGlide from "./model.contract"
 use Garage from "./model.contract"
 use Status from "./model.contract"
 use Tires from "./model.contract"
@@ -38,7 +37,6 @@ use fuelText from "./model.contract"
 use extraName from "./model.contract"
 use capitalized from "./model.contract"
 use wash from "./model.contract"
-use Activity from "./model.contract"
 use sessionText from "./model.contract"
 use warningTitle from "./model.contract"
 use SignOutConfirmation from "./settings.contract"
@@ -49,29 +47,6 @@ use SignOutButton from "./settings.contract"
 // message, one action and a cancel, which iOS presents as its alert.
 // climate-card.ios.tsx: an active defrost chip is the blue wash over the
 // chip's grey, on the card (composited, one colour).
-
-// Share the pulse phase across pending lock and engine labels
-timeline Pending
-
-keyframes pending:
-  from opacity=0.4
-  to opacity=1
-
-// A banner lies under what follows it, which glides down to uncover it as it
-// fades in, and back over it as it fades out: a node that leaves keeps its
-// place in paint order (LLP 1083 D4). Under Reduce Motion nothing glides. The
-// exit is one literal, the same with or without Reduce Motion: the web's JS
-// target takes no dynamic exit animation
-keyframes bannerIn:
-  from opacity=0
-keyframes bannerOut:
-  to opacity=0
-fn bannerEnter(still: bool) -> string = still ? "bannerIn 200ms ease-out both" : "bannerIn 250ms ease-out both"
-
-// The climate card breathes while a change is written to the car.
-keyframes climateWriting:
-  from opacity=1
-  to opacity=0.6
 
 component ControlButton:
   props:
@@ -131,9 +106,8 @@ component CommandButton:
     // Request availability blocks the action and marks accessibility without
     // switching the native face between its enabled and disabled colour paths.
     // The wrapper keeps the semantic icon colours behind a confirmation too.
-    column -exact-tint-adjustment="normal":
-      button press=ask aria-disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
-        image `symbol:icon.${symbol}` font-size=iconSize -exact-tint-color=tint
+    column hatch="normal-tint":
+      button press=ask hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize aria-disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
         text label font-size=13 font-weight=600 color="-exact-label" line-clamp=1
 
 component CommandConfirmation:
@@ -347,7 +321,7 @@ component VehicleState:
     // The text keeps one measure wherever the state sits (Status pads its
     // column, Specs does not), so it wraps the same on both.
     column flex-grow=1 justify-content="center" align-items="center" gap=16 padding-top=32 padding-bottom=32 testId=id:
-      image `symbol:icon.${symbol}` font-size=44 color="-exact-secondary-label"
+      image `symbol:sf/${symbol}` font-size=44 color="-exact-secondary-label"
       text title role="heading" aria-level=2 text-align="center" max-width=320
       text message font-size=17 color="-exact-secondary-label" text-align="center" max-width=320
       if detail != "":
@@ -383,16 +357,16 @@ component WarningBanner:
   view:
     if immediate || confirmation != entered:
       // It comes and goes with its `if`, so its own exit plays
-      column testId=id margin-top=above class=Banner background-color=wash("-exact-system-orange") animation=bannerEnter(still) -exact-exit-animation="bannerOut 250ms ease-in both":
+      column testId=id margin-top=above class=Banner background-color=wash("-exact-system-orange") hatch="banner" data-still=still:
         row gap=8 align-items="center" align-self="stretch":
           if framed:
-            image `symbol:icon.${symbol}` font-size=17
+            image `symbol:sf/${symbol}` font-size=17
               color="-exact-system-orange"
               object-fit="scale-down"
               width=22
               height=22
           else:
-            image `symbol:icon.${symbol}` font-size=17 color="-exact-system-orange"
+            image `symbol:sf/${symbol}` font-size=17 color="-exact-system-orange"
           column gap=2 flex=1:
             text title class=SmallBold color="-exact-system-orange"
             text message class=Small color="-exact-system-orange" opacity=0.85
@@ -425,7 +399,7 @@ component StatusLine:
     words: string
   view:
     row gap=4 align-items="center":
-      image `symbol:icon.${symbol}` font-size=pointsize
+      image `symbol:sf/${symbol}` font-size=pointsize
         color=tint
         object-fit="scale-down"
         width=22
@@ -653,7 +627,7 @@ component StatusScreen:
               SignOutButton(prefix="session-", disabled=signingOut, entry=entry)
           if car.vin == "" && !loading && garage.ok && garage.carCount == 0:
             VehicleState(
-              symbol="car_2",
+              symbol="car.2",
               title="No vehicle found",
               message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
               label="Check again",
@@ -684,7 +658,7 @@ component StatusScreen:
               text "OK"
           SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)
           if notice != "":
-            row testId="notice" class=Banner background-color=wash("-exact-system-blue") animation=bannerEnter(still) -exact-exit-animation="bannerOut 250ms ease-in both":
+            row testId="notice" class=Banner background-color=wash("-exact-system-blue") hatch="banner" data-still=still:
               image "symbol:icon.checkmark.circle.fill" font-size=17
                 color="-exact-system-blue"
                 object-fit="scale-down"
@@ -693,7 +667,7 @@ component StatusScreen:
               text notice class=SmallBold color="-exact-system-blue" flex=1
           if firstLoad || car.vin != "":
             // Above the banners, which it covers as they come and go
-            column testId=(firstLoad ? "skeleton" : "status-body") -exact-layout-transition=bannerGlide(still) z-index=1 gap=16 display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" align-items=(wide ? "start" : "stretch") animation=(firstLoad && online ? "pending 800ms ease-in-out infinite alternate" : "none") animation-timeline=Activity:
+            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 gap=16 display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
               if firstLoad:
                 column class=Card testId="skeleton-hero" height=265 padding=16 box-sizing="border-box" justify-content="flex-end" align-items="flex-end" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold):
                   box width=148 height=48 border-radius=24 background-color="-exact-tertiary-fill"
@@ -767,14 +741,13 @@ component StatusScreen:
                         flex-shrink=0
                         object-fit="contain"
                   row position="relative" width="100%" justify-content="flex-end" pointer-events="none":
-                    button press=openMap pointer-events="auto" testId="last-parked" appearance="auto" buttonStyle="glass" width=148 height=48 border-radius=24 display="flex" flex-direction="row" align-items="center" justify-content="center":
-                      image "symbol:icon.map.fill" font-size=15 -exact-tint-color="AccentColor"
+                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" appearance="auto" buttonStyle="glass" width=148 height=48 border-radius=24 display="flex" flex-direction="row" align-items="center" justify-content="center":
                       text "Last Parked" font-size=15 font-weight=600 color="-exact-label"
                 // Fuel (fuel-bar.tsx)
                 column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                   row justify-content="space-between" align-items="center":
                     row gap=4 align-items="center":
-                      image `symbol:icon.${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17
+                      image `symbol:sf/${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17
                         color=(fuelKnown ? fuelTint(fuel) : "-exact-tertiary-label")
                         object-fit="scale-down"
                         width=17
@@ -798,8 +771,7 @@ component StatusScreen:
                           height=16
                           border-radius=6
                           background-color="-exact-tertiary-fill"
-                          animation="pending 800ms ease-in-out infinite alternate"
-                          animation-timeline=Activity
+                          hatch="presentation" data-pulse="pending"
                       if !loading:
                         text "Unavailable" testId="fuel-unavailable"
                           class=SmallBold
@@ -839,7 +811,7 @@ component StatusScreen:
                         margin-top=4
                       row gap=8 align-items="center" flex-wrap="wrap":
                         row gap=4 align-items="center" flex-shrink=0 testId="lock-state":
-                          image `symbol:icon.${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13
+                          image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13
                             color=lockColor
                             object-fit="scale-down"
                             width=13
@@ -847,8 +819,7 @@ component StatusScreen:
                           text lockWord testId="lock-label"
                             class=SmallBold
                             color=lockColor
-                            animation=(lockPending ? "pending 800ms ease-in-out infinite alternate" : "none")
-                            animation-timeline=Pending
+                            hatch="presentation" data-pulse=(lockPending ? "pending" : "")
                         // No reading yet, no indicator (vehicle-controls.ios.tsx).
                         if canEngine && (engineKnown || enginePending):
                           row gap=4 align-items="center" flex-shrink=0 testId="engine-state":
@@ -859,8 +830,7 @@ component StatusScreen:
                               height=13
                             text engineWord class=SmallBold
                               color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
-                              animation=(enginePending ? "pending 800ms ease-in-out infinite alternate" : "none")
-                              animation-timeline=Pending
+                              hatch="presentation" data-pulse=(enginePending ? "pending" : "")
                     // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
                     row gap=8:
                       ControlButton(
@@ -945,8 +915,7 @@ component StatusScreen:
                             object-fit="scale-down"
                             width=16
                             height=20
-                            rotate=(moreOpen ? 90 : 0)
-                            transition="rotate 300ms ease-in-out"
+                            hatch="chevron" data-open=moreOpen
                             display=(wide ? "none" : "flex")
                         // expandable-card.tsx: the detail's height eases from 0 to its own
                         // over 300 ms (EXPAND_TIMING), clipped, with the chevron. A wide screen
@@ -962,7 +931,7 @@ component StatusScreen:
                               entry=entry
                             )
                         else:
-                          column box-sizing="border-box" overflow="hidden" height=(moreOpen ? "auto" : "0px") interpolate-size="allow-keywords" transition="height 300ms ease-in-out" inert=(!moreOpen) testId="more-detail":
+                          column box-sizing="border-box" overflow="hidden" height=(moreOpen ? "auto" : "0px") hatch="detail" inert=(!moreOpen) testId="more-detail":
                             MoreControls(
                               capabilities=car.capabilities,
                               hazardsOn=hazardsOn,
@@ -981,7 +950,7 @@ component StatusScreen:
                   // climate-card.ios.tsx: the header always shows; the switch
                   // only with settings (a placeholder while they load).
                   if true:
-                    column class=Card testId="climate" padding=16 gap=16 animation=(climateWriting ? "climateWriting 900ms ease-in-out infinite alternate" : "none"):
+                    column class=Card testId="climate" padding=16 gap=16 hatch="presentation" data-pulse=(climateWriting ? "climateWriting" : ""):
                       column gap=4:
                         row justify-content="space-between" align-items="center":
                           row gap=4 align-items="center":
@@ -1031,12 +1000,10 @@ component StatusScreen:
                           if climate.front || climate.rear:
                             row gap=8:
                               if climate.front:
-                                button press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle=(frontDefrost ? "tinted" : "gray") -exact-control-size="small" flex=1 padding-top=8 padding-bottom=8 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
-                                  image "symbol:icon.windshield.front.and.heat.waves" -exact-tint-color=(frontDefrost ? "AccentColor" : "-exact-secondary-label")
+                                button press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle=(frontDefrost ? "tinted" : "gray") hatch="small" flex=1 padding-top=8 padding-bottom=8 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
                                   text "Front Defrost" color=(frontDefrost ? "AccentColor" : "-exact-secondary-label")
                               if climate.rear:
-                                button press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle=(rearDefrost ? "tinted" : "gray") -exact-control-size="small" flex=1 padding-top=8 padding-bottom=8 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
-                                  image "symbol:icon.windshield.rear.and.heat.waves" -exact-tint-color=(rearDefrost ? "AccentColor" : "-exact-secondary-label")
+                                button press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle=(rearDefrost ? "tinted" : "gray") hatch="small" flex=1 padding-top=8 padding-bottom=8 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
                                   text "Rear Defrost" color=(rearDefrost ? "AccentColor" : "-exact-secondary-label")
                 // Doors & windows (closures-summary.ios.tsx)
                 if rows.length > 0:
@@ -1050,7 +1017,7 @@ component StatusScreen:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
                           RowBadge(tint=verdictTint):
-                            image `symbol:icon.${verdictSymbol}` font-size=18
+                            image `symbol:sf/${verdictSymbol}` font-size=18
                               color="AccentColor"
                               object-fit="scale-down"
                               width=24
@@ -1068,9 +1035,8 @@ component StatusScreen:
                           object-fit="scale-down"
                           width=16
                           height=20
-                          rotate=(closuresOpen ? 90 : 0)
-                          transition="rotate 300ms ease-in-out"
-                      column box-sizing="border-box" overflow="hidden" height=(closuresOpen ? "auto" : "0px") interpolate-size="allow-keywords" transition="height 300ms ease-in-out" inert=(!closuresOpen) testId="closures-detail":
+                          hatch="chevron" data-open=closuresOpen
+                      column box-sizing="border-box" overflow="hidden" height=(closuresOpen ? "auto" : "0px") hatch="detail" inert=(!closuresOpen) testId="closures-detail":
                         column gap=16 padding-top=2 padding-left=16 padding-right=16 padding-bottom=16:
                           if corners.filter(s => cornerOf(s).includes("front-")).length > 0:
                             row gap=16 align-items="flex-start":
@@ -1148,9 +1114,7 @@ component StatusScreen:
                           object-fit="scale-down"
                           width=12
                           height=12
-                        text font-size=13 line-height="18px" color="-exact-secondary-label":
-                          text "Some readings as of "
-                          time datetime=status.closuresStaleMs format="relative"
+                        text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
                 // Odometer (odometer-card.tsx)
                 column gap=8 testId="odometer" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
                   text "Odometer" role="heading" aria-level=2 class=SectionTitle margin-top=4
@@ -1223,33 +1187,17 @@ component StatusScreen:
                                 text ` ${tires.unit}` class=Small color="-exact-secondary-label"
           if car.vin != "" && !firstLoad:
             // Both sentences start at the cards' text edge. Each button
-            // anchors a popover with its exact time.
+            // opens an alert with its exact time.
             column align-items="flex-start" gap=2 padding=16 testId="synced":
-              // The live times follow the clock without the app's tick, at
-              // minute boundaries, in the platform's relative wording. A
-              // native button's title cannot hold one, so these buttons are
-              // our own boxes with the platform's press dim.
-              button popovertarget="synced-at" testId="synced-line" padding=0:
-                if status.ok && syncedMs > 0:
-                  text font-size=13 color="-exact-secondary-label" text-align="start":
-                    text "Vehicle last synced with Lexus "
-                    time datetime=syncedMs format="relative"
-                    text "."
-                else:
-                  text "Vehicle last synced with Lexus unknown." font-size=13
-                    color="-exact-secondary-label"
-                    text-align="start"
-              column id="synced-at" popover="auto" position="absolute" padding=16:
+              button commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" min-height=24 align-items="flex-start":
+                text "Vehicle last synced with Lexus unknown." hatch="relative" data-stamp=(status.ok && syncedMs > 0 ? syncedMs : 0) data-phrase="Vehicle last synced with Lexus" width="100%" font-size=13 color="-exact-secondary-label" text-align="start"
+              dialog id="synced-at" role="alertdialog" aria-label="Last synced":
                 text exactTime(syncedMs, utcOffset) font-size=16
-              button popovertarget="checked-at" testId="checked-line" padding=0:
-                if checkedAt > 0:
-                  text font-size=13 color="-exact-secondary-label" text-align="start":
-                    text "Lexy checked for data "
-                    time datetime=checkedAt format="relative"
-                    text "."
-                else:
-                  text "Lexy checked for data unknown." font-size=13
-                    color="-exact-secondary-label"
-                    text-align="start"
-              column id="checked-at" popover="auto" position="absolute" padding=16:
+                button commandfor="synced-at" command="close":
+                  text "OK"
+              button commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" min-height=24 align-items="flex-start":
+                text "Lexy checked for data unknown." hatch="relative" data-stamp=(checkedAt > 0 ? checkedAt : 0) data-phrase="Lexy checked for data" width="100%" font-size=13 color="-exact-secondary-label" text-align="start"
+              dialog id="checked-at" role="alertdialog" aria-label="Last checked":
                 text exactTime(checkedAt, utcOffset) font-size=16
+                button commandfor="checked-at" command="close":
+                  text "OK"

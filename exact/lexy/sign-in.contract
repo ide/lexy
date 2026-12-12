@@ -66,7 +66,7 @@ component Notice:
     message: string
   view:
     row testId=id gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center":
-      image `symbol:icon.${symbol}` font-size=18 color=tint
+      image `symbol:sf/${symbol}` font-size=18 color=tint
       text message font-size=13 font-weight=500 color="-exact-label" flex=1 min-width=0
 
 component LockScreen:
@@ -123,14 +123,14 @@ component LockScreen:
           if step == "credentials":
             LexyMark(size=76)
           if step != "credentials":
-            image `symbol:icon.${heroSymbol(step, method)}` font-size=44
+            image `symbol:sf/${heroSymbol(step, method)}` font-size=44
               color=accent()
               margin-bottom=4
           text heroTitle(step, method) testId="sign-in-title"
             role="heading"
             aria-level=(embedded ? 2 : 1)
             text-align="center"
-          text heroSubtitle(step, method, prompt) testId="sign-in-subtitle"
+          text heroSubtitle(step, method, prompt) testId="sign-in-subtitle" align-self="stretch" min-width=0
             font-size=15
             color="-exact-secondary-label"
             text-align="center"
@@ -197,7 +197,7 @@ component LockScreen:
           column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
             for m, i in choices key=m:
               button press=choose(i) disabled=busy testId=`method-${i}` width="100%" appearance="auto" buttonStyle="tinted" accent-color="AccentColor" min-height=50 padding=16 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
-                image `symbol:icon.${choiceSymbol(m)}` font-size=17
+                image `symbol:sf/${choiceSymbol(m)}` font-size=17
                   -exact-tint-color=accentInk(busy)
                 text m font-size=17 font-weight=600 color=accentInk(busy) white-space="normal"
             // Centre the spinner below the methods, in the gap above the next
@@ -271,11 +271,11 @@ component LockScreen:
           // NewToLexusCallout: the account comes from Lexus's own app.
           column testId="new-to-lexus" align-items="flex-start" gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background":
             text "New to Lexus?" font-size=13 font-weight=600 color="-exact-label"
-            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13
+            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13 align-self="stretch" min-width=0
               color="-exact-secondary-label"
             // Only the link is a control (sign-in-elements.ios.tsx). No padding:
             // UIKit's insets would space it apart from the lines above and the card's edge
-            button press=getLexusApp testId="get-lexus-app" appearance="auto" buttonStyle="plain" padding=0:
+            button press=getLexusApp testId="get-lexus-app" display="flex" align-items="flex-start" justify-content="center" min-height=32 align-self="stretch":
               text "Get the Lexus App" font-size=13 font-weight=600 color="AccentColor"
         text "Your password and verification code go directly to Lexus. Lexy never saves them." font-size=13
           font-weight=500
@@ -290,5 +290,5 @@ component LockScreen:
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
       if developer && step == "credentials" && !embedded:
-        button press=tryDemo disabled=busy testId="try-demo" appearance="auto" buttonStyle="plain" position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
+        button press=tryDemo disabled=busy testId="try-demo" width=108 appearance="auto" buttonStyle="plain" position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
           text "Try Demo" font-size=17 color=accentInk(busy)

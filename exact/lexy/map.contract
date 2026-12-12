@@ -7,7 +7,7 @@ use MapsApp from "./model.contract"
 use mapsCount from "./model.contract"
 
 // maps-provider-prompt.ios.tsx: the installed maps apps as a chooser
-// anchored to its invoker, and the alert for when there are none. `prefix`
+// and an alert for when there are none. `prefix`
 // keeps the map sheet's and Settings' ids apart.
 component MapsChooser:
   props:
@@ -16,19 +16,19 @@ component MapsChooser:
     choose: action
     entry: number
   view:
-    // Out of flow, as the popover and the dialog are: the invoker's
-    // container keeps its layout.
     column position="absolute":
-      column id=`${prefix}maps-chooser` popover="auto" role="alertdialog" aria-label="Open location in" position="absolute":
+      dialog id=`${prefix}maps-chooser` role="alertdialog" aria-label="Open location in" position="absolute":
         if apps.apple:
-          button press=choose("apple") popovertarget=`${prefix}maps-chooser` popovertargetaction="hide" testId=`${prefix}maps-apple`:
+          button press=choose("apple") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-apple`:
             text "Apple Maps"
         if apps.google:
-          button press=choose("google") popovertarget=`${prefix}maps-chooser` popovertargetaction="hide" testId=`${prefix}maps-google`:
+          button press=choose("google") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-google`:
             text "Google Maps"
         if apps.waze:
-          button press=choose("waze") popovertarget=`${prefix}maps-chooser` popovertargetaction="hide" testId=`${prefix}maps-waze`:
+          button press=choose("waze") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-waze`:
             text "Waze"
+        button commandfor=`${prefix}maps-chooser` command="close":
+          text "Cancel"
       dialog id=`${prefix}no-maps-${entry}` role="alertdialog" aria-label="No maps app installed":
         text "Install Apple Maps, Google Maps, or Waze from the App Store to open your vehicle's location for directions."
         button commandfor=`${prefix}no-maps-${entry}` command="close" testId=`${prefix}no-maps-ok`:
@@ -51,7 +51,11 @@ component MapSheet:
   // The car's own stamp, clamped to the read that brought it, as on Status.
   derive locatedMs = status.fetchedMs > 0 ? min(status.occurredMs, status.fetchedMs) : status.occurredMs
   view:
-    column testId="map-sheet" flex=1 min-height=0 box-sizing="border-box" padding-left="env(safe-area-inset-left)" padding-right="env(safe-area-inset-right)" background-color="-exact-grouped-background":
+    column testId="map-sheet" padding-top="env(safe-area-inset-top)" padding-bottom="env(safe-area-inset-bottom)" flex=1 min-height=0 box-sizing="border-box" padding-left="env(safe-area-inset-left)" padding-right="env(safe-area-inset-right)" background-color="-exact-grouped-background":
+      row padding-top=12 padding-left=16 padding-right=12 align-items="center" gap=8 flex-shrink=0:
+        text "Last Parked" role="heading" aria-level=2 flex=1 min-width=0
+        button press=close testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center" border-radius=22 background-color="-exact-tertiary-fill":
+          image "symbol:icon.xmark" font-size=16 font-weight=600 color="-exact-label"
       if status.latitude == 0 && status.longitude == 0:
         column flex=1 align-items="center" justify-content="center":
           text "Location unavailable" font-size=16 font-weight=500 color="-exact-secondary-label"
@@ -67,12 +71,10 @@ component MapSheet:
             line-height="22px"
             font-weight=600
           if locatedMs > 0:
-            text class=Small color="-exact-secondary-label":
-              text "Location as of "
-              time datetime=locatedMs format="relative"
+            text "Location as of unknown" hatch="relative" data-phrase="Location as of" data-stamp=locatedMs class=Small color="-exact-secondary-label"
           else:
             text "Location as of unknown" class=Small color="-exact-secondary-label"
-        column flex=1 min-height=0 margin-left=16 margin-right=16 border-radius=18 overflow="hidden" background-color="-exact-tertiary-fill":
+        column hatch="clipped" flex=1 min-height=0 margin-left=16 margin-right=16 border-radius=18 overflow="hidden" background-color="-exact-tertiary-fill":
           lexy-map testId="map"
             width="100%"
             height="100%"
@@ -96,7 +98,7 @@ component MapSheet:
             button press=open(provider) disabled=opening testId="open-maps" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
               text `Open in ${mapsName(provider)}` font-size=17 font-weight=600 color="#ffffff"
           else:
-            button popovertarget=(mapsCount(apps) == 0 ? "" : "maps-chooser") commandfor=(mapsCount(apps) == 0 ? `no-maps-${entry}` : "") command="show-modal" disabled=opening testId="open-maps" appearance="auto" buttonStyle=(mapsCount(apps) == 0 ? "gray" : "filled") accent-color=(mapsCount(apps) == 0 ? "-exact-tertiary-fill" : "AccentColor") height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
+            button commandfor=(mapsCount(apps) == 0 ? `no-maps-${entry}` : "maps-chooser") command="show-modal" disabled=opening testId="open-maps" appearance="auto" buttonStyle=(mapsCount(apps) == 0 ? "gray" : "filled") accent-color=(mapsCount(apps) == 0 ? "-exact-tertiary-fill" : "AccentColor") height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
               text "Open in Maps" font-size=17
                 font-weight=600
                 color=(mapsCount(apps) == 0 ? "AccentColor" : "#ffffff")

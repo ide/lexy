@@ -6,6 +6,24 @@ import MapKit
 import UIKit
 
 final class LexyModule: ExactModule {
+    override class func location(for url: URL) -> String {
+        url.absoluteString == "lexy://developer" ? "exact3:///settings?developer=1" : super.location(for: url)
+    }
+
+    private lazy var presentation = Presentation(context: context)
+
+    override func updateHatch(_ name: String, view: UIView, data: [String: String]) {
+        presentation.update(name, view, data)
+    }
+
+    override func frameHatch(_ name: String, view: UIView, previous: CGRect) {
+        presentation.frame(name, view, previous)
+    }
+
+    override func endHatch(_ name: String, view: UIView) {
+        presentation.end(name, view)
+    }
+
     nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyServices.request }
 
     override class var views: [String: ExactNativeFactory] {

@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` at `2485ef68` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `lexy-ios` branch of `expo/exact3` at `d7a5248e` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
@@ -15,11 +15,16 @@ xcrun swiftc modules/apple/HTTP.swift ../experiments/HTTPCheck.swift -o "$TMPDIR
 "$TMPDIR/lexy-http-check"
 ../../../exact3/target/debug/exact check ios
 bun exact.mjs ios
+bun exact.mjs device
 ```
 
-The first command builds the Contract plan and TypeScript bytecode and exercises the named sources with test services. The demo test runs the compiled bytecode in Ibex, exercises the sign-in steps and rejects reuse of a completed attempt. The bundled source reads its declared Keychain items through Ibex and uses the app’s SQLite store. An isolated Duo test verifies the signed-out response, preference persistence, rollback, demo sign-in and a garage read from a fresh carrier. It uses a separate bundle identifier and synthetic data. The iOS checks still report unsupported styles and commands. The HTTP check supplies synthetic responses through URLProtocol. The Ibex check verifies that only the same sign-in attempt sends a saved cookie. Neither test contacts Lexus. Native requests share a serial queue, so a long request delays later calls. Live sign-in and vehicle features remain unverified. Use main for device archives.
+The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. The EAS `exact` profile builds that bundle with the engine pinned in `ci/pins.sh`, compiles the app icon and signs the archive with the Lexy ad hoc provisioning profile.
 
-UIKit adjusts the full-window scroller’s vertical insets. The screens read horizontal margins through `env()`. Check the side rail and Status scroll range on the unfolded Duo once the app runs.
+On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
+
+UIKit adjusts the full-window scroller’s vertical insets. Explicit safe-area padding participates in layout where the screen reads it, including the map header.
+
+Live sign-in and vehicle commands still need device verification. Native requests share a serial queue. Updates are bundled with the app and the host lacks Observe metrics. Long presses copy a whole value.
 
 `experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript for its service dependencies.
 
