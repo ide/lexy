@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 
@@ -41,6 +42,17 @@ if (command === 'ios' || command === 'device') {
   const { bundle } = JSON.parse(report).result;
   const plist = resolve(bundle, 'Info.plist');
   const set = (key, type, value) => run('plutil', ['-replace', key, type, value, plist]);
+  copyFileSync(resolve(app, 'PrivacyInfo.xcprivacy'), resolve(bundle, 'PrivacyInfo.xcprivacy'));
+  if (JSON.parse(readFileSync(resolve(app, 'app.json'), 'utf8')).frame_health?.mode === 'core') {
+    for (const [key, directory] of [['ExactCommit', exact], ['ExactAppCommit', app]]) {
+      const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' });
+      if (revision.status === 0) {
+        set(key, '-string', revision.stdout.trim());
+      }
+    }
+    set('ExactBuildTime', '-string', new Date().toISOString());
+    set('ExactProduction', '-bool', 'YES');
+  }
   set('CFBundleDisplayName', '-string', 'Lexy');
   set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
