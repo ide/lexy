@@ -1,4 +1,4 @@
-use accent from "./model.contract"
+use accent, FittedAction from "./model.contract"
 // Settings, developer tools, and the vehicle-name form
 use SafeScroll from "./model.contract"
 use Car, trailingSegmentInset, lowerSegmentStart from "./model.contract"
@@ -332,5 +332,5 @@ component RenameScreen:
               height=22
             text error font-size=13 line-height="15px" font-weight=500 flex=1
         // Sized to its label, as the sign-in screen's primary button is
-        button press=save disabled=(!changed || saving) testId="save-name" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() align-self="center" height=44 width=94 display="flex" align-items="center" justify-content="center":
+        button press=save disabled=(!changed || saving) testId="save-name" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction align-self="center":
           text "Save" font-size=17 font-weight=600

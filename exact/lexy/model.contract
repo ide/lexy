@@ -470,6 +470,9 @@ style SafeScroll:
 // what reaches a corner (a map, a wash over it) takes the radius itself.
 style Card:
   background-color="-exact-secondary-grouped-background" border-radius=18
+style FittedAction:
+  min-height=44 padding-left=18 padding-right=18
+  display="flex" flex-direction="row" align-items="center" justify-content="center"
 style SectionTitle:
   font-size=17 font-weight=600 line-height="22px" color="-exact-secondary-label" margin-left=16
 style Small:

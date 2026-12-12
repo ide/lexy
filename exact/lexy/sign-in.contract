@@ -1,5 +1,5 @@
 // Lexus sign-in: credentials, delivery method, and verification code
-use SafeScroll, trailingSegmentInset, lowerSegmentStart, accent from "./model.contract"
+use SafeScroll, trailingSegmentInset, lowerSegmentStart, accent, FittedAction from "./model.contract"
 
 // sign-in-copy.ts classifyDeliveryMethod: a method label's channel.
 fn channel(method: string) -> string = (method.includes("mail") || method.includes("Mail") || method.includes("E-mail")) ? "email" : ((method.includes("SMS") || method.includes("sms") || method.includes("Text") || method.includes("text") || method.includes("hone") || method.includes("obile") || method.includes("all")) ? "sms" : "unknown")
@@ -30,7 +30,7 @@ component PrimaryButton:
     id: string
   view:
     box position="relative" align-self="center":
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color=accent() min-height=44 padding-left=28 padding-right=28 display="flex" flex-direction="row" align-items="center" justify-content="center":
+      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction:
         text label font-size=17 font-weight=600
       if spinner == id:
         row position="absolute" top=0 bottom=0 left="100%" padding-left=12 align-items="center" pointer-events="none":

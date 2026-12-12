@@ -1,4 +1,4 @@
-use accent from "./model.contract"
+use accent, FittedAction from "./model.contract"
 use SafeScroll from "./model.contract"
 // Settings → Developer Tools, as the Expo app has them
 // (src/screens/settings-screen.ios.tsx DEV_ITEMS): this build's updates, the
@@ -382,7 +382,7 @@ component LoginPreviewScreen:
             text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` align-self="stretch" font-size=13 line-height="15px"
               color="-exact-tertiary-label"
               text-align="center"
-            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=50 border-radius=25 padding-left=32 padding-right=32 margin-top=12 display="flex" align-items="center" justify-content="center":
+            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction height=50 border-radius=25 margin-top=12:
               text "Run Again" font-size=17 font-weight=600 color="#ffffff"
 
 // eas-screen.ios.tsx: the project's pages on expo.dev, in Safari, where the

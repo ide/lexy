@@ -8,7 +8,7 @@ use Tires from "./model.contract"
 use Section from "./model.contract"
 use Climate from "./model.contract"
 use Card from "./model.contract"
-use accent from "./model.contract"
+use accent, FittedAction from "./model.contract"
 use Banner from "./model.contract"
 use SectionTitle from "./model.contract"
 use Small from "./model.contract"
@@ -326,7 +326,7 @@ component VehicleState:
           text-align="center"
           max-width=320
           testId=`${id}-detail`
-      button press=press disabled=busy testId=`${id}-retry` appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=50 border-radius=25 padding-left=19 padding-right=19 display="flex" align-items="center" justify-content="center":
+      button press=press disabled=busy testId=`${id}-retry` appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction height=50 border-radius=25:
         text label font-size=17 font-weight=400
 
 // status-banner.tsx's amber banner: a symbol, a bold line and a lighter one,
