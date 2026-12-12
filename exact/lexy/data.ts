@@ -1,7 +1,8 @@
 // HTTP and response decoding; @exact/oauth keeps the Lexus session. Contract
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
-import type { Database, NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue, Storage, Store } from './app.contract.d.ts';
+import type { Database, NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue, Storage } from './app.contract.d.ts';
+import { sessionStore } from './services';
 import { demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
@@ -67,6 +68,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message : String
 
 // --- Transport ----------------------------------------------------------------
 
+type Store = OAuthStore;
 let secretStore: Store | undefined;
 let native: NativeModule | null = null;
 let hostStorage: Storage | null = null;
@@ -1458,8 +1460,5 @@ export function installServices(store: Store, storage: Storage, module: NativeMo
 }
 
 function requireStore(): Store {
-  if (!secretStore) {
-    throw new Error('Lexy cannot read the signed-in account. The host must attach its session secret store before requesting account data.');
-  }
-  return secretStore;
+  return secretStore ?? sessionStore;
 }
