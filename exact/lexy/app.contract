@@ -1,3 +1,4 @@
+use mapsName from "./model.contract"
 // Sign-in, vehicle state, commands, refresh, and navigation; app.ts handles I/O
 use LockScreen from "./sign-in.contract"
 use appVersion from "./exact-version.contract"
@@ -51,8 +52,6 @@ fn authStep(name: string) -> string = (name == "authCode" || name == "loginCode"
 // Whether a sign-in screen is busy: the open one while its request is out, and
 // the one that just left while it slides away
 fn screenBusy(name: string, open: string, busy: bool, left: string) -> bool = authStep(name) == open ? busy : authStep(name) == left
-// The id of the stack entry that shows the route `name`, which its screen's dialog ids end with; -1 when none does
-fn entryOf(nav: Router, name: string) -> number = match first(nav.tabs.map(t => t.stack).flat().filter(e => e.name == name)) { case some(e) => e.id, case none => -1 }
 
 routes nav:
   tab status "/":
@@ -77,9 +76,19 @@ component Lexy:
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
   state offlineReady = true
-  task hidden when page.visibilityState != "visible":
-    after(1, hideOffline)
-  task foregroundGrace when page.visibilityState == "visible" && !offlineReady:
+  state visibility = "visible"
+  state connected = true
+  action pageChanged(event: string):
+    if event == "hidden":
+      visibility = "hidden"
+      offlineReady = false
+    if event == "visible":
+      visibility = "visible"
+      resumeDue = true
+      mapsRev = mapsRev + 1
+    if event == "online" || event == "offline":
+      connected = event == "online"
+  task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
   resource viewport = exactViewport() as shape Viewport
   derive fold = foldOf(viewport)
@@ -103,9 +112,6 @@ component Lexy:
   state clock = 0
   task ticker mount:
     every(5000, tick)
-  // Observe visibility directly: iOS can suspend before the next tick
-  task returned when page.visibilityState == "visible":
-    after(1, onVisible)
   task boot mount:
     after(1, start)
   task climateWrite when climateUnwritten && !pending(climateSaved):
@@ -191,7 +197,7 @@ component Lexy:
   state lastTick = 0
   // The page was hidden at the last tick (exactPage's visibilityState).
   state wasHidden = false
-  state primeOnLaunch = false
+  state launchVIN = ""
   // A sign-in ends as a pull does, once its car is known: the car is asked to
   // report and the status and climate settings re-read, which a plain read
   // after sign-in can miss.
@@ -214,22 +220,27 @@ component Lexy:
     after(1, hideRefresh)
   // Show the pull spinner only for requests started by that pull
   state pulling = false
+  // Read the signed-in owner’s saved garage and its VIN’s readings before
+  // starting live requests. The same resource keys keep those answers visible.
+  state restoring = true
+  task restored when restoring && account.status != 0 && !pending(account) && !readingVehicle:
+    after(1, refreshRestored)
   // Keep refresh inputs in `with` so cached answers retain stable identities
-  resource garage = garage(account.signedIn) with garageRev, orEpoch(garageAt, time.epochAtZero) as shape Garage
+  resource garage = garage(account.signedIn) with garageRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Garage
   derive car = garage.car
   // Keep the accepted name until a profile read catches up
   state savedName = ""
   derive carName = savedName != "" ? savedName : vehicleName(car.nickName, car.modelName)
   // Key cached reads by VIN: the full car record can exceed 8 KB and changes with
   // profile updates
-  resource status = status(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) as shape Status
-  resource tires = tires(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) as shape Tires
-  resource engine = engine(car.vin) with car, engineRev, orEpoch(engineAt, time.epochAtZero) as shape Engine
-  resource spec = spec(car.vin) with car, orEpoch(garageAt, time.epochAtZero) as shape Spec
+  resource status = status(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) as shape Status
+  resource tires = tires(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) as shape Tires
+  resource engine = engine(car.vin) with car, engineRev, (restoring ? -1 : orEpoch(engineAt, time.epochAtZero)) as shape Engine
+  resource spec = spec(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Spec
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
-  resource climateRead = climate(car.vin) with car, climateRev, orEpoch(garageAt, time.epochAtZero) as shape Climate
+  resource climateRead = climate(car.vin) with car, climateRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Climate
   // Roll back a failed write
   mutation climateSaved as shape Climate then afterClimateSave
   // Show the last change the car accepted until a read asked after the car
@@ -243,7 +254,13 @@ component Lexy:
     after(1, forgetClimateWritten)
   // climate-card.ios.tsx: a rejected change rolls back (the re-read) and
   // says so.
-  state climateError = ""
+  state failureSerial = 0
+  state failureTitle = ""
+  state failureMessage = ""
+  action notifyFailure(title: string, message: string):
+    failureTitle = title
+    failureMessage = message
+    failureSerial = failureSerial + 1
   // Keep the native switch's selection while the write is pending
   state climateWanted = false
   // Hold the selected defrost state until its write settles
@@ -297,7 +314,7 @@ component Lexy:
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
-  resource services = services(car.vin) with car, orEpoch(garageAt, time.epochAtZero) as shape Services
+  resource services = services(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Services
 
   // --- Commands and their reconciliation ------------------------------------------
   // A command's acceptance is not its completion: after a lock or unlock the
@@ -322,8 +339,6 @@ component Lexy:
   state enginePolls = 0
   state notice = ""
   state noticeAt = 0
-  // A command that failed, as Lexy's "Command failed" alert says it.
-  state commandError = ""
   mutation sent as shape CommandResult then afterCommand
   // A refresh's ask that the car report and the lock confirmation's, in a slot
   // each so that neither drops the other's reply
@@ -350,38 +365,38 @@ component Lexy:
   // each time (none asked before it first does).
   state observedRev = 0
   derive observedCutoff = match observedCleared { case some(c) => c.ok && c.clearedAt > developer.clearedAt ? c.clearedAt : developer.clearedAt, case none => developer.clearedAt }
-  resource observed = observed(observedRev > 0 ? 200 : 0, observedCutoff) with observedRev as shape Observed
+  resource observed = observed(observedRev > 0 || top(nav).name == "performance" ? 200 : 0, observedCutoff) with observedRev as shape Observed
   // Settings → Developer Tools → Session: read each time the screen opens, in full (app.ts keeps 200 session events
   // and 100 diagnostics)
   state sessionLogRev = 0
-  resource sessionLog = sessionLog(sessionLogRev > 0 ? 300 : 0) with sessionLogRev as shape SessionLog
+  resource sessionLog = sessionLog(sessionLogRev > 0 || top(nav).name == "session" ? 300 : 0) with sessionLogRev as shape SessionLog
   mutation observedCleared as shape ObservedCleared refreshes observed
   // Data State: the override the vehicle screens are shown, Live at launch.
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) as shape Garage
   derive shownGarage = dataState == "live" ? garage : forcedGarage
-  derive shownOnline = (dataState == "offline-cached" || dataState == "offline-empty") ? false : (dataState == "live" || dataState == "loading" ? page.onLine : true)
+  derive shownOnline = (dataState == "offline-cached" || dataState == "offline-empty") ? false : (dataState == "live" || dataState == "loading" ? connected : true)
   derive forcedLoading = dataState == "loading" || dataState == "offline-empty"
   // A retry from the no-vehicle or failed-load state (Try again, Check again
   // or a pull): the state stays with its button disabled, not the skeleton
   derive retrying = pulling && pending(garage) && shownGarage.car.vin == ""
-  derive statusLoading = dataState == "live" ? (pending(garage) || pending(status) || !account.signedIn) : forcedLoading
+  derive statusLoading = dataState == "live" ? (restoring || pending(garage) || pending(status) || !account.signedIn) : forcedLoading
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
   // The Status and Specs warning conditions, which their banners and the session log share
   derive warning = statusWarning(shownOnline, shownGarage, status, launchEpoch)
-  derive specsLoading = !retrying && (dataState == "live" ? (pending(garage) || !account.signedIn) : forcedLoading)
+  derive specsLoading = !retrying && (dataState == "live" ? (restoring || pending(garage) || !account.signedIn) : forcedLoading)
   derive specsWarned = specsWarning(shownOnline, shownGarage, launchEpoch)
   derive warningCandidate = top(nav).name == "status" ? warning : (top(nav).name == "specs" ? specsWarned : "")
   state warningConfirmation = 0
   // Show a refresh failure or a session refusal after one visible second on this visit, counted again when the kind
   // changes; offline transitions wait only during foreground grace
-  task warningSettled when page.visibilityState == "visible" && (warningCandidate == "garage-error" || warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`:
+  task warningSettled when visibility == "visible" && (warningCandidate == "garage-error" || warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`:
     after(1000, confirmWarning)
   // Log the vehicle state while Status or Specs has a warning condition, at each change of what the screen shows, its
   // visibility, connectivity or the reads' state, and once when the condition clears: a warning can leave before its
   // text is read, and a tab switch or a read while nothing warns explains nothing
-  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${page.visibilityState}|${shownOnline}|${pending(garage)}|${pending(status)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
+  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${visibility}|${shownOnline}|${pending(garage)}|${pending(status)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
   state lastVehicleState = ""
   mutation vehicleLogged as shape Done
   task vehicleStateChanged when account.signedIn && vehicleState != lastVehicleState:
@@ -412,7 +427,7 @@ component Lexy:
   // Any authorized call can end the session. Read Keychain once the batch settles.
   derive readingVehicle = pending(garage) || pending(status) || pending(tires) || pending(engine) || pending(spec) || pending(services) || pending(climateRead)
   derive writingVehicle = pending(sent) || pending(primed) || pending(lockPrimed) || pending(renamed) || pending(climateSaved)
-  task checkSession when account.signedIn && !readingVehicle && !writingVehicle:
+  task checkSession when !restoring && account.signedIn && !readingVehicle && !writingVehicle:
     after(1, readSession)
   action readSession:
     refresh account
@@ -424,11 +439,13 @@ component Lexy:
     clock = time.epochAtZero + performanceNow()
     lastTick = time.epochAtZero + performanceNow()
     launchEpoch = time.epochAtZero
-    autoRefresh = account.signedIn && car.vin != ""
+  action refreshRestored:
+    restoring = false
+    autoRefresh = account.signedIn && car.vin != "" && status.ok
     // resume-refresh.ts at launch: a kept status past fifteen minutes old
     // asks the car to report (the launch's own re-read covers the rest).
     // The first tick sends it, once the data module can.
-    primeOnLaunch = account.signedIn && car.vin != "" && status.fetchedMs > 0 && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000
+    launchVIN = account.signedIn && car.vin != "" && status.ok && status.fetchedMs > 0 && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 ? car.vin : ""
 
   action showRefresh:
     updatingSlow = true
@@ -437,33 +454,25 @@ component Lexy:
     holdSpinner = false
   action hideRefresh:
     updatingSlow = false
-  action hideOffline:
-    offlineReady = false
   action allowOffline:
     offlineReady = true
 
-  // An action reads the state it started with: `clock` below is the previous
-  // tick's until this action commits, so the notice timeout reads the time
-  // itself.
-  action onVisible:
-    if lastTick > 0:
-      resumeDue = true
   action recordVehicleState:
     lastVehicleState = vehicleState
-    send vehicleLogged = logVehicleState(top(nav).name, dataState, page.visibilityState, shownOnline, warningTitle(warningCandidate), pending(garage), pending(status), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
+    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(garage), pending(status), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
   action confirmWarning:
     warningConfirmation = warningConfirmation + 1
   action tick:
     let primeLock = lockTarget != "" && !pending(status) && !pending(sent) && !lockSettled && lockPolls == 5
-    let primeLaunch = primeOnLaunch && account.signedIn && car.vin != ""
-    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(status) && !pending(primed) && !pending(lockPrimed)
+    let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(garage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
+    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(status) && !pending(primed) && !pending(lockPrimed)
     let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
     let rereads = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
     let primeSignIn = primeOnSignIn && car.vin != "" && statusAnswered && !pending(status) && !pending(garage) && !pending(primed) && !pending(lockPrimed)
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
-    if autoRefresh && !(pending(status) || pending(primed) || pending(garage) || (primeOnLaunch && account.signedIn)):
+    if autoRefresh && !(pending(status) || pending(primed) || pending(garage) || (launchVIN != "" && account.signedIn)):
       autoRefresh = false
     if pulling && !(pending(primed) || pending(status) || pending(garage)):
       pulling = false
@@ -493,17 +502,17 @@ component Lexy:
         engineAt = clock
     if timedOut:
       send felt = feel("error")
-    // A launch prime waits for a signed-in car
-    if primeOnLaunch && !account.signedIn && !pending(account):
-      primeOnLaunch = false
+    // Never wake a different vehicle if discovery replaced the cached one
+    if launchVIN != "" && (launchVIN != car.vin || !account.signedIn || lastPrimeAt > 0):
+      launchVIN = ""
     if primeLaunch:
-      primeOnLaunch = false
+      launchVIN = ""
       autoRefresh = true
       lastPrimeAt = time.epochAtZero + performanceNow()
     // resume-refresh.ts: back from the background, data
     // under a minute old stays; older is re-read; past fifteen minutes the
     // car is asked to report first (at most every three minutes).
-    if (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible")) && !account.signedIn:
+    if (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && !account.signedIn:
       resumeDue = false
     if resumes:
       resumeDue = false
@@ -517,7 +526,7 @@ component Lexy:
           statusAt = time.epochAtZero + performanceNow()
           climateRev = climateRev + 1
     // Back from the background: maps apps may have come or gone.
-    if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible":
+    if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible":
       mapsRev = mapsRev + 1
     if primeSignIn:
       primeOnSignIn = false
@@ -530,15 +539,16 @@ component Lexy:
     // Seen hidden at this tick: the next tick that sees the page again is
     // a return to the foreground, however the clock moved meanwhile (a
     // host that kept ticking in the background shows no gap).
-    wasHidden = page.visibilityState == "hidden"
+    wasHidden = visibility == "hidden"
     lastTick = time.epochAtZero + performanceNow()
 
   // Sign-in: one press walks start → email → password, then lands on the
   // delivery-method choice or the code, as the tree decides.
   // Editing what was refused clears the refusal.
   // sign-in-screen.ios.tsx: Return on the email moves on to the password.
+  state passwordFocus = 0
   action focusPassword:
-    focus("password")
+    passwordFocus = passwordFocus + 1
   action setEmail(v: string):
     email = v
     signError = ""
@@ -870,7 +880,7 @@ component Lexy:
     sessionNoticeSeen = true
     entering = false
     climateWritten = none
-    primeOnLaunch = false
+    launchVIN = ""
     primeOnSignIn = false
     autoRefresh = false
     email = ""
@@ -886,6 +896,7 @@ component Lexy:
   // Refresh button is the person asking, and always asks. A pull re-reads
   // the profile too (a name set in the Lexus app shows).
   action pullRefresh:
+    launchVIN = ""
     pulling = true
     if car.vin != "":
       lastPrimeAt = time.epochAtZero + performanceNow()
@@ -923,10 +934,9 @@ component Lexy:
           climateWritten = some(r)
           climateWrittenRev = climateRev
         if !climateUnwritten:
-          climateError = (r.ok ? "" : "Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
           send felt = feel(r.ok ? "success" : "error")
           if !r.ok:
-            showModal(`climate-failed-${entryOf(nav, "status")}`)
+            notifyFailure("Couldn't save climate settings", "Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
             climateWritten = none
             climateRev = climateRev + 1
             defrostHeld = false
@@ -934,7 +944,6 @@ component Lexy:
             tempHeld = false
             tempSaving = false
       none:
-        climateError = ""
         climateUnwritten = false
         defrostHeld = false
   // Clear confirmed targets before notifying so later ticks cannot repeat feedback
@@ -947,7 +956,14 @@ component Lexy:
       engineTarget = ""
       send felt = feel("success")
   // Mark the request pending; a refusal restores the preceding reconciliation
+  state confirmingVIN = ""
+  action prepareCommand:
+    confirmingVIN = car.vin
   action run(command: string):
+    if !pending(sent) && account.signedIn && car.vin != "" && confirmingVIN == car.vin:
+      dispatchCommand(command)
+    confirmingVIN = ""
+  action dispatchCommand(command: string):
     notice = ""
     noticeAt = clock
     send felt = feel("impact-medium")
@@ -993,8 +1009,7 @@ component Lexy:
             engineTarget = enginePrev
             engineBaseline = enginePrevBaseline
           send felt = feel("error")
-          commandError = (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error))
-          showModal(`command-failed-${entryOf(nav, "status")}`)
+          notifyFailure("Command didn't go through", (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error)))
       none:
         notice = ""
   action openMap:
@@ -1014,7 +1029,7 @@ component Lexy:
   // use-maps-provider.ts: a link the app didn't answer is an alert.
   action afterOpen:
     if openError != "":
-      showModal(`open-failed-${entryOf(nav, "map")}`)
+      notifyFailure(`Couldn’t open ${mapsName(mapsTried)}`, openError)
   action pickAndOpen(provider: string):
     openIn(provider)
     requestedMaps = provider
@@ -1173,7 +1188,8 @@ component Lexy:
     // Inset the viewport for the keyboard, which a route's scroll view takes as
     // content inset, rather than shrink it and lay the screen out again
     // (`resizes-content`, iOS's default): a field's focus moves nothing
-    main testId="lexy" hatch="route-clock" data-screen=top(nav).name viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent():
+    main testId="lexy" hatch="route-clock" data-screen=top(nav).name data-serial=failureSerial data-title=failureTitle data-message=failureMessage viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent():
+      lexy-page message=pageChanged position="absolute" width=0 height=0 pointer-events="none"
       // Keep authentication inside the tab panels so native Back uses the same stacks
       column flex=1 min-height=0 position="relative":
         for t in nav.tabs key=t.name:
@@ -1193,7 +1209,7 @@ component Lexy:
                           disabled=screenBusy(e.name, authRouteStep, authBusy, leftStep)
                           width=44
                           height=44
-                        text "Sign In" role="heading" aria-level=1
+                        text "Sign In" role="heading" aria-level=2
                     LockScreen(
                       compact=(viewport.height < 600),
                       developer=developer.on,
@@ -1217,6 +1233,7 @@ component Lexy:
                       tryDemo=tryDemo,
                       getLexusApp=getLexusApp,
                       nextField=focusPassword,
+                      passwordFocus=passwordFocus,
                       embedded=(e.name == "authChoice" || e.name == "authCode"),
                       fold=fold,
                       banner="",
@@ -1235,17 +1252,8 @@ component Lexy:
                           width=44
                           height=44
                       text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
-                        aria-level=1
+                        aria-level=((e.name == "rename" || e.name == "login" || e.name == "loginChoice" || e.name == "loginCode") ? 2 : 1)
                         color=(e.name == "status" && firstLoad ? "transparent" : none)
-                      // An automatic refresh that has run a while: the system spinner
-                      // in the bar, with no glass, beside the car's name: unlabelled, as Apple's
-                      // progress-indicator guidelines ask, and named for VoiceOver. A bar item
-                      // moves nothing as it comes and goes, and stays in the bar when the
-                      // large title collapses (LLP 1141.004 D3).
-                      if e.name == "status" && refreshShown:
-                        row role="status" aria-label="Getting latest status" align-items="center":
-                          // UIKit's grey spinner, left unsaid (LLP 1141.004 D3)
-                          progress
                       if e.name == "performance":
                         button press=clearObserved testId="clear-performance" disabled=pending(observedCleared) font-size=17:
                           text "Clear"
@@ -1256,7 +1264,7 @@ component Lexy:
                     StatusScreen(
                       offlineReady=offlineReady,
                       warning=warning,
-                      warningsVisible=(page.visibilityState == "visible" && top(nav).name == "status"),
+                      warningsVisible=(visibility == "visible" && top(nav).name == "status"),
                       warningConfirmation=warningConfirmation,
                       garage=shownGarage,
                       status=status,
@@ -1290,6 +1298,7 @@ component Lexy:
                       frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled),
                       rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled),
                       reload=pullRefresh,
+                      prepare=prepareCommand,
                       run=run,
                       openMap=openMap,
                       toggleMore=toggleMore,
@@ -1299,8 +1308,7 @@ component Lexy:
                       setClimateOn=setClimateOn,
                       setTemperature=setTemperature,
                       toggleDefrost=toggleDefrost,
-                      commandError=commandError,
-                      climateError=climateError,
+                      automaticRefresh=refreshShown,
                       engineKnown=engine.ok,
                       signOut=signOut,
                       signingOut=pending(left),
@@ -1314,7 +1322,6 @@ component Lexy:
                       provider=mapsResolved(shownMaps),
                       apps=shownMaps,
                       opening=pending(opened),
-                      error=openError,
                       open=openIn,
                       pick=pickAndOpen,
                       tried=mapsTried,
@@ -1325,7 +1332,7 @@ component Lexy:
                     SpecsScreen(
                       offlineReady=offlineReady,
                       warning=specsWarned,
-                      warningsVisible=(page.visibilityState == "visible" && top(nav).name == "specs"),
+                      warningsVisible=(visibility == "visible" && top(nav).name == "specs"),
                       warningConfirmation=warningConfirmation,
                       garage=shownGarage,
                       spec=spec,
@@ -1411,6 +1418,7 @@ component Lexy:
                       verify=verify,
                       resend=resend,
                       getLexusApp=getLexusApp,
+                      passwordFocus=passwordFocus,
                       nextField=focusPassword
                     )
                   if e.name == "eas":

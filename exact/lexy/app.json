@@ -24,8 +24,13 @@
   "frame_health": {
     "mode": "core"
   },
-  "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "points", "stamp", "phrase"],
+  "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "points", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
+    "focus-field": ["ios"],
+    "temperature": ["ios"],
+    "headline": ["ios"],
+    "field-group": ["ios"],
+    "vertical": ["ios"],
     "route-clock": ["ios"],
     "login-field": ["ios"],
     "presentation": ["ios"],
@@ -42,7 +47,8 @@
   },
   "modules": [
     "lexy-map",
-    "lexy-mark"
+    "lexy-mark",
+    "lexy-page"
   ],
   "host": {
     "ios": {

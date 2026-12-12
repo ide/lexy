@@ -120,6 +120,8 @@ assert.equal((await engine).fetchedMs, at);
 // Older installations have no engine request timestamp in their saved reading
 const legacy = { ok: true, status: '0', startedMs: 0, timer: 0 };
 database.query('UPDATE readings SET answer = ? WHERE kind = ? AND vin = ?').run(JSON.stringify(legacy), 'engine', car.vin);
+const restoredEngine = await answer('engine', [car.vin, engineCar, 0, -1], store, storage, null);
+assert.deepEqual(restoredEngine, { ...legacy, fetchedMs: 0 });
 const failedEngine = answer('engine', [car.vin, engineCar, 1, at + 1], store, storage, null);
 (await nextRequest()).reply(new Response('{}', { status: 503 }));
 assert.deepEqual(await failedEngine, { ...legacy, fetchedMs: 0 });

@@ -3,6 +3,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import Network
 import UIKit
 
 final class LexyModule: ExactModule {
@@ -33,6 +34,7 @@ final class LexyModule: ExactModule {
 
     override class var views: [String: ExactNativeFactory] {
         [
+            "lexy-page": ExactNativeFactory(for: LexyModule.self) { _, _, events in PageEvents(events: events) },
             "lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) },
             "lexy-mark": ExactNativeFactory(for: LexyModule.self) { _, _, events in LexyMark(events: events) },
         ]
@@ -121,6 +123,64 @@ final class LexyModule: ExactModule {
 }
 let exactModule: ExactModule.Type = LexyModule.self
 
+// The host samples layout regions on its session view. Inherit the controller’s
+// margins so a route’s content and its navigation title share the same inset.
+private final class PageAnchor: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        let session = sequence(first: self as UIView, next: { $0.superview }).first { $0 is SessionView }
+        session?.preservesSuperviewLayoutMargins = true
+    }
+}
+
+// Exact3’s bundled page facts do not change when iOS suspends the app or loses its route.
+private final class PageEvents: ExactNativeInstance {
+    private let monitor = NWPathMonitor()
+    private let anchor = PageAnchor()
+    override var view: ExactNativeView { anchor }
+
+    override init(events: ExactNativeEvents) {
+        super.init(events: events)
+        // Repaint resolved CGColors after the routed views have inherited the new traits.
+        // The core host repaints synchronously, before UIKit updates the child views.
+        if #available(iOS 17, *) {
+            anchor.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: UIView, _: UITraitCollection) in
+                DispatchQueue.main.async { [weak view] in
+                    guard let view else { return }
+                    let session = sequence(first: view, next: { $0.superview }).first { $0 is SessionView }
+                    (session as? SessionView)?.refreshAppearance()
+                }
+            }
+        }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardHidden), name: UIResponder.keyboardDidHideNotification, object: nil)
+        center.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(visible), name: UIApplication.willEnterForegroundNotification, object: nil)
+        monitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                self?.events.message(path.status == .unsatisfied ? "offline" : "online")
+            }
+        }
+        monitor.start(queue: .main)
+    }
+
+    // Popping the focused screen can finish before the keyboard guide settles.
+    @objc private func keyboardHidden() {
+        DispatchQueue.main.async { [weak self] in
+            self?.anchor.window?.rootViewController?.view.setNeedsLayout()
+        }
+    }
+
+    @objc private func hidden() { events.message("hidden") }
+    @objc private func visible() { events.message("visible") }
+
+    override func destroy() {
+        NotificationCenter.default.removeObserver(self)
+        monitor.cancel()
+    }
+}
+
 // MARK: - <lexy-map>
 
 /// Props: `latitude`, `longitude`, `map-zoom` (a web-map zoom level, default 16),
@@ -162,9 +222,15 @@ private final class MapView: ExactNativeInstance {
     private let delegate = MapDelegate()
     private let pin = MKPointAnnotation()
     private var shown = false
+    private let opacity: CGFloat
 
     init(props: [String: String], events: ExactNativeEvents) {
+        // The dashboard combines a 52% card wash with a 22% veil over the map.
+        let thumbnail = props["interactive"] == "false"
+        opacity = thumbnail ? 0.48 * 0.78 : 1
         super.init(events: events)
+        map.layer.cornerRadius = 18
+        map.clipsToBounds = true
         map.delegate = delegate
         map.alpha = 0
         delegate.rendered = { [weak self] in self?.fadeIn() }
@@ -180,7 +246,7 @@ private final class MapView: ExactNativeInstance {
     private func fadeIn() {
         guard !shown else { return }
         shown = true
-        UIView.animate(withDuration: 0.32) { self.map.alpha = 1 }
+        UIView.animate(withDuration: 0.32) { self.map.alpha = self.opacity }
     }
 
     private func apply(_ props: [String: String]) {

@@ -79,6 +79,8 @@ None of its own.
 
 ## Platform notes
 
+- Exact3 restores the signed-in account’s vehicle list from SQLite and reads the selected VIN’s saved readings before requesting fresh data. A launch without a saved vehicle shows the loading cards. Changing the system appearance updates the visible route without resetting navigation.
+
 - Exact screens use UIKit content roots with their own scroll views for
   scrolling, edge effects, and keyboard reveal. The keyboard insets a scroll
   view's content and never lays a screen out again, so focusing a field moves

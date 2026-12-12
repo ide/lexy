@@ -4,8 +4,12 @@ import { strict as assert } from 'node:assert';
 import { lexusRealm, memoryStorage, memoryStore, signIn } from './check-support';
 
 let body: unknown;
+let requests = 0;
 let statusCode = 200;
-const realm = lexusRealm(async (): Promise<Response> => new Response(JSON.stringify(body), { status: statusCode }));
+const realm = lexusRealm(async (): Promise<Response> => {
+  requests++;
+  return new Response(JSON.stringify(body), { status: statusCode });
+});
 globalThis.fetch = realm.fetch as typeof fetch;
 const { answer } = await import('./check-sources');
 const store = memoryStore();
@@ -55,6 +59,14 @@ for (const malformed of [{ message: 'Temporarily unavailable' }, { payload: {} }
   assert.deepEqual(await answer('climate', [car.vin, car, 1, at + 1], store, storage, null), climate);
 }
 assert.equal((await answer('climate', ['VIN2', { ...car, vin: 'VIN2' }, 0, at], store, storage, null)).ok, false);
+
+const beforeRestore = requests;
+assert.equal((await answer('garage', [false, 0, at], store, storage, null)).car.vin, '');
+assert.deepEqual((await answer('garage', [true, 0, -1], store, storage, null)).car, car);
+assert.deepEqual(await answer('status', [car.vin, car, 0, -1], store, storage, null), status);
+assert.deepEqual(await answer('climate', [car.vin, car, 0, -1], store, storage, null), climate);
+assert.equal((await answer('status', ['VIN2', { ...car, vin: 'VIN2' }, 0, -1], store, storage, null)).ok, false);
+assert.equal(requests, beforeRestore, 'launch restores the saved VIN and readings before any network request');
 
 statusCode = 503;
 body = { message: 'Temporarily unavailable' };

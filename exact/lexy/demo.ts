@@ -253,7 +253,7 @@ export type Wait = (ms: number) => Promise<void>;
 // error paths and the state it restores can be tried. Reads still answer.
 // `tokens`: the origin of demo-tokens.ts, which a launch at
 // `/settings?developer=on&demoTokens=<origin>` names; "" answers refreshes here.
-export const demoServer = { failing: false, tokens: '', climate, spent: [] as string[] };
+export const demoServer = { readAt: -1, paths: [] as string[], failing: false, tokens: '', climate, spent: [] as string[] };
 const failure = () => reply(500, { message: 'The demo server is simulating an error.' });
 
 // Lexus rotates refresh tokens (docs/authentication.md): a refresh spends the
@@ -304,7 +304,17 @@ export async function demoFetch(url: string, init: RequestInit, at: number, wait
   if (path.endsWith('/access_token')) return refresh(url, init, at, wait);
   const refused = expired(init, at);
   if (refused) return refused;
-  await wait(ROUND_TRIP_MS);
+  // Ibex serves these GETs in order even though they represent one snapshot.
+  // Only the first waits. Discovery, writes and a new poll each take their own trip.
+  const reading = init.method === 'GET' && path !== '/oneapi/v2/vehicle/guid';
+  if (!reading || at !== demoServer.readAt || demoServer.paths.includes(path)) {
+    demoServer.readAt = reading ? at : -1;
+    demoServer.paths = [];
+    await wait(ROUND_TRIP_MS);
+  }
+  if (reading) {
+    demoServer.paths.push(path);
+  }
   at += ROUND_TRIP_MS;
   if (path === '/oneapi/v2/vehicle/guid') return reply(200, discovery());
   if (path === '/v1/remote/route/status') {

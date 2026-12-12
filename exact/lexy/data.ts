@@ -499,10 +499,16 @@ function decodeCar(v: unknown): Car {
 // switcher) crosses as a field, blank when there is none.
 const noCar = decodeCar({});
 
-// Whose garage it is: the signed-in account's guid.
+// A negative request time identifies the launch pass, which reads SQLite only.
+const restoreTime = -1;
+
 async function garage(store: Store, at: number): Promise<Result<'garage'>> {
   const owner = account(store);
   if (!owner) return { ok: false, status: 401, error: 'Signed out', car: noCar, carCount: 0, askedMs: at };
+  if (at === restoreTime) {
+    const kept = await storedGarage(owner);
+    return { ok: !!kept, status: kept ? 200 : 0, error: '', car: kept?.car ?? noCar, carCount: kept?.carCount ?? 0, askedMs: 0 };
+  }
   const current = beginRead(`garage:${owner}`);
   try {
     const body = await authorized(store, at, DISCOVERY_URL, reading(businessHeaders(owner), true));
@@ -844,6 +850,9 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
   const since = generation;
   const empty = { occurredMs: 0, fetchedMs: at, fuel: 0, range: 0, rangeUnit: '', odometer: 0, odometerUnit: '', caution: 0, latitude: 0, longitude: 0, tripA: 0, tripB: 0, sections: [], closuresStaleMs: 0, askedMs: at };
   if (!car.vin) return { ok: false, status: 0, error: '', ...empty };
+  if (at === restoreTime) {
+    return await storedReading<Result<'status'>>(car.vin, 'status') ?? { ...empty, ok: false, status: 0, error: '', fetchedMs: 0, askedMs: 0 };
+  }
   try {
     const body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
     const st = rec(rec(body.payload).status);
@@ -962,6 +971,9 @@ async function payload(store: Store, car: Car, at: number, url: string, independ
 async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'>> {
   const empty: Result<'tires'> = { ok: false, status: '', unit: '', tires: [] };
   if (!car.vin) return empty;
+  if (at === restoreTime) {
+    return await storedReading<Result<'tires'>>(car.vin, 'tires') ?? empty;
+  }
   return keepingLast('tires', car.vin, empty, async () => {
     const p = await payload(store, car, at, TIRES_URL, true);
     const tire = (position: string, reading: unknown): { position: string; value: number; low: boolean } => ({
@@ -979,6 +991,10 @@ async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'
 async function engine(store: Store, car: Car, at: number): Promise<Result<'engine'>> {
   const empty: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer: 0, fetchedMs: 0 };
   if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return empty;
+  if (at === restoreTime) {
+    const saved = await storedReading<Result<'engine'>>(car.vin, 'engine') ?? empty;
+    return { ...saved, fetchedMs: num(saved.fetchedMs) };
+  }
   const saved = await keepingLast('engine', car.vin, empty, async () => {
     const p = await payload(store, car, at, ENGINE_URL, true);
     return { ok: true, status: str(p.status), startedMs: epochMs(p.date), timer: num(p.timer), fetchedMs: at };
@@ -989,6 +1005,9 @@ async function engine(store: Store, car: Car, at: number): Promise<Result<'engin
 async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>> {
   const empty: Result<'spec'> = { ok: false, items: [] };
   if (!car.vin) return empty;
+  if (at === restoreTime) {
+    return await storedReading<Result<'spec'>>(car.vin, 'spec') ?? empty;
+  }
   return keepingLast('spec', car.vin, empty, async () => {
     const p = await payload(store, car, at, SPEC_URL, true);
     const items = [p.vehicleSpecifications, p.additionalDetails].flatMap(section =>
@@ -1001,6 +1020,9 @@ async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>>
 async function services(store: Store, car: Car, at: number): Promise<Result<'services'>> {
   const empty: Result<'services'> = { ok: false, items: [] };
   if (!car.vin || !car.region || !car.asiCode || !car.hwType) return empty;
+  if (at === restoreTime) {
+    return await storedReading<Result<'services'>>(car.vin, 'services') ?? empty;
+  }
   return keepingLast('services', car.vin, empty, async () => {
     const headers = {
       ...businessHeaders(account(store)),
@@ -1103,6 +1125,9 @@ function decodeClimate(body: Json): Climate {
 // the newest read whichever reply lands first
 async function climate(store: Store, car: Car, at: number): Promise<Climate> {
   if (!car.vin) return noClimate;
+  if (at === restoreTime) {
+    return await storedReading<Result<'climate'>>(car.vin, 'climate') ?? noClimate;
+  }
   return keepingLast('climate', car.vin, noClimate, async () => decodeClimate(await authorized(store, at, CLIMATE_URL, reading(vehicleHeaders(account(store), car), true))));
 }
 
@@ -1268,7 +1293,9 @@ export const sources: Sources = {
         return real;
     }
   },
-  garage: (_signedIn, _rev, at) => garage(requireStore(), at),
+  garage: (signedIn, _rev, at) => signedIn
+    ? garage(requireStore(), at)
+    : { ok: false, status: 401, error: 'Signed out', car: noCar, carCount: 0, askedMs: at },
   status: (_vin, car, _rev, at) => status(requireStore(), car, at),
   tires: (_vin, car, _rev, at) => tires(requireStore(), car, at),
   engine: (_vin, car, _rev, at) => engine(requireStore(), car, at),

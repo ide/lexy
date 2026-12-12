@@ -1,3 +1,4 @@
+use accent from "./model.contract"
 // The Last Parked sheet (src/screens/status-map-screen.ios.tsx): the street
 // the car is on, when it was there, the map, and a way into a maps app.
 use Status from "./model.contract"
@@ -42,7 +43,6 @@ component MapSheet:
     provider: string
     apps: MapsApp
     opening: bool
-    error: string
     open: action
     pick: action
     tried: string
@@ -51,15 +51,15 @@ component MapSheet:
   // The car's own stamp, clamped to the read that brought it, as on Status.
   derive locatedMs = status.fetchedMs > 0 ? min(status.occurredMs, status.fetchedMs) : status.occurredMs
   view:
-    column testId="map-sheet" padding-top="env(safe-area-inset-top)" padding-bottom="env(safe-area-inset-bottom)" flex=1 min-height=0 box-sizing="border-box" padding-left="env(safe-area-inset-left)" padding-right="env(safe-area-inset-right)" background-color="-exact-grouped-background":
-      row padding-top=12 padding-left=16 padding-right=12 align-items="center" gap=8 flex-shrink=0:
-        text "Last Parked" role="heading" aria-level=2 flex=1 min-width=0
+    column testId="map-sheet" padding-bottom="max(16px, env(safe-area-inset-bottom))" flex=1 min-height=0 box-sizing="border-box" padding-left="env(safe-area-inset-left)" padding-right="env(safe-area-inset-right)" background-color="-exact-grouped-background":
+      row padding-top=12 padding-left=64 padding-right=12 align-items="center" gap=8 flex-shrink=0:
+        text "Last Parked" hatch="headline" font-size=17 font-weight=600 text-align="center" flex=1 min-width=0
         button press=close testId="close-map" aria-label="Close" width=44 height=44 display="flex" align-items="center" justify-content="center" border-radius=22 background-color="-exact-tertiary-fill":
-          image "symbol:icon.xmark" font-size=16 font-weight=600 color="-exact-label"
+          image "symbol:icon.xmark" width=20 height=20 object-fit="contain" font-size=16 font-weight=600 color="-exact-label"
       if status.latitude == 0 && status.longitude == 0:
         column flex=1 align-items="center" justify-content="center":
           text "Location unavailable" font-size=16 font-weight=500 color="-exact-secondary-label"
-          text "Lexus hasn't shared where your vehicle is parked yet. It usually appears after the vehicle has been driven and turned off." font-size=13
+          text "Lexus hasn't shared where your vehicle is parked yet. It usually appears after the vehicle has been driven and turned off." font-size=13 line-height="15px"
             color="-exact-secondary-label"
             text-align="center"
             padding-left=32
@@ -86,20 +86,15 @@ component MapSheet:
             interactive="true"
             marker-title=name
         column padding-left=16 padding-right=16 padding-top=16 gap=8 flex-shrink=0:
-          // use-maps-provider.ts: a link the app didn't answer is an alert.
-          dialog id=`open-failed-${entry}` role="alertdialog" aria-label=`Couldn't open ${mapsName(tried)}`:
-            text error testId="open-failed-message"
-            button commandfor=`open-failed-${entry}` command="close" testId="open-failed-ok":
-              text "OK"
           // The saved (or only) app opens directly; with several the chooser
           // asks, listing only the installed ones; with none an alert says so
           // (src/hooks/use-maps-provider.ts, maps-provider-prompt.ios.tsx).
           if provider != "":
-            button press=open(provider) disabled=opening testId="open-maps" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
+            button press=open(provider) disabled=opening testId="open-maps" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
               text `Open in ${mapsName(provider)}` font-size=17 font-weight=600 color="#ffffff"
           else:
-            button commandfor=(mapsCount(apps) == 0 ? `no-maps-${entry}` : "maps-chooser") command="show-modal" disabled=opening testId="open-maps" appearance="auto" buttonStyle=(mapsCount(apps) == 0 ? "gray" : "filled") accent-color=(mapsCount(apps) == 0 ? "-exact-tertiary-fill" : "AccentColor") height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
+            button commandfor=(mapsCount(apps) == 0 ? `no-maps-${entry}` : "maps-chooser") command="show-modal" disabled=opening testId="open-maps" appearance="auto" buttonStyle=(mapsCount(apps) == 0 ? "gray" : "filled") accent-color=(mapsCount(apps) == 0 ? "-exact-tertiary-fill" : accent()) height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
               text "Open in Maps" font-size=17
                 font-weight=600
-                color=(mapsCount(apps) == 0 ? "AccentColor" : "#ffffff")
+                color=(mapsCount(apps) == 0 ? accent() : "#ffffff")
             MapsChooser(prefix="", apps=apps, choose=pick, entry=entry)

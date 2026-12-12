@@ -78,6 +78,8 @@ stale data at all.
 
 ## Platform notes
 
+- Exact3 uses the red Lexy accent for the active tab and actions. The three tab pages scroll vertically. Folding and unfolding the Duo keeps the content between the system margins and leaves the side controls clear. A horizontal swipe on a page leaves its content in place. The interactive map supports panning in both directions.
+
 - Exact uses UIKit’s default header treatment on every screen except Status, which uses soft scroll edges.
 
 - Exact scroll views span the window, and their content sits on UIKit’s layout margins, where the navigation bar puts its title and items: each route takes its side bands and keeps its controller’s layout margins, as a controller’s view does, and its scroll view pads its content to those margins, as a UIKit list does (20 points on a folded Duo’s outer display, and the strip’s width beside the strip; 16 on an iPhone 18 Pro). On a book fold, the two columns stand 16 points clear of the hinge. Scroll indicators stay outside Duo’s side controls. Each edge is handled separately; expanded peer panes reserve only their outer edges. UIKit’s vertical clearance is applied once, including sheets and nested login previews.

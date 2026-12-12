@@ -1,3 +1,4 @@
+use accent from "./model.contract"
 use SafeScroll from "./model.contract"
 // Settings → Developer Tools, as the Expo app has them
 // (src/screens/settings-screen.ios.tsx DEV_ITEMS): this build's updates, the
@@ -124,13 +125,13 @@ component ChoiceRow:
     button text-align="left" press=press testId=id aria-selected=chosen display="flex":
       row gap=12 padding=16 align-items="center" width="100%" box-sizing="border-box":
         column flex=1 min-width=0 gap=2:
-          text title font-size=17 color="-exact-label"
-          text detail font-size=13 color="-exact-secondary-label"
+          text title font-size=17 line-height="20px" color="-exact-label"
+          text detail font-size=13 line-height="15px" color="-exact-secondary-label"
         box width=20 height=20:
           if chosen:
             image "symbol:icon.checkmark" font-size=17
               font-weight=600
-              color="AccentColor"
+              color=accent()
               object-fit="scale-down"
               width=20
               height=20
@@ -146,7 +147,7 @@ component UpdatesScreen:
     apply: action
   derive expanded = fold == "across" || (wide && fold != "down")
   view:
-    scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll flex=1 min-height=0 width="100%" overflow-x="hidden":
+    scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll hatch="vertical" flex=1 min-height=0 width="100%" overflow-x="hidden":
       column testId="updates-panes" display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=24 padding-top=16 padding-bottom=16 align-items="start":
         column testId="updates-details" grid-column=(expanded ? "1" : "1 / span 2") gap=24:
           column:
@@ -190,7 +191,7 @@ component UpdatesScreen:
               text "This build is being retired" font-size=15
                 font-weight=600
                 color="-exact-system-orange"
-              text delivery.sunset font-size=13 color="-exact-secondary-label"
+              text delivery.sunset font-size=13 line-height="15px" color="-exact-secondary-label"
         column testId="updates-actions" grid-column=(expanded ? "2" : "1 / span 2") grid-row=(expanded ? "1" : "2"):
           column:
             SectionHeader(title="Actions")
@@ -198,7 +199,7 @@ component UpdatesScreen:
               button text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
                 image "symbol:icon.arrow.down.circle.fill"
                 text "Apply Downloaded Update" font-size=17
-                  color=(delivery.staged ? "AccentColor" : "-exact-tertiary-label")
+                  color=(delivery.staged ? accent() : "-exact-tertiary-label")
             SectionFooter(
               words=(delivery.staged ? "A downloaded update is ready." : "This build uses the bundled app. Install a new build to update it.")
             )
@@ -213,7 +214,7 @@ component DataStateScreen:
     provider: string
     clearMaps: action
   view:
-    scroll id="screen-scroll" testId="data-state-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+    scroll id="screen-scroll" testId="data-state-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll hatch="vertical":
       SettingsColumn(id="data-state-column"):
         column:
           SectionHeader(title="Data State")
@@ -283,7 +284,7 @@ component DataStateScreen:
               column gap=2 align-items="flex-start":
                 text "Clear Maps provider" font-size=17
                   color=(provider == "" ? "-exact-tertiary-label" : "-exact-system-red")
-                text (provider == "" ? "No saved provider" : `Currently ${mapsName(provider)}`) font-size=13
+                text (provider == "" ? "No saved provider" : `Currently ${mapsName(provider)}`) font-size=13 line-height="15px"
                   color="-exact-secondary-label"
           SectionFooter(
             words="Forgetting it makes the next map hand-off pick the only app installed, or ask again."
@@ -336,6 +337,7 @@ component LoginPreviewScreen:
     resend: action
     getLexusApp: action
     nextField: action
+    passwordFocus: number
   view:
     if !done || step != "credentials":
       LockScreen(
@@ -361,6 +363,7 @@ component LoginPreviewScreen:
         tryDemo=runAgain,
         getLexusApp=getLexusApp,
         nextField=nextField,
+        passwordFocus=passwordFocus,
         method=method,
         embedded=true,
         fold=fold,
@@ -368,18 +371,18 @@ component LoginPreviewScreen:
         bannerSymbol=scenarioSymbol(scenario)
       )
     if done && step == "credentials":
-      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll:
+      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll hatch="vertical":
         FormColumn(fold=fold, id="preview-result-column"):
           column testId="preview-done" align-items="center" gap=12 padding=16:
-            image "symbol:icon.checkmark.seal.fill" font-size=56 color="-exact-system-green"
+            image "symbol:icon.checkmark.seal.fill" font-size=56 width=62 height=60 object-fit="contain" color="-exact-system-green"
             text "You’re Signed In" role="heading" aria-level=2 text-align="center"
-            text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." font-size=15
+            text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." align-self="stretch" font-size=15
               color="-exact-secondary-label"
               text-align="center"
-            text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` font-size=13
+            text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` align-self="stretch" font-size=13 line-height="15px"
               color="-exact-tertiary-label"
               text-align="center"
-            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" height=50 border-radius=25 padding-left=32 padding-right=32 margin-top=12 display="flex" align-items="center" justify-content="center":
+            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=50 border-radius=25 padding-left=32 padding-right=32 margin-top=12 display="flex" align-items="center" justify-content="center":
               text "Run Again" font-size=17 font-weight=600 color="#ffffff"
 
 // eas-screen.ios.tsx: the project's pages on expo.dev, in Safari, where the
@@ -388,7 +391,7 @@ component EasScreen:
   props:
     open: action
   view:
-    scroll id="screen-scroll" testId="eas-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+    scroll id="screen-scroll" testId="eas-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll hatch="vertical":
       SettingsColumn(id="eas-column"):
         column:
           SectionHeader(title="Dashboard")
@@ -433,13 +436,13 @@ component EasRow:
   view:
     row gap=16 padding=16 align-items="center" width="100%" box-sizing="border-box":
       image `symbol:sf/${symbol}` font-size=22
-        color="AccentColor"
-        object-fit="scale-down"
+        color=accent()
+        object-fit="contain"
         width=28
-        height=26
+        height=22
       column flex=1 min-width=0 gap=2:
-        text title font-size=17 font-weight=600 color="-exact-label"
-        text subtitle font-size=13 font-weight=500 color="-exact-secondary-label"
+        text title font-size=17 line-height="20px" font-weight=600 color="-exact-label"
+        text subtitle font-size=13 line-height="15px" font-weight=500 color="-exact-secondary-label"
       image "symbol:icon.arrow.up.right.square" font-size=15
         color="-exact-secondary-label"
         object-fit="scale-down"
@@ -474,7 +477,7 @@ component MetricRow:
             overflow="hidden"
             white-space="nowrap"
             text-overflow="ellipsis"
-        text detail font-size=13 color="-exact-secondary-label"
+        text detail font-size=13 line-height="15px" color="-exact-secondary-label"
       text value testId=id
         font-size=17
         color="-exact-secondary-label"
@@ -533,7 +536,7 @@ component PerformanceScreen:
   derive leading = observed.ok ? performanceSections([launches]) : []
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view:
-    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll overflow-x="hidden" flex=1 min-height=0 width="100%":
+    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll hatch="vertical" overflow-x="hidden" flex=1 min-height=0 width="100%":
       column display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=16 padding-top=16 padding-bottom=16 align-items="start":
         column grid-column=(expanded ? "1" : "1 / span 2"):
           PerformanceList(
@@ -566,7 +569,7 @@ component PerformanceList:
   view:
     column testId=`${id}-list` gap=16:
       if message != "":
-        text message testId=`${id}-message` font-size=13 color="-exact-secondary-label"
+        text message testId=`${id}-message` font-size=13 line-height="15px" color="-exact-secondary-label"
       for s in sections key=s.key:
         column:
           SectionHeader(title=s.heading)
@@ -586,7 +589,7 @@ component PerformanceRowView:
     utcOffset: number
     aimMetric: action
   view:
-    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) hatch="selection" data-copyable=(r.report == ""):
+    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) hatch="selection" data-copyable=true data-report=r.report:
       column flex=1 min-width=0 gap=8:
         MetricRow(
           name=r.name,
@@ -596,10 +599,10 @@ component PerformanceRowView:
           id=r.id
         )
         for line in r.lines key=line:
-          text line font-size=13 color="-exact-secondary-label"
+          text line font-size=13 line-height="15px" color="-exact-secondary-label"
       if r.report != "":
         button press=aimMetric(r.report) commandfor="metric-menu" command="show-modal" testId="copy-report":
-          text "Copy Report"
+          text "Copy" font-size=14 font-weight=600 color=accent()
 
 // One session log entry from app.ts: when, what, and why
 type SessionLogEvent = {
@@ -633,7 +636,7 @@ component SessionScreen:
   action copyLog:
     copy(sessionLogText(log, utcOffset))
   view:
-    scroll id="screen-scroll" testId="session-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+    scroll id="screen-scroll" testId="session-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll hatch="vertical":
       SettingsColumn(id="session-column"):
         column:
           SectionHeader(title="Now")
@@ -670,7 +673,7 @@ component SessionScreen:
               column class=Card:
                 button press=copyLog testId="copy-session-log" text-align="left" padding=16 display="flex":
                   image "symbol:icon.doc.on.clipboard"
-                  text "Copy Log" font-size=17 color="AccentColor"
+                  text "Copy Log" font-size=17 color=accent()
               column class=Card:
                 for e, i in log.events key=`${e.at}-${i}`:
                   column hatch="selection" data-copyable=true testId=`session-event-${i}`:
@@ -678,8 +681,8 @@ component SessionScreen:
                       Divider()
                     column padding=16 gap=2:
                       text e.kind font-size=17
-                      text e.detail font-size=13 color="-exact-secondary-label"
-                      text exactTime(e.at, utcOffset) font-size=13 color="-exact-secondary-label"
+                      text e.detail font-size=13 line-height="15px" color="-exact-secondary-label"
+                      text exactTime(e.at, utcOffset) font-size=13 line-height="15px" color="-exact-secondary-label"
           SectionFooter(
             words="Lexy keeps the last 200 session events and the last 100 diagnostics on this device, through sign-outs. A refresh token shows only as the first six hex digits of its SHA-256."
           )

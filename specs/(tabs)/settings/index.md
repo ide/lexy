@@ -72,6 +72,8 @@ internal preview builds it also carries the entry points to the developer tools.
 
 ## Platform notes
 
+- Exact3 reports local display link timings on Performance. Long-pressing the launch row offers Copy for the full report. Updates identifies the bundled build and installation source. Observe uploads and over-the-air updates are unavailable in this build.
+
 - Exact section titles are level-2 headings in the platform headline style.
 - Exact builds collect bounded frame-health counters from launch, including release builds. The four-finger developer menu's "Frame Health" row shows or hides the native card; its Details and Share controls expose the readings. The card starts hidden, and closing it leaves the core counters enabled.
 

@@ -9,10 +9,6 @@ fn heroTitle(step: string, method: string) -> string = step == "choice" ? "Verif
 fn readable(p: string) -> bool = p != "" && p.includes(" ")
 fn heroSubtitle(step: string, method: string, prompt: string) -> string = step == "choice" ? (readable(prompt) ? prompt : "Choose how you'd like to receive your verification code.") : (step == "otp" ? (channel(method) == "email" ? "Lexus will send you a verification code by email." : (channel(method) == "sms" ? "Lexus will send you a verification code by text message." : "Enter the verification code you received.")) : "Sign in with your Lexus account to see and control your vehicle.")
 fn choiceSymbol(method: string) -> string = channel(method) == "email" ? "envelope" : (channel(method) == "sms" ? "message" : "shield.lefthalf.filled")
-// The accent, or grey while disabled: an authored colour keeps its look on a
-// disabled native button
-fn accentInk(disabled: bool) -> string = disabled ? "-exact-tertiary-label" : "AccentColor"
-
 component LexyMark:
   props:
     size: number
@@ -34,7 +30,7 @@ component PrimaryButton:
     id: string
   view:
     box position="relative" align-self="center":
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" padding="12px 28px" display="flex" flex-direction="row" align-items="center" justify-content="center":
+      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=44 width=(label == "Verify" ? 103 : 111) display="flex" flex-direction="row" align-items="center" justify-content="center":
         text label font-size=17 font-weight=600
       if spinner == id:
         row position="absolute" top=0 bottom=0 left="100%" padding-left=12 align-items="center" pointer-events="none":
@@ -52,8 +48,8 @@ component SecondaryButton:
     id: string
   view:
     box position="relative":
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="plain" min-height=44 padding-left=8 padding-right=8 display="flex" flex-direction="row" align-items="center" justify-content="center":
-        text label font-size=15 font-weight=600 color=accentInk(disabled) white-space="normal"
+      button press=press disabled=disabled testId=id width=131 min-height=44 padding-left=8 padding-right=8 display="flex" flex-direction="row" align-items="center" justify-content="center":
+        text label font-size=15 font-weight=600 color=accent() white-space="normal"
       if spinner == id:
         row position="absolute" top=0 bottom=0 right="100%" padding-right=4 align-items="center" pointer-events="none":
           progress testId=`${id}-spinner` aria-label=activity color="-exact-secondary-label"
@@ -67,7 +63,7 @@ component Notice:
   view:
     row testId=id gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center":
       image `symbol:sf/${symbol}` font-size=18 color=tint
-      text message font-size=13 font-weight=500 color="-exact-label" flex=1 min-width=0
+      text message font-size=13 line-height="15px" font-weight=500 color="-exact-label" flex=1 min-width=0
 
 component LockScreen:
   props:
@@ -98,6 +94,7 @@ component LockScreen:
     developer: bool
     getLexusApp: action
     nextField: action
+    passwordFocus: number
     // A native navigation title already labels this form
     embedded: bool
     compact: bool
@@ -107,26 +104,27 @@ component LockScreen:
     bannerSymbol: string
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
+  derive previewCode = banner != "" && step == "otp"
   view:
     // The bands above and below that no bar clears: none natively, where the route is laid out clear of them,
     // and the browser's insets on the web
-    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll:
+    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="vertical":
       // Fill the width on a wide display, and keep the form in one segment on a
       // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + 64px)"))) padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(compact ? 16 : 24):
+      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (previewCode ? "8px" : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 64px)")))) padding-bottom=(embedded ? "48px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(compact || previewCode ? 16 : 24):
         if banner != "":
           row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
-            image `symbol:sf/${bannerSymbol}` font-size=13 color="-exact-system-blue"
-            text `Preview · ${banner}` font-size=13 font-weight=600 color="-exact-secondary-label"
+            image `symbol:sf/${bannerSymbol}` font-size=13 width=15 height=15 object-fit="contain" color="-exact-system-blue"
+            text `Preview · ${banner}` font-size=13 line-height="15px" font-weight=600 color="-exact-secondary-label"
         // Hero: the step's symbol, title and what to do.
         column align-items="center" gap=8:
           if step == "credentials":
             LexyMark(size=76)
           if step != "credentials":
-            image `symbol:sf/${heroSymbol(step, method)}` font-size=44
+            image `symbol:sf/${heroSymbol(step, method)}` font-size=44 width=54 height=48 object-fit="contain"
               color=accent()
               margin-bottom=4
-          text heroTitle(step, method) testId="sign-in-title"
+          text heroTitle(step, method) testId="sign-in-title" font-weight=400
             role="heading"
             aria-level=(embedded ? 2 : 1)
             text-align="center"
@@ -139,11 +137,11 @@ component LockScreen:
         if step == "credentials":
           // A section, so the keyboard's reveal of a focused field keeps the
           // rest of it above the keys: the password, then Sign In
-          section display="flex" flex-direction="column" gap=16:
+          section hatch="field-group" display="flex" flex-direction="column" gap=16:
             // The group is the fields' look, so each is a bare box
             // (appearance="none": no default field border).
             column border-radius=16 background-color="-exact-secondary-grouped-background" overflow="hidden":
-              input hatch="login-field"
+              input hatch="login-field" data-open=true
                 appearance="none"
                 value=email
                 input=setEmail
@@ -162,11 +160,11 @@ component LockScreen:
                 testId="email"
                 box-sizing="border-box"
                 width="100%"
-                padding=16
+                height=52
                 font-size=17
                 color="-exact-label"
               box height=0.5 margin-left=16 background-color="-exact-separator"
-              input hatch="login-field"
+              input hatch="login-field" data-serial=passwordFocus
                 appearance="none"
                 value=password
                 input=setPassword
@@ -180,7 +178,7 @@ component LockScreen:
                 testId="password"
                 box-sizing="border-box"
                 width="100%"
-                padding=16
+                height=52
                 font-size=17
                 color="-exact-label"
             PrimaryButton(
@@ -196,10 +194,8 @@ component LockScreen:
           // in rem so the cap grows with the text size; a delivery address wraps
           column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
             for m, i in choices key=m:
-              button press=choose(i) disabled=busy testId=`method-${i}` width="100%" appearance="auto" buttonStyle="tinted" accent-color="AccentColor" min-height=50 padding=16 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
-                image `symbol:sf/${choiceSymbol(m)}` font-size=17
-                  -exact-tint-color=accentInk(busy)
-                text m font-size=17 font-weight=600 color=accentInk(busy) white-space="normal"
+              button press=choose(i) disabled=busy testId=`method-${i}` hatch="small" data-glyph=choiceSymbol(m) data-points=17 width="100%" appearance="auto" buttonStyle="tinted" accent-color=accent() min-height=52 padding=8 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
+                text m font-size=17 font-weight=600 color=accent() white-space="normal"
             // Centre the spinner below the methods, in the gap above the next
             // line (the column's gap and the footnote's 8 px top padding),
             // where it covers no method at any width
@@ -211,11 +207,11 @@ component LockScreen:
         if step == "otp":
           // A section, so the keyboard's reveal of the code keeps Resend Code
           // and Verify above the keys
-          section display="flex" flex-direction="column" gap=16:
+          section hatch="field-group" display="flex" flex-direction="column" gap=16:
             // Resend Code under the field at its trailing edge; Back returns to
             // the method choice, so the step needs no link of its own for that
             column:
-              input hatch="login-field"
+              input hatch="login-field" data-open=true
                 appearance="none"
                 value=code
                 input=setCode
@@ -231,7 +227,7 @@ component LockScreen:
                 testId="code"
                 box-sizing="border-box"
                 width="100%"
-                padding=16
+                height=52
                 border-radius=16
                 background-color="-exact-secondary-grouped-background"
                 font-size=17
@@ -270,25 +266,25 @@ component LockScreen:
         if step == "credentials":
           // NewToLexusCallout: the account comes from Lexus's own app.
           column testId="new-to-lexus" align-items="flex-start" gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background":
-            text "New to Lexus?" font-size=13 font-weight=600 color="-exact-label"
-            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13 align-self="stretch" min-width=0
+            text "New to Lexus?" font-size=13 line-height="15px" font-weight=600 color="-exact-label"
+            text "Create an account and add your vehicle in the Lexus app, then come back here to sign in." font-size=13 line-height="15px" align-self="stretch" min-width=0
               color="-exact-secondary-label"
             // Only the link is a control (sign-in-elements.ios.tsx). No padding:
             // UIKit's insets would space it apart from the lines above and the card's edge
-            button press=getLexusApp testId="get-lexus-app" display="flex" align-items="flex-start" justify-content="center" min-height=32 align-self="stretch":
-              text "Get the Lexus App" font-size=13 font-weight=600 color="AccentColor"
-        text "Your password and verification code go directly to Lexus. Lexy never saves them." font-size=13
+            button press=getLexusApp testId="get-lexus-app" display="flex" align-self="flex-start" height=16:
+              text "Get the Lexus App" font-size=13 line-height="15px" font-weight=600 color=accent()
+        text "Your password and verification code go directly to Lexus. Lexy never saves them." font-size=13 line-height="15px"
           font-weight=500
           color="-exact-secondary-label"
           text-align="center"
-          padding-top=8
-          padding-left=8
-          padding-right=8
+          margin-top=8
+          margin-left=8
+          margin-right=8
       // Not in Lexy: an in-memory Lexus, for trying the app without an
       // account. One tap signs in. In the corner, where the keyboard never
       // covers it, and last, so it is above the form. Shown on the first step
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
       if developer && step == "credentials" && !embedded:
-        button press=tryDemo disabled=busy testId="try-demo" width=108 appearance="auto" buttonStyle="plain" position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
-          text "Try Demo" font-size=17 color=accentInk(busy)
+        button press=tryDemo disabled=busy testId="try-demo" width=90 position="absolute" top="calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
+          text "Try Demo" font-size=17 color=accent()

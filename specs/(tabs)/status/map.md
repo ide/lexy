@@ -99,6 +99,8 @@ If that write fails, it reports the failure when the app returns from Maps.
 
 ## Platform notes
 
+- Exact3 keeps the sheet open when the selected maps app fails to open. It presents the failure on the sheet so the driver can dismiss the message and try again.
+
 - Exact uses a compact UIKit sheet title and keeps heading level 1.
 - Exact's freshness line uses the platform's live relative time, as the Status footer does on Exact.
 

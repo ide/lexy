@@ -1,3 +1,4 @@
+use accent from "./model.contract"
 // Settings, developer tools, and the vehicle-name form
 use SafeScroll from "./model.contract"
 use Car, trailingSegmentInset, lowerSegmentStart from "./model.contract"
@@ -36,17 +37,17 @@ component SectionHeader:
   props:
     title: string
   view:
-    text title role="heading" aria-level=2 class=SectionTitle padding-bottom=4
+    text title class=SectionTitle hatch="headline" margin-bottom=4
 
 component SectionFooter:
   props:
     words: string
   view:
-    text words font-size=13
+    text words font-size=13 line-height="15px"
       color="-exact-secondary-label"
-      padding-top=8
-      padding-left=16
-      padding-right=16
+      margin-top=8
+      margin-left=16
+      margin-right=16
 
 component SettingsRowFace:
   props:
@@ -57,13 +58,13 @@ component SettingsRowFace:
   view:
     row gap=16 padding=16 align-items="center" width="100%" box-sizing="border-box":
       image `symbol:sf/${symbol}` font-size=22
-        color="AccentColor"
-        object-fit="scale-down"
+        color=accent()
+        object-fit="contain"
         width=28
-        height=26
+        height=22
       column flex=1 min-width=0 gap=2:
-        text title font-size=17 font-weight=600 color="-exact-label"
-        text subtitle font-size=13 font-weight=500 color="-exact-secondary-label"
+        text title font-size=17 line-height="20px" font-weight=600 color="-exact-label"
+        text subtitle font-size=13 line-height="15px" font-weight=500 color="-exact-secondary-label"
       if opensScreen:
         image "symbol:icon.chevron.right" font-size=14
           font-weight=600
@@ -89,7 +90,7 @@ component DeveloperTools:
           SettingsRowFace(
             symbol="square.stack.3d.up.fill",
             title="Updates",
-            subtitle="See which app version is running.",
+            subtitle="See which version is running and how it was installed.",
             opensScreen=true
           )
         box height=0.5 margin-left=60 background-color="-exact-separator"
@@ -135,7 +136,7 @@ component DeveloperTools:
         box height=0.5 margin-left=16 background-color="-exact-separator"
         row padding=16 gap=12 align-items="center":
           text "Developer Mode" font-size=17 flex=1 min-width=0
-          input type="checkbox" switch
+          input type="checkbox" switch width=61 height=28
             checked=true
             change=setDeveloper
             aria-label="Developer Mode"
@@ -147,7 +148,7 @@ component DeveloperTools:
         )
       else:
         // SectionFooter's, with the page's own developer link.
-        text font-size=13 color="-exact-secondary-label" padding-top=8 padding-left=16 padding-right=16:
+        text font-size=13 line-height="15px" color="-exact-secondary-label" padding-top=8 padding-left=16 padding-right=16:
           text `Turning this off hides Developer Tools and Try Demo ${place}. Open `
           text `${origin}/settings?developer=on` href="/settings?developer=on"
             testId="developer-link"
@@ -168,16 +169,14 @@ component SignOutConfirmation:
       button commandfor=`${prefix}sign-out-confirmation-${entry}` command="close" testId=`${prefix}cancel-sign-out`:
         text "Cancel"
 
-// A banner's Sign Out, which opens the SignOutConfirmation of the same `prefix` with `showModal`, as CommandButton does
+// A banner's Sign Out, which opens the SignOutConfirmation of the same `prefix`
 component SignOutButton:
   props:
     prefix: string
     disabled: bool
     entry: number
-  action ask:
-    showModal(`${prefix}sign-out-confirmation-${entry}`)
   view:
-    button press=ask disabled=disabled destructive=true testId=`${prefix}sign-out` appearance="auto" buttonStyle="bordered":
+    button commandfor=`${prefix}sign-out-confirmation-${entry}` command="show-modal" disabled=disabled destructive=true testId=`${prefix}sign-out` appearance="auto" buttonStyle="bordered":
       text "Sign Out"
 
 component SettingsScreen:
@@ -201,10 +200,8 @@ component SettingsScreen:
     signingOut: bool
     fold: string
     entry: number
-  action askSignOut:
-    showModal(`sign-out-confirmation-${entry}`)
   view:
-    scroll id="screen-scroll" testId="settings-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll:
+    scroll id="screen-scroll" testId="settings-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll hatch="vertical":
       SettingsColumn(id="settings-column"):
         if developer:
           DeveloperTools(
@@ -225,7 +222,6 @@ component SettingsScreen:
                 subtitle=(provider != "" ? mapsName(provider) : (mapsCount(apps) == 0 ? "Unavailable" : (mapsCount(apps) == 1 ? mapsName(mapsResolved(apps)) : "Not set"))),
                 opensScreen=false
               )
-            MapsChooser(prefix="settings-", apps=apps, choose=chooseMaps, entry=entry)
           SectionFooter(words="The app used to open your vehicle’s location for directions.")
         column:
           SectionHeader(title="Vehicle")
@@ -244,10 +240,8 @@ component SettingsScreen:
             // destructive red together, so UIKit fades both as it highlights.
             // Start the label at the leading edge on a book fold, where a
             // centred label crosses the hinge
-            button press=askSignOut disabled=signingOut destructive=true testId="sign-out" appearance="auto" buttonStyle="plain" padding=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align=(fold == "across" ? "start" : "center") gap=8:
-              image "symbol:icon.rectangle.portrait.and.arrow.right" font-size=17
+            button commandfor=`sign-out-confirmation-${entry}` command="show-modal" disabled=signingOut destructive=true testId="sign-out" appearance="auto" buttonStyle="plain" hatch="small" data-glyph="rectangle.portrait.and.arrow.right" data-points=17 height=52 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align=(fold == "across" ? "start" : "center") gap=8:
               text "Sign Out" font-size=17 font-weight=600
-          SignOutConfirmation(prefix="", signOut=signOut, entry=entry)
           if demo:
             SectionFooter(words="Signed in to the demo Lexus.")
         if demo:
@@ -256,7 +250,7 @@ component SettingsScreen:
             column class=Card:
               row padding-left=16 padding-right=16 min-height=52 justify-content="space-between" align-items="center" gap=12:
                 text "Simulate Server Errors" font-size=17 flex-shrink=1
-                input type="checkbox" switch
+                input type="checkbox" switch width=61 height=28
                   checked=demoFailing
                   change=setDemoFailing
                   aria-label="Simulate Server Errors"
@@ -284,6 +278,8 @@ component SettingsScreen:
                 text-align="right"
                 flex-shrink=1
                 hatch="selection" data-copyable=true
+    MapsChooser(prefix="settings-", apps=apps, choose=chooseMaps, entry=entry)
+    SignOutConfirmation(prefix="", signOut=signOut, entry=entry)
 
 component RenameScreen:
   props:
@@ -298,12 +294,12 @@ component RenameScreen:
     back: action
   derive changed = name.trim() != "" && name.trim() != saved
   view:
-    scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll:
+    scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
       FormColumn(fold=fold, id="rename-column"):
         // section.tsx: the footer 8 under its field, 16 to what follows.
         column gap=8:
           row class=Card min-height=44 padding-left=16 padding-right=8 align-items="center":
-            input appearance="none"
+            input appearance="none" hatch="focus-field"
               id="name-input"
               value=name
               input=setName
@@ -320,13 +316,13 @@ component RenameScreen:
               font-size=17
               color="-exact-label"
             if name != "":
-              button press=clear testId="clear-name" appearance="auto" buttonStyle="plain" aria-label="Clear" width=32 height=32 display="flex" align-items="center" justify-content="center":
+              button press=clear testId="clear-name" aria-label="Clear" width=32 height=32 display="flex" align-items="center" justify-content="center":
                 image "symbol:icon.xmark.circle.fill" font-size=17
-                  -exact-tint-color="-exact-tertiary-label"
-          text "Your car’s name, saved to the Lexus app." font-size=13
+                  color="-exact-tertiary-label" width=20 height=20 object-fit="contain"
+          text "Your car’s name, saved to the Lexus app." font-size=13 line-height="15px"
             color="-exact-secondary-label"
-            padding-left=16
-            padding-right=16
+            margin-left=16
+            margin-right=16
         if error != "":
           row gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center" testId="rename-error":
             image "symbol:icon.exclamationmark.triangle.fill" font-size=18
@@ -334,7 +330,7 @@ component RenameScreen:
               object-fit="scale-down"
               width=24
               height=22
-            text error font-size=13 font-weight=500 flex=1
+            text error font-size=13 line-height="15px" font-weight=500 flex=1
         // Sized to its label, as the sign-in screen's primary button is
-        button press=save disabled=(!changed || saving) testId="save-name" appearance="auto" buttonStyle="prominent-glass" accent-color="AccentColor" align-self="center" padding="12px 28px" display="flex" align-items="center" justify-content="center":
+        button press=save disabled=(!changed || saving) testId="save-name" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() align-self="center" height=44 width=94 display="flex" align-items="center" justify-content="center":
           text "Save" font-size=17 font-weight=600

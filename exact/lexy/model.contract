@@ -471,11 +471,11 @@ style SafeScroll:
 style Card:
   background-color="-exact-secondary-grouped-background" border-radius=18
 style SectionTitle:
-  font="-exact-headline" color="-exact-secondary-label" padding-left=16
+  font-size=17 font-weight=600 line-height="22px" color="-exact-secondary-label" margin-left=16
 style Small:
-  font-size=14 font-weight=500
+  font-size=14 line-height="16px" font-weight=500
 style SmallBold:
-  font-size=14 font-weight=700
+  font-size=14 line-height="16px" font-weight=700
 // status-banner.tsx: a tinted row of a symbol and words (the tint's wash is
 // the node's own background-color).
 style Banner:

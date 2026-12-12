@@ -87,7 +87,7 @@ component SpecsScreen:
   derive car = garage.car
   derive failureNote = developer ? failureDetail("Vehicle list", garage.status, garage.error) : ""
   view:
-    scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll:
+    scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical":
       column box-sizing="border-box" min-height="100%":
         // The banners, each its `if`'s root so its exit plays. Each carries
         // the 16 above it, so the space leaves with it and the column stays
@@ -137,7 +137,6 @@ component SpecsScreen:
             detail=failureNote
           ):
             SignOutButton(prefix="specs-session-", disabled=signingOut, entry=entry)
-        SignOutConfirmation(prefix="specs-session-", signOut=signOut, entry=entry)
         if car.vin == "" && !loading && garage.ok && garage.carCount == 0:
           // 16 above, as Status' padded column and its gap give its state,
           // so the two screens' states stand in the same place.
@@ -170,7 +169,7 @@ component SpecsScreen:
           // Above the banners, which it covers as they come and go
           column hatch="body-glide" data-still=still z-index=1 box-sizing="border-box" padding-top=16 padding-bottom=16 gap=16 display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" align-items=(wide ? "start" : "stretch") testId=(car.vin == "" ? "specs-skeleton" : "specs-body"):
             column gap=8 testId="specs-vehicle" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":
-              text "Vehicle" role="heading" aria-level=2 class=SectionTitle
+              text "Vehicle" class=SectionTitle hatch="headline"
               column class=Card padding-left=16 padding-right=16 hatch="presentation" data-pulse=(car.vin == "" && online ? "skeletonPulse" : ""):
                 InfoRow(label="VIN", value=car.vin, last=false, waiting=car.vin == "")
                 InfoRow(label="Model Code", value=car.modelCode, last=false, waiting=car.vin == "")
@@ -222,7 +221,7 @@ component SpecsScreen:
             column testId="specs-right" gap=16 grid-column=(wide && fold != "across" ? "2" : "1 / span 2") grid-row=(wide ? "1" : "auto") margin-left=trailingSegmentInset(fold):
               // src/data/vehicle-mapping.ts lists the same capabilities for every car.
               column gap=8:
-                text "Remote Capabilities" role="heading" aria-level=2 class=SectionTitle
+                text "Remote Capabilities" class=SectionTitle hatch="headline"
                 row class=Card flex-wrap="wrap" padding=16 gap=16:
                   Capability(symbol="lock.fill", label="Lock & unlock")
                   Capability(symbol="power", label="Engine start")
@@ -230,13 +229,13 @@ component SpecsScreen:
                   Capability(symbol="location.fill", label="Location")
               if (car.vin == "" && loading) || (servicesLoading && services.items.length == 0):
                 column gap=8 testId="services-skeleton" hatch="presentation" data-pulse=(online ? "skeletonPulse" : ""):
-                  text "Connected Services" role="heading" aria-level=2 class=SectionTitle
+                  text "Connected Services" class=SectionTitle hatch="headline"
                   column class=Card padding-left=16 padding-right=16:
                     for i in range(3) key=i:
                       InfoRow(label="", value="", last=(i == 2), waiting=true)
               if car.vin != "" && services.items.length > 0:
                 column gap=8:
-                  text "Connected Services" role="heading" aria-level=2 class=SectionTitle
+                  text "Connected Services" class=SectionTitle hatch="headline"
                   column class=Card:
                     // The rows' inset. The link below spans the card with UIKit's own button insets, as a
                     // list's button row does, so its words have the card's width to stay on one line.
@@ -251,5 +250,6 @@ component SpecsScreen:
                             color=(s.status == "Active" ? "-exact-system-green" : "-exact-secondary-label")
                     button press=manage testId="manage-subscriptions" appearance="auto" buttonStyle="plain" padding-top=22 padding-bottom=22 display="flex" align-items="center":
                       text "Manage your subscriptions in the Lexus app" font-size=14
-                        color="AccentColor"
+                        color=accent()
                         text-align="center"
+    SignOutConfirmation(prefix="specs-session-", signOut=signOut, entry=entry)

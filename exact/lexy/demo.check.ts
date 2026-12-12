@@ -8,6 +8,7 @@ import { strict as assert } from 'node:assert';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import process from 'node:process';
+import { demoFetch, ROUND_TRIP_MS } from './demo';
 import { memoryStorage, memoryStore } from './check-support';
 
 // Each request that would leave the app; the package's revocation would swallow a throw
@@ -59,6 +60,21 @@ assert.equal(store.get('lexy.lexus'), null, 'the demo kept its session under its
 console.log('1 the demo signs in through the tree and the code exchange, under its own key');
 
 // 2. A read answers the demo car.
+const delays: number[] = [];
+const read = async (path: string, time: number): Promise<void> => {
+  const reply = await demoFetch(`https://example.com${path}`, { method: 'GET' }, time, async (ms): Promise<void> => {
+    delays.push(ms);
+  });
+  assert.equal(reply.status, 200);
+};
+await read('/oneapi/v2/vehicle/guid', at);
+await read('/v1/remote/route/status', at);
+await read('/oneapi/v1/telemetry/tires/pressure', at);
+assert.deepEqual(delays, [ROUND_TRIP_MS, ROUND_TRIP_MS], 'discovery and the first snapshot each wait once');
+await read('/v1/remote/route/status', at);
+await read('/v1/remote/route/engine-status', at + 5000);
+assert.equal(delays.length, 4, 'a repeated read and a later poll each have their own delay');
+
 const first = await answer('garage', [true, 0, at], store, storage, null);
 assert.equal(first.ok, true, first.error);
 assert.equal(first.carCount, 1);
