@@ -6,7 +6,8 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Default)]
 struct Demo {
     memory: String,
-    kept: bool,
+    session: Option<String>,
+    refreshing: bool,
 }
 
 impl TurnHost for Demo {
@@ -18,14 +19,33 @@ impl TurnHost for Demo {
                 self.memory = text.to_owned();
                 Ok(String::new())
             }
-            "lexy.native" | "legacy.remove" | "database.write" => Ok("{}".into()),
+            "lexy.native" => {
+                if text.contains("begin-refresh") {
+                    assert!(!self.refreshing);
+                    self.refreshing = true;
+                }
+                if text.contains("end-refresh") {
+                    assert!(self.refreshing);
+                    self.refreshing = false;
+                }
+                Ok("{}".into())
+            }
+            "legacy.remove" | "database.write" => Ok("{}".into()),
             "legacy.list" => Ok("[]".into()),
             "database.query" => Ok(r#"{"rows":[]}"#.into()),
             "secret.get" if text == r#"{"name":"lexy.demo"}"# => Ok(r#""1""#.into()),
+            "secret.get" if text == r#"{"name":"lexy.demo.session"}"# => {
+                Ok(self.session.clone().unwrap_or_else(|| "null".into()))
+            }
             "secret.get" => Ok("null".into()),
             "secret.set" => {
-                assert!(text.contains(r#""name":"lexy.demo.session""#));
-                self.kept = true;
+                if self.session.is_some() {
+                    assert!(self.refreshing);
+                }
+                let value = text
+                    .strip_prefix(r#"{"name":"lexy.demo.session","value":"#)
+                    .unwrap();
+                self.session = Some(value.strip_suffix('}').unwrap().into());
                 Ok(String::new())
             }
             _ => panic!("Unexpected operation {op}"),
@@ -68,8 +88,49 @@ fn demo_sign_in() {
     finish.push(Value::Number(1_800_000_000_000.));
     let answer = call("authFinish", finish.clone());
     assert_eq!(answer[1], Value::Bool(true), "{:?}", answer[3]);
-    assert!(host.borrow().kept);
+    assert!(host.borrow().session.is_some());
     assert_eq!(call("authFinish", finish)[1], Value::Bool(false));
+
+    let now = Value::Number(1_800_000_005_000.);
+    let garage = call(
+        "garage",
+        vec![Value::Bool(true), Value::Number(1.), now.clone()],
+    );
+    assert_eq!(garage[0], Value::Bool(true), "{:?}", garage[2]);
+    let car = garage[3].clone();
+    let read = vec![Value::str(""), car.clone(), Value::Number(1.), now.clone()];
+    let climate = call("climate", read.clone());
+    assert_eq!(climate[0], Value::Bool(true));
+    let saved = call(
+        "setClimate",
+        vec![
+            car,
+            climate[1].clone(),
+            Value::Bool(true),
+            Value::Number(75.),
+            Value::Bool(true),
+            Value::Bool(false),
+            now,
+        ],
+    );
+    assert_eq!(saved[0], Value::Bool(true));
+    let refreshed = call("climate", read);
+    assert_eq!(refreshed[3], Value::Number(75.));
+    assert_eq!(refreshed[9], Value::Bool(true));
+
+    // Replaying the pre-rotation session simulates losing the refresh response
+    let before = host.borrow().session.clone();
+    let later = Value::Number(1_800_003_700_000.);
+    let args = vec![Value::Bool(true), Value::Number(2.), later.clone()];
+    let renewed = call("garage", args.clone());
+    assert_eq!(renewed[0], Value::Bool(true), "{:?}", renewed[2]);
+    assert_ne!(before, host.borrow().session);
+    assert!(!host.borrow().refreshing);
+    host.borrow_mut().session = before;
+    let refused = call("garage", args);
+    assert_eq!(refused[1], Value::Number(401.), "{:?}", refused[2]);
+    assert!(!host.borrow().refreshing);
+    assert_eq!(call("session", vec![later])[0], Value::Bool(false));
 }
 
 #[derive(Default)]

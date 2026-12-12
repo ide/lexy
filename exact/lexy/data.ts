@@ -1,7 +1,7 @@
 // HTTP and response decoding; @exact/oauth keeps the Lexus session. Contract
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
-import { oauth, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
-import type { NativeModule, Overlay, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
+import { oauth, restoreRetries, retryState, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
+import type { NativeModule, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import { requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { car as demoCar, demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
@@ -72,10 +72,6 @@ type Store = OAuthStore;
 let secretStore: Store | undefined;
 let native: NativeModule | null = bundledModule;
 let hostStorage: Storage | null = null;
-// Whether `foregroundGrace` has seen the page: its first visibility is the launch's, which waits for
-// nothing, and a later `visible` is a return from the background
-let pageObserved = false;
-
 // The identity host's cookies. ForgeRock's load balancer pins a sign-in to
 // one server with `route` and `amlbcookie`; a step that lands elsewhere fails
 // ("Login failure" for a good code). Exact's fetch keeps no cookie jar by
@@ -574,8 +570,11 @@ async function prepare(storage: Storage) {
     await db.transaction(SCHEMA);
     const version = Number((await db.query('PRAGMA user_version')).rows[0]?.[0] ?? 0);
     if (version < 1) {
-      await db.transaction([...(await legacyRows(storage)), { sql: 'PRAGMA user_version = 1' }]);
-      await storage.fs.rm(LEGACY).catch(() => undefined);
+      const imported: string[] = [];
+      await db.transaction([...(await legacyRows(storage, imported)), { sql: 'PRAGMA user_version = 1' }]);
+      for (const key of imported) {
+        await storage.fs.rm(`${LEGACY}/${key}.json`).catch(() => undefined);
+      }
     }
   } finally {
     await db.close();
@@ -586,7 +585,7 @@ async function prepare(storage: Storage) {
 // `app:/data/lexy`, as rows: the garage's cars, the readings, the closure fold
 // and the choices.
 const LEGACY = 'app:/data/lexy';
-async function legacyRows(storage: Storage): Promise<SQLCommand[]> {
+async function legacyRows(storage: Storage, imported: string[]): Promise<SQLCommand[]> {
   // Read only the files there are: a fresh install has none.
   const present = new Set(await storage.fs.readdir(LEGACY).catch(() => [] as string[]));
   const read = async (key: string) => {
@@ -608,9 +607,15 @@ async function legacyRows(storage: Storage): Promise<SQLCommand[]> {
   const garage = await json('garage');
   arr(rec(garage.answer).cars).map(rec).filter(c => str(c.vin)).forEach((car, position) =>
     rows.push({ sql: 'INSERT OR REPLACE INTO cars VALUES (?, ?, ?, ?)', params: [str(garage.vin), str(car.vin), position, JSON.stringify(car)] }));
+  if (rows.length) {
+    imported.push('garage');
+  }
   for (const kind of READINGS) {
     const kept = await json(kind);
-    if (str(kept.vin) && kept.answer) rows.push({ sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [str(kept.vin), kind, JSON.stringify(kept.answer)] });
+    if (str(kept.vin) && kept.answer) {
+      rows.push({ sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [str(kept.vin), kind, JSON.stringify(kept.answer)] });
+      imported.push(kind);
+    }
   }
   const closures = await json('closures');
   for (const [i, row] of Object.values(rec(closures.rows)).map(rec).entries()) {
@@ -620,9 +625,15 @@ async function legacyRows(storage: Storage): Promise<SQLCommand[]> {
       params: [str(closures.vin), str(row.category), str(row.section), num(row.order ?? i), str(position.value) || null, position.value ? num(position.at) : null, str(lock.value) || null, lock.value ? num(lock.at) : null],
     });
   }
+  if (Object.keys(rec(closures.rows)).length) {
+    imported.push('closures');
+  }
   for (const key of ['maps', 'observe-cleared']) {
     const value = await read(key);
-    if (value !== null) rows.push({ sql: 'INSERT OR REPLACE INTO choices VALUES (?, ?)', params: [key, value] });
+    if (value !== null) {
+      rows.push({ sql: 'INSERT OR REPLACE INTO choices VALUES (?, ?)', params: [key, value] });
+      imported.push(key);
+    }
   }
   return rows;
 }
@@ -1171,25 +1182,7 @@ async function developerMode(on?: boolean): Promise<Result<'developerMode'>> {
 // --- Sources ---------------------------------------------------------------------
 
 export const sources: Sources = {
-  foregroundGrace: async (visibility): Promise<Result<'foregroundGrace'>> => {
-    const initial = !pageObserved;
-    pageObserved = true;
-    if (!initial && visibility === 'visible') {
-      if (typeof setTimeout === 'function') {
-        await new Promise<void>((resolve): void => { setTimeout(resolve, 1000); });
-      } else {
-        await wait(1000);
-      }
-    }
-    return { ok: true, status: 200, error: '' };
-  },
   session: (at) => session(requireStore(), at),
-  // A wait the host keeps (`wait`): how long an app-started refresh runs
-  // before Status's bar shows its spinner, and how long it shows it.
-  pause: async (ms) => {
-    await wait(ms);
-    return { ok: true, status: 200, error: '' };
-  },
   setDemoFailures: (on) => {
     demoServer.failing = on === true;
     return { ok: true, status: 200, error: '' };
@@ -1456,22 +1449,6 @@ async function observed(limit: number, clearedAt: number): Promise<Observed> {
   }
 }
 
-// A maps choice shows from the moment it is made, through every screen that
-// reads `mapsApp`, until an answer asked after it was saved has it. The
-// latest choice is the one that shows; an empty one clears it.
-export const overlay: Overlay = (source, _args, answer, writes) => {
-  if (source !== 'mapsApp') return undefined;
-  const mine = writes.filter(w => w.source === 'setMapsApp'), last = mine[mine.length - 1];
-  if (!last) return undefined;
-  const [provider] = last.args as [string];
-  const shown = answer as Result<'mapsApp'>;
-  if (last.answered) {
-    if (shown.provider === provider) return undefined;
-    last.keep();
-  }
-  return { ...shown, provider } as never;
-};
-
 export function installServices(store: Store, storage: Storage, module: NativeModule | null): void {
   secretStore = store;
   native = module;
@@ -1492,8 +1469,10 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     const memory = readSession();
     if (memory) {
       const state = JSON.parse(memory);
+      if (state.retries) {
+        restoreRetries(state.retries);
+      }
       sso = state.sso;
-      pageObserved = state.pageObserved;
       latestAt = state.latestAt;
       for (const [key, value] of state.cookies) {
         jar.set(key, value);
@@ -1504,7 +1483,19 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     try {
       return await source(...args);
     } finally {
-      replaceSession(JSON.stringify({ sso, cookies: [...jar], pageObserved, latestAt, demoCar, demoServer }));
+      const state = { sso, cookies: [...jar], latestAt, demoCar, demoServer };
+      const retries = retryState();
+      let encoded = JSON.stringify({ ...state, retries });
+      // Best-effort revocation must never crowd a new sign-in out of the 64 KiB carrier
+      while (retries.revocations.length && new TextEncoder().encode(encoded).length > 64 * 1024) {
+        const oldest = retries.revocations[0][1];
+        oldest.shift();
+        if (!oldest.length) {
+          retries.revocations.shift();
+        }
+        encoded = JSON.stringify({ ...state, retries });
+      }
+      replaceSession(encoded);
     }
   };
 }

@@ -7,7 +7,12 @@ import UIKit
 
 final class LexyModule: ExactModule {
     override class func location(for url: URL) -> String {
-        url.absoluteString == "lexy://developer" ? "exact3:///settings?developer=1" : super.location(for: url)
+        switch url.absoluteString {
+        case "lexy://developer", "lexy://settings?developer=1", "lexy://settings?developer=on":
+            return "exact3:///settings?developer=1"
+        default:
+            return super.location(for: url)
+        }
     }
 
     private lazy var presentation = Presentation(context: context)
@@ -34,12 +39,6 @@ final class LexyModule: ExactModule {
     }
 
     override func later(_ request: [String: Any], reply: ExactReply) {
-        if request["op"] as? String == "wait" {
-            let ms = (request["ms"] as? Double) ?? 0
-            if ms <= 0 { return reply.send([:]) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { reply.send([:]) }
-            return
-        }
         if request["op"] as? String == "observe" {
             reply.send(RouteClock.shared.report(limit: request["limit"] as? Int ?? 0))
             return

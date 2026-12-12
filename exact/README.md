@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` at `82bd7d13` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `lexy-ios` branch of `expo/exact3` pinned in [`ci/pins.sh`](ci/pins.sh) in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
@@ -18,9 +18,9 @@ bun exact.mjs ios
 bun exact.mjs device
 ```
 
-The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. The EAS `exact` profile builds that bundle with the engine pinned in `ci/pins.sh`, compiles the app icon and signs the archive with the Lexy ad hoc provisioning profile.
+The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. The local archive step compiles the app icon and signs the bundle with the Lexy ad hoc provisioning profile.
 
-On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
+On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
 
 UIKit adjusts the full-window scroller’s vertical insets. Explicit safe-area padding participates in layout where the screen reads it, including the map header.
 
@@ -30,7 +30,7 @@ Live sign-in and vehicle commands still need device verification. Native request
 
 `experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript compiled to `app.ibc`. The standalone `.ibx.ts` compiler requires explicit file extensions (`IBX1015`). Even with those paths, it fails to recognize the exported `OAuthError` class (`IBX1017`) and the destructured `subscriptions` binding (`IBX1024`).
 
-### Frame Health
+## Frame Health
 
 Lexy opts in with `"frame_health": {"mode": "core"}` in `lexy/app.json`. To compile it out, remove `frame_health` or set its mode to `"off"` and rebuild. This removes the menu, observer, chart, recorder and presentation probe.
 
@@ -38,13 +38,13 @@ On iOS 18 or later, tap with four fingers. Choose “Show Frame Health” for a 
 
 Choose “Record Frames” to record with or without the chart. On an unfolded Duo, scroll to the bottom of Status, overscroll and release. Use the same menu to stop. “Share Last Recording” exports the JSON file. “Copy Last Recording” can shorten a large report. Look for `status-scroll` in `motion.rows` and `bounce` in `byPhase`. A gap tagged `rate` can reflect the adaptive display rate. The Metal probe runs only on devices. The report contains UIKit update timings, revision application and a layer inventory. It omits the previous runtime’s journal and per-phase engine timings.
 
-## Exact on main
+## App structure
 
-Lexy's Exact app lives in [`lexy/`](lexy/) with native iOS and browser builds.
+Lexy's Exact app lives in [`lexy/`](lexy/) and targets iOS.
 It is separate from the Expo app at the repository root.
 
 Contract owns the screens, sign-in flow, vehicle state, commands, and refresh
-policy. TypeScript handles HTTP and response decoding; Exact's `@exact/oauth`
+policy. TypeScript handles HTTP and response decoding; the bundled [OAuth module](lexy/oauth/)
 keeps the Lexus session.
 The Swift module provides MapKit, geocoding, maps-app links, and haptics.
 
@@ -56,58 +56,17 @@ The Swift module provides MapKit, geocoding, maps-app links, and haptics.
 | `lexy/status.contract` | Status dashboard and remote controls |
 | `lexy/specs.contract` | Vehicle specifications and connected services |
 | `lexy/settings.contract` | Settings and vehicle name |
-| `lexy/developer.contract` | Developer tools, Observe metrics and the session log |
+| `lexy/developer.contract` | Developer tools, local timings and the session log |
 | `lexy/map.contract` | Last Parked sheet |
-| `lexy/app.ts` | I/O and response decoding |
+| `lexy/app.ts` | Ibex entry points and grants |
+| `lexy/data.ts` | Session state, requests, caching and response decoding |
+| `lexy/services.ts` | Keychain, SQLite, HTTP and UIKit calls |
 | `lexy/demo.ts` | Local demo server and sign-in previews |
 | `lexy/modules/apple/Lexy.swift` | Native module |
 
-## Build
+## Demo and checks
 
-Use the Bun and Exact revisions in [`ci/pins.sh`](ci/pins.sh), the Rust toolchain
-in [`lexy/rust-toolchain.toml`](lexy/rust-toolchain.toml), and Xcode 27.1 release.
-Exact and Lexy must be sibling checkouts: the app's Cargo paths point to
-`../../../exact`. The build uses Exact's pinned Hermes bundles.
-Run `bun install --frozen-lockfile` in the Exact checkout first, then in
-`exact/lexy`, which resolves `@exact/oauth` from that checkout; run it there
-again after the Exact checkout changes.
-
-Build a simulator app without installing or launching it:
-
-```sh
-cd exact/lexy
-DEVELOPER_DIR=/Applications/Xcode-27.1.app/Contents/Developer \
-  RUSTC_WRAPPER= bun exact.mjs ios --no-install
-```
-
-Use an iPhone Duo simulator with iOS 27.1. Other iPhones use iOS 27.0 or newer;
-the 27.1 runtime supports only Duo. `--sim` selects a simulator when running
-or driving the app.
-
-The local `exact.mjs` supports `ios`, `mac`, `web`, `web-build`, and `update`.
-For other commands, call the pinned checkout's CLI from `exact/lexy`:
-
-```sh
-RUSTC_WRAPPER= bun ../../../exact/scripts/exact.mjs contract build app.contract --json --errors-only
-RUSTC_WRAPPER= bun ../../../exact/scripts/exact.mjs contract types --check app.contract
-```
-
-## Demo and inspection
-
-Lexy enables Exact's bounded frame-health counters from launch in development
-and release builds (`frame_health.mode` is `"core"` in `lexy/app.json`). On iOS,
-open the four-finger developer menu and choose **Frame Health** to show the
-card. Its Details and Share controls expose the readings; closing the card
-leaves the core counters enabled. Rebuild the native app after changing this
-policy.
-
-The same menu's **Record Frames** records every frame until it is chosen again,
-including each scroll's drag and glide, and shares the trace. A device build
-links only the Exact features the app calls, and Lexy calls no recording, so
-`lexy/app.json` links it by name (`"link": ["traces"]`); without that, ad hoc
-builds have no Record Frames.
-
-"Explore the Demo" uses a local Lexus server, so no account or remote vehicle
+"Try Demo" uses a local Lexus server, so no account or remote vehicle
 is needed. Vehicle reads take about a second; commands take about three seconds
 to appear in the next vehicle report. This exercises loading and reconciliation.
 Its access tokens last an hour of the app's clock, after which its gateway
@@ -119,50 +78,9 @@ The Login Flow developer tool also uses local responses.
 In the simulated sign-in flow, any email and password are accepted except the
 password `wrong`. Any code except `000000` is accepted.
 
-Drive the app with Exact's agent from `exact/lexy`:
-
-```sh
-EXACT_APP_DIR="$PWD" RUSTC_WRAPPER= bun ../../../exact/scripts/agent.mjs ios tree
-```
-
-Use `testId` values to target controls. Use platform touch delivery when verifying
-native hit testing or gestures; invoking an authored handler alone does not
-establish that the native control receives a tap.
-
-## Checks
-
-Run these from the repository root. The checks use a fake network and in-memory
-storage; persistence checks execute real SQLite statements:
-
-```sh
-bun exact/lexy/auth.check.ts
-bun exact/lexy/session.check.ts
-bun exact/lexy/session-log.check.ts
-bun exact/lexy/data-flow.check.ts
-bun exact/lexy/closures.check.ts
-bun exact/lexy/maps-preference.check.ts
-bun exact/lexy/independent-reads.check.ts
-bun exact/lexy/demo.check.ts
-```
-
-They cover sign-in and preview isolation, token refresh and sign-out, the session log, demo mode, malformed responses, sparse closure
+The checks cover sign-in and preview isolation, token refresh and sign-out, the session log, demo mode, malformed responses, sparse closure
 snapshots, maps preferences, and concurrent reads. Screen specs live in
 [`../specs/`](../specs/); `specs/mirror.test.ts` checks their route coverage.
-
-The sign-in check drives Login Flow's mock tree and the demo, so it sends no Lexus requests. Build the macOS development app first (`bun exact.mjs mac` in `exact/lexy`), then run `bun exact/lexy/sign-in.check.ts` from the repository root. It checks that the screen a step leaves keeps its disabled controls and its spinner while it slides away, then turns idle; that Resend Code shows its notice where the code comes without a method choice; that a refused password or code enables the controls again at once; that a sign-in reads the climate settings again after it asks the car to report; and that a climate change saved before then shows over the older reading and is let go once that read lands.
-
-The screen checks use the real Status and Performance components with fixture data and no Lexus requests, and drive the app's demo. Build the iOS development app first, then run `EXACT_SIM=<test-simulator-udid> bun exact/lexy/screens.check.ts` from the repository root. The checks cover disabled remote controls, a climate error waiting behind a command confirmation, loading and error messages, the phone and unfolded Performance lists, row identity when a launch mark arrives earlier than an existing mark, the developer panes' safe areas and header collapse, that UIKit gives no scroller a sideways range (every one scrolls only down, and on an unfolded iPhone Duo the tab bar's side rail must not become a sideways inset), and when the offline and refresh warnings appear. On an iPhone Duo the run first opens the hinge, because UIKit arranges the panes from the physical window scene, and the developer-pane check covers the unfolded panes; name another iPhone in `EXACT_PHONE_SIM` to check the phone width as well, where the large title collapses.
-
-The Performance screen is UIKit's inset grouped list, whose cells draw each section's card and resize with the window as a fold animates it. Exact builds such a list whole, so every metric's row exists while the screen is open. The [Performance list benchmark](test-support/performance-list-benchmark.json) measured that cost for a plain list: it compares an eager list with a viewport list on an iOS 27.1 Duo simulator at 390×844 with 200 navigation metrics. It uses one warm-up pair and five alternating measured pairs. Values are medians with interquartile ranges in parentheses.
-
-| Metric | Eager list | Viewport list |
-| --- | --- | --- |
-| Open time (ms) | 260 (250–305) | 111 (106–132) |
-| Process CPU time (ms) | 260 (220–260) | 60 (60–80) |
-| Resident-memory growth (MiB) | 60.2 (59.8–60.3) | 35.9 (34.8–36.0) |
-| Navigation rows constructed for the first viewport and preload | 200 | 17 |
-
-CPU measurements have 10 ms resolution. Recorded one-minute load averages span 166–207. The artifact identifies the source revisions; these fixture results do not establish current-build timings, phone timings or render-server memory use.
 
 ## Runtime rules
 
@@ -176,7 +94,7 @@ CPU measurements have 10 ms resolution. Recorded one-minute load averages span 1
   launch, a return to the app and a pull. A refresh that asks the car to
   report reads them once it has asked. The polls that confirm a lock read
   only the status.
-- Exact's `@exact/oauth` keeps the Lexus session (Exact LLP 1146 D5, D8, D9).
+- Lexy's OAuth module keeps the Lexus session (Exact LLP 1146 D5, D8, D9).
   Lexy answers the sign-in tree with its own screens and sends the
   authorization request with the tree's SSO token. The package exchanges the
   code with PKCE, checks the ID token, and renews the access token one refresh
@@ -210,40 +128,16 @@ CPU measurements have 10 ms resolution. Recorded one-minute load averages span 1
 - Responses must match Contract's declared shapes. Keep decoding at the I/O
   boundary and state decisions in Contract.
 
-## Device builds
+## Local device builds
 
-The simulator app uses `app.ide.lexy.exact`. Ad hoc device builds use
-`app.ide.lexy` and install over the Expo app. Set both `app.json`'s `app.id` and
-`app.ts`'s `appId` in the build's checkout, and use a newer build number than the
-installed version.
-Regenerate `exact-version.contract` so Settings shows the matching version and
-Exact revision.
-
-With an ad hoc distribution identity and provisioning profile available:
+Run the following from the repository root with the pinned Bun on `PATH`, Rust and Xcode installed, and the distribution identity available in the unlocked signing keychain. Set `EXACT_IDENTITY` to the identity fingerprint, `EXACT_PROFILE` to the ad hoc provisioning profile path and `EXACT_CI_BUILD_NUMBER` to a build number newer than the installed app.
 
 ```sh
-EXACT_VERSION=1.0.1 EXACT_BUILD_NUMBER=<build-number> \
-  EXACT_IDENTITY=<certificate-sha1> EXACT_PROFILE=<profile-path> \
-  EXACT_UPDATE_GENESIS=1 bun exact.mjs ios --device --archive Lexy.ipa
+bash exact/ci/ios.sh toolchain
+bash exact/ci/ios.sh deps
+bash exact/ci/ios.sh archive
 ```
 
-Because `app.json` names an iOS update store, Exact archives the app only for an
-update stream: `EXACT_UPDATE_GENESIS=1` starts a new one, as the Expo build does.
+The first two phases prepare the toolchain and pinned checkout. Repeat the dependency phase when the pin changes. The archive phase writes [`Lexy.ipa`](lexy/dist/Lexy.ipa) for `app.ide.lexy`. It installs over the Expo app. The simulator has a separate container.
 
-Serve the IPA and its installation manifest over HTTPS. Fetch signing credentials
-through EAS credentials; never put private signing material in the repository.
-
-EAS's `exact` profile runs [`.eas/build/exact.yml`](../.eas/build/exact.yml) through
-[`ci/ios.sh`](ci/ios.sh). The manual workflow builds the pinned Exact revision,
-provisions Hermes, signs with the ad hoc credentials, and produces the IPA as
-its build artifact, which the build's page on expo.dev installs on the
-registered devices:
-
-```sh
-eas workflow:run .eas/workflows/build-exact.yml
-```
-
-For a local CI-style build, run `ci/ios.sh` phases `toolchain`, `deps`, `hermes`,
-and `archive` from this directory, supplying `EXACT_IDENTITY` and `EXACT_PROFILE`
-for signing and `EXACT_UPDATE_GENESIS=1`. The script lists the remaining phases
-and their inputs.
+The older Cargo targets, macOS driver and browser fixtures use Exact 2. They are outside the Exact3 iOS build and check commands above.

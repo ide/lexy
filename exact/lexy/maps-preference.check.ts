@@ -1,7 +1,7 @@
 // bun exact/lexy/maps-preference.check.ts
 import { strict as assert } from 'node:assert';
-import { answer, overlay } from './check-sources';
-import type { NativeModule, Result, SQLCommand, SQLValue, Write } from './app.contract.d.ts';
+import { answer } from './check-sources';
+import type { NativeModule, Result, SQLCommand, SQLValue } from './app.contract.d.ts';
 import { memoryStorage, memoryStore } from './check-support';
 
 const timeout = setTimeout((): never => { throw new Error('Maps preference check did not finish within 5 seconds'); }, 5_000);
@@ -49,8 +49,6 @@ assert.equal(initial.provider, '');
 const first = answer('setMapsApp', ['google'], store, storage, installed);
 await entered.promise;
 assert.equal(saved(), null);
-const pending: Write = { id: 1, mutation: 'mapsChosen', source: 'setMapsApp', args: ['google'], answered: false, keep: (): void => {} };
-assert.equal(overlay('mapsApp', [0], initial, [pending])?.provider, 'google');
 const duringWrite = answer('mapsApp', [0], store, storage, null);
 released.resolve();
 assert.equal((await first).provider, 'google');
@@ -97,4 +95,4 @@ assert.equal(saved(), 'waze');
 assert.equal((await answer('mapsApp', [0], store, storage, installed)).provider, 'waze');
 clearTimeout(timeout);
 database.close();
-console.log('PASS: optimistic maps choice, serialized reads, write failures, probe availability, removal, and sign-out');
+console.log('PASS: serialized reads, write failures, probe availability, removal, and sign-out');

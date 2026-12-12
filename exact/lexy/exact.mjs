@@ -38,8 +38,8 @@ if (command === 'check') {
   }
 }
 if (command === 'ios' || command === 'device') {
-  const target = command === 'ios' ? ['simulator'] : ['device', 'core'];
-  const report = run(tool('exact-apple-tool'), ['build', ...target, '--app', resolve(app, 'app.contract')], exact, true);
+  const target = command === 'ios' ? 'simulator' : 'device';
+  const report = run(tool('exact-apple-tool'), ['build', target, 'core', '--app', resolve(app, 'app.contract')], exact, true);
   const { bundle } = JSON.parse(report).result;
   const plist = resolve(bundle, 'Info.plist');
   const set = (key, type, value) => run('plutil', ['-replace', key, type, value, plist]);

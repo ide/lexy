@@ -183,28 +183,6 @@ assert.deepEqual(sessionEvents(l), kept, 'a diagnostic pushed out a session even
 assert.deepEqual([l.events.filter(e => e.kind === 'vehicle state').length, l.events[0].at - now], [100, 4149], 'the log keeps the newest 100 diagnostics');
 console.log('the log keeps the newest 100 diagnostics apart from the session events');
 
-const originalTimeout = globalThis.setTimeout;
-const waits: number[] = [];
-let release: (() => void) | undefined;
-globalThis.setTimeout = ((callback: () => void, ms: number): ReturnType<typeof setTimeout> => {
-  waits.push(ms);
-  release = callback;
-  return 0 as unknown as ReturnType<typeof setTimeout>;
-}) as typeof setTimeout;
-try {
-  await answer('foregroundGrace', ['visible'], store, storage, null);
-  await answer('foregroundGrace', ['hidden'], store, storage, null);
-  assert.deepEqual(waits, [], 'Cold launch and backgrounding add no delay');
-  const resumed = answer('foregroundGrace', ['visible'], store, storage, null);
-  assert.deepEqual(waits, [1000], 'Returning to the foreground starts the connectivity grace');
-  assert(release);
-  release();
-  await resumed;
-} finally {
-  globalThis.setTimeout = originalTimeout;
-}
-console.log('connectivity grace waits on a background return without adding a cold-launch delay');
-
 let clockRead = 0;
 let failObserve = false;
 let hasClock = true;

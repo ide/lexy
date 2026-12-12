@@ -76,7 +76,11 @@ routes nav:
 component Lexy:
   resource time = exactTime() as shape Time
   resource page = exactPage() as shape Page
-  resource foregroundGrace = foregroundGrace(page.visibilityState) as shape Done
+  state offlineReady = true
+  task hidden when page.visibilityState != "visible":
+    after(1, hideOffline)
+  task foregroundGrace when page.visibilityState == "visible" && !offlineReady:
+    after(1000, allowOffline)
   resource viewport = exactViewport() as shape Viewport
   derive fold = foldOf(viewport)
   derive wide = viewport.width >= 700 || fold == "across"
@@ -198,17 +202,16 @@ component Lexy:
   // A refresh the app started on its own (launch, resume): the only kind
   // announced on screen (use-vehicle-auto-refresh.ts useIsAutoRefreshing).
   state autoRefresh = false
-  // An app-started refresh still running (`updating`), and whether it has
-  // run a second and a half (`waited`, sent as it starts, answers then): the
-  // Status bar shows the refresh only after that, so a quick refresh (the demo's
-  // take a second) never shows it, and then for at least two seconds (`held`),
-  // long enough to read, so one that ends just past it never flashes it. Waits
-  // app.ts keeps, not a timer here: a runner timer fires every beat it missed
-  // in the background.
+  // Keep both deadlines independent of the queue that runs vehicle requests
   derive updating = autoRefresh && (pending(status) || pending(garage) || pending(primed))
   state updatingSlow = false
-  mutation waited as shape Done then afterWait
-  mutation held as shape Done
+  state holdSpinner = false
+  task slowRefresh when updating:
+    after(1500, showRefresh)
+  task minimumDuration when holdSpinner:
+    after(2000, releaseRefresh)
+  task refreshFinished when updatingSlow && !updating && !holdSpinner:
+    after(1, hideRefresh)
   // Show the pull spinner only for requests started by that pull
   state pulling = false
   // Keep refresh inputs in `with` so cached answers retain stable identities
@@ -269,6 +272,10 @@ component Lexy:
   state mapsTried = ""
   resource mapsApp = mapsApp() with mapsRev as shape MapsApp
   mutation mapsChosen as shape MapsApp refreshes mapsApp
+  state requestedMaps = ""
+  derive savedMaps = match mapsChosen { case some(choice) => choice.provider, case none => mapsApp.provider }
+  derive mapsProvider = pending(mapsChosen) ? requestedMaps : (pending(mapsApp) ? savedMaps : mapsApp.provider)
+  derive shownMaps = MapsApp(provider=mapsProvider, apple=mapsApp.apple, google=mapsApp.google, waze=mapsApp.waze)
   // Developer Tools and Try Demo show only in developer mode, on this device
   // (in this browser, on the web)
   resource developer = developerMode() as shape DeveloperMode
@@ -390,7 +397,7 @@ component Lexy:
   // otherwise (a pull shows its own spinner; a web page's load is the fetch the
   // person asked for). Nothing before there is data, or signed out. Before
   // the first tick, the time is the launch's, so the first frame has it.
-  derive refreshShown = account.signedIn && shownGarage.car.vin != "" && updatingSlow && (updating || pending(held)) && !pulling && page.navigationType == ""
+  derive refreshShown = account.signedIn && shownGarage.car.vin != "" && updatingSlow && !pulling && page.navigationType == ""
   // Login Flow: the scenario the sign-in machine plays against a mock tree
   // while its screen is open ("" is the real sign-in), and whether it ended
   // signed in.
@@ -402,6 +409,14 @@ component Lexy:
   state renameError = ""
   mutation renamed as shape Done then afterRename
 
+  // Any authorized call can end the session. Read Keychain once the batch settles.
+  derive readingVehicle = pending(garage) || pending(status) || pending(tires) || pending(engine) || pending(spec) || pending(services) || pending(climateRead)
+  derive writingVehicle = pending(sent) || pending(primed) || pending(lockPrimed) || pending(renamed) || pending(climateSaved)
+  task checkSession when account.signedIn && !readingVehicle && !writingVehicle:
+    after(1, readSession)
+  action readSession:
+    refresh account
+
   action start:
     // An action reads the state it started with, so this is the time
     // itself, not `clock` (still 0 here). The launch's asks need nothing
@@ -410,18 +425,22 @@ component Lexy:
     lastTick = time.epochAtZero + performanceNow()
     launchEpoch = time.epochAtZero
     autoRefresh = account.signedIn && car.vin != ""
-    updatingSlow = false
-    if account.signedIn && car.vin != "":
-      send waited = pause(1500)
     // resume-refresh.ts at launch: a kept status past fifteen minutes old
     // asks the car to report (the launch's own re-read covers the rest).
     // The first tick sends it, once the data module can.
     primeOnLaunch = account.signedIn && car.vin != "" && status.fetchedMs > 0 && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000
 
-  action afterWait:
-    updatingSlow = updating
-    if updating:
-      send held = pause(2000)
+  action showRefresh:
+    updatingSlow = true
+    holdSpinner = true
+  action releaseRefresh:
+    holdSpinner = false
+  action hideRefresh:
+    updatingSlow = false
+  action hideOffline:
+    offlineReady = false
+  action allowOffline:
+    offlineReady = true
 
   // An action reads the state it started with: `clock` below is the previous
   // tick's until this action commits, so the notice timeout reads the time
@@ -480,7 +499,6 @@ component Lexy:
     if primeLaunch:
       primeOnLaunch = false
       autoRefresh = true
-      updatingSlow = false
       lastPrimeAt = time.epochAtZero + performanceNow()
     // resume-refresh.ts: back from the background, data
     // under a minute old stays; older is re-read; past fifteen minutes the
@@ -492,19 +510,15 @@ component Lexy:
       if primeResume:
         lastPrimeAt = time.epochAtZero + performanceNow()
         autoRefresh = true
-        updatingSlow = false
       else:
         if rereads:
           autoRefresh = true
-          updatingSlow = false
           statusRev = nextStatusRev
           statusAt = time.epochAtZero + performanceNow()
           climateRev = climateRev + 1
     // Back from the background: maps apps may have come or gone.
     if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && page.visibilityState == "visible":
       mapsRev = mapsRev + 1
-    // One send of each, from the conditions above (LLP 1016 D5): asking
-    // the car to report, and the wait before Status shows the refresh.
     if primeSignIn:
       primeOnSignIn = false
       lastPrimeAt = time.epochAtZero + performanceNow()
@@ -512,8 +526,6 @@ component Lexy:
       send lockPrimed = prime(car, time.epochAtZero + performanceNow())
     if primeLaunch || primeResume || primeSignIn:
       send primed = prime(car, time.epochAtZero + performanceNow())
-    if primeLaunch || rereads:
-      send waited = pause(1500)
     clock = time.epochAtZero + performanceNow()
     // Seen hidden at this tick: the next tick that sees the page again is
     // a return to the foreground, however the clock moved meanwhile (a
@@ -1005,8 +1017,10 @@ component Lexy:
       showModal(`open-failed-${entryOf(nav, "map")}`)
   action pickAndOpen(provider: string):
     openIn(provider)
+    requestedMaps = provider
     send mapsChosen = setMapsApp(provider)
   action chooseMaps(provider: string):
+    requestedMaps = provider
     send mapsChosen = setMapsApp(provider)
   action manageSubscriptions:
     send felt = feel("impact-light")
@@ -1069,6 +1083,7 @@ component Lexy:
   action chooseDataState(kind: string):
     dataState = kind
   action clearMaps:
+    requestedMaps = ""
     send mapsChosen = setMapsApp("")
   action resetPreview:
     startOver()
@@ -1094,7 +1109,7 @@ component Lexy:
     if previewScenario != "" && name != "settings":
       resetPreview()
       previewScenario = ""
-      nav = select(go(nav, "/settings"), name)
+      nav = select(open(nav, "/settings"), name)
     else:
       nav = select(nav, name)
     if name == "settings":
@@ -1239,7 +1254,7 @@ component Lexy:
                           image "symbol:icon.wrench.and.screwdriver"
                   if e.name == "status":
                     StatusScreen(
-                      offlineReady=!pending(foregroundGrace),
+                      offlineReady=offlineReady,
                       warning=warning,
                       warningsVisible=(page.visibilityState == "visible" && top(nav).name == "status"),
                       warningConfirmation=warningConfirmation,
@@ -1296,8 +1311,8 @@ component Lexy:
                       status=status,
                       name=carName,
                       address=address.line,
-                      provider=mapsResolved(mapsApp),
-                      apps=mapsApp,
+                      provider=mapsResolved(shownMaps),
+                      apps=shownMaps,
                       opening=pending(opened),
                       error=openError,
                       open=openIn,
@@ -1308,7 +1323,7 @@ component Lexy:
                     )
                   if e.name == "specs":
                     SpecsScreen(
-                      offlineReady=!pending(foregroundGrace),
+                      offlineReady=offlineReady,
                       warning=specsWarned,
                       warningsVisible=(page.visibilityState == "visible" && top(nav).name == "specs"),
                       warningConfirmation=warningConfirmation,
@@ -1344,8 +1359,8 @@ component Lexy:
                       demo=account.demo,
                       demoFailing=demoFailing,
                       setDemoFailing=setDemoFailing,
-                      provider=mapsApp.provider,
-                      apps=mapsApp,
+                      provider=mapsProvider,
+                      apps=shownMaps,
                       version=appVersion(),
                       editName=editName,
                       chooseMaps=chooseMaps,
@@ -1366,8 +1381,8 @@ component Lexy:
                     DataStateScreen(
                       current=dataState,
                       choose=chooseDataState,
-                      apps=mapsApp,
-                      provider=mapsApp.provider,
+                      apps=shownMaps,
+                      provider=mapsProvider,
                       clearMaps=clearMaps
                     )
                   if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":

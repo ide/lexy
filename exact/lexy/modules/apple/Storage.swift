@@ -118,17 +118,19 @@ enum LexyStorage {
             let files = manager.fileExists(atPath: folder.path)
                 ? try manager.contentsOfDirectory(atPath: folder.path) : []
             return try JSONEncoder().encode(files)
-        case "legacy.read" where path.hasPrefix(base + "/"):
+        case "legacy.read" where path.hasPrefix(base + "/"), "legacy.remove" where path.hasPrefix(base + "/"):
             let file = String(path.dropFirst(base.count + 1))
             guard file.hasSuffix(".json"), !file.contains("/"), !file.utf8.contains(0) else { throw failure() }
             let url = folder.appending(component: file)
             let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values.isRegularFile == true, values.isSymbolicLink != true else { throw failure() }
+            if operation == "legacy.remove" {
+                let names = ["garage", "status", "tires", "engine", "spec", "services", "climate", "closures", "maps", "observe-cleared"]
+                guard names.contains(String(file.dropLast(5))) else { throw failure() }
+                try manager.removeItem(at: url)
+                return Data()
+            }
             return try JSONEncoder().encode(Array(Data(contentsOf: url)))
-        case "legacy.remove" where path == base:
-            // Remove only an empty directory. A failed read must leave the original files recoverable.
-            if manager.fileExists(atPath: folder.path) { _ = rmdir(folder.path) }
-            return Data()
         default: throw failure()
         }
     }

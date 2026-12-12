@@ -169,6 +169,7 @@ export class OAuthError extends Error {
 
 /** The store as an app's sources receive it. */
 export interface OAuthStore {
+  beginRefresh?(): () => void;
   get(name: string): string | null;
   set(name: string, value: string): void;
   forget(name: string): void;
@@ -275,6 +276,20 @@ const refusedFresh = new Map<string, { token: string; at: number }>();
 // By session key, its events still to be heard, in the order they happened across every provider made for the key,
 // though a print is made asynchronously
 const logged = new Map<string, Promise<unknown>>();
+
+// Only settled retry state crosses Ibex calls. Keep credentials in session memory.
+export function retryState(): { refused: [string, { token: string; at: number }][]; revocations: [string, Kept[]][] } {
+  return { refused: [...refusedFresh], revocations: [...unrevoked] };
+}
+
+export function restoreRetries(state: ReturnType<typeof retryState>): void {
+  for (const [key, refusal] of state.refused) {
+    refusedFresh.set(key, refusal);
+  }
+  for (const [key, sessions] of state.revocations) {
+    unrevoked.set(key, sessions);
+  }
+}
 
 export function oauth(config: OAuthConfig): OAuthProvider {
   if (!config.clientId) throw new TypeError('oauth: clientId is required');
@@ -511,10 +526,19 @@ export function oauth(config: OAuthConfig): OAuthProvider {
   // error the package did not decide on, such as a failed store write, still
   // throws inside the work.
   const refresh = async (store: OAuthStore, seen: Kept): Promise<Kept> => {
-    const outcome = await exclusive(store, () => renew(store, seen).catch((e: unknown) => {
-      if (e instanceof OAuthError) return e;
-      throw e;
-    }));
+    const outcome = await exclusive(store, async (): Promise<Kept | OAuthError> => {
+      const finish = store.beginRefresh?.();
+      try {
+        return await renew(store, seen);
+      } catch (e) {
+        if (e instanceof OAuthError) {
+          return e;
+        }
+        throw e;
+      } finally {
+        finish?.();
+      }
+    });
     if (outcome instanceof OAuthError) throw outcome;
     return outcome;
   };
@@ -698,7 +722,10 @@ export function oauth(config: OAuthConfig): OAuthProvider {
 
       const owed = unrevoked.get(config.key) ?? [];
       const token = (session: Kept): string | undefined => session.refreshToken ?? session.accessToken;
-      if (active && token(active) && !owed.some(session => token(session) === token(active))) owed.push(active);
+      if (active && token(active) && !owed.some(session => token(session) === token(active))) {
+        const credential = active.refreshToken ? { refreshToken: active.refreshToken } : { accessToken: active.accessToken };
+        owed.push({ ...credential, revocationEndpoint: active.revocationEndpoint });
+      }
       if (owed.length) unrevoked.set(config.key, owed);
       while (owed.length) {
         const last = owed.slice(-1)[0], endpoint = last.revocationEndpoint;

@@ -253,7 +253,7 @@ export type Wait = (ms: number) => Promise<void>;
 // error paths and the state it restores can be tried. Reads still answer.
 // `tokens`: the origin of demo-tokens.ts, which a launch at
 // `/settings?developer=on&demoTokens=<origin>` names; "" answers refreshes here.
-export const demoServer = { failing: false, tokens: '' };
+export const demoServer = { failing: false, tokens: '', climate, spent: [] as string[] };
 const failure = () => reply(500, { message: 'The demo server is simulating an error.' });
 
 // Lexus rotates refresh tokens (docs/authentication.md): a refresh spends the
@@ -261,7 +261,7 @@ const failure = () => reply(500, { message: 'The demo server is simulating an er
 // app out. The demo refuses only what this process saw spent, so a session
 // kept across launches still refreshes. A refresh takes a round trip, as the
 // app's other answers can move on while one is out.
-const spentRefreshTokens = new Set<string>();
+
 
 async function refresh(url: string, init: RequestInit, at: number, wait: Wait): Promise<Response> {
   // Over HTTP when demo-tokens.ts answers: then the refresh is a request the
@@ -281,10 +281,14 @@ async function refresh(url: string, init: RequestInit, at: number, wait: Wait): 
 // the next tokens, the sent one spent
 export function rotate(url: string, form: URLSearchParams, at: number): Response {
   const refreshToken = form.get('refresh_token') ?? '';
-  if (spentRefreshTokens.has(refreshToken)) {
+  if (demoServer.spent.includes(refreshToken)) {
     return reply(400, { error: 'invalid_grant', error_description: 'The demo refresh token was already used.' });
   }
-  spentRefreshTokens.add(refreshToken);
+  // Keep the replay window bounded in the carrier, which also holds sign-in state
+  demoServer.spent.push(refreshToken);
+  if (demoServer.spent.length > 128) {
+    demoServer.spent.shift();
+  }
   // Continue the spent token's chain, so no launch issues a token an
   // earlier one spent
   const [, chain, count] = /^demo-refresh-(.+)-(\d+)$/.exec(refreshToken) ?? [];
@@ -322,9 +326,9 @@ export async function demoFetch(url: string, init: RequestInit, at: number, wait
   if (path === '/v1/remote/route/climate-settings') {
     if (init.method === 'PUT') {
       if (demoServer.failing) return failure();
-      Object.assign(climate, body);
+      Object.assign(demoServer.climate, body);
     }
-    return reply(200, { payload: climate });
+    return reply(200, { payload: demoServer.climate });
   }
   if (path === '/v1/remote/route/command') {
     if (demoServer.failing) return failure();

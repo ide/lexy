@@ -22,6 +22,13 @@ export const bundledModule: NativeModule = {
 };
 
 export const sessionStore: OAuthStore = {
+  beginRefresh(): () => void {
+    const id = crypto.randomUUID();
+    nativeRequest({ op: 'begin-refresh', id });
+    return (): void => {
+      nativeRequest({ op: 'end-refresh', id });
+    };
+  },
   get(name: string): string | null {
     const value: unknown = JSON.parse(__exact_turn_host('secret.get', JSON.stringify({ name })));
     if (value === null || typeof value === 'string') {
