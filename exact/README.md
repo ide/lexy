@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` at `23a5ff2d` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `lexy-ios` branch of `expo/exact3` at `2485ef68` in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
