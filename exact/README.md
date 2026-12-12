@@ -26,7 +26,7 @@ UIKit adjusts the full-window scroller’s vertical insets. Explicit safe-area p
 
 Performance shows the time from process start or a route change reaching UIKit to the next display link callback. The launch median uses the samples available from the past week. The device keeps up to 200 recent samples. Clear hides the samples recorded so far. These timings do not establish presentation time or time to interactivity. There is no upload to Observe.
 
-Live sign-in and vehicle commands still need device verification. Native requests share a serial queue. Long presses copy a whole value. The app runs its bundled plan. Enabling updates requires a signed Exact3 root and compatible metadata in `lexy/delivery.json`. The Exact update key in `app.json` alone cannot establish that root.
+Live sign-in and vehicle commands still need device verification. The initial status, tire, climate and supported engine reads start together over HTTPS. Ibex processes their answers in order. Other native calls share the same serial queue. Long presses copy a whole value. The app runs its bundled plan. Enabling updates requires a signed Exact3 root and compatible metadata in `lexy/delivery.json`. The Exact update key in `app.json` alone cannot establish that root.
 
 `experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript compiled to `app.ibc`. The standalone `.ibx.ts` compiler requires explicit file extensions (`IBX1015`). Even with those paths, it fails to recognize the exported `OAuthError` class (`IBX1017`) and the destructured `subscriptions` binding (`IBX1024`).
 

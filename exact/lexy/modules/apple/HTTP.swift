@@ -7,6 +7,8 @@ enum LexyHTTP {
         let headers: [[String]]
         let body: String?
         let timeout: Int
+        let group: UUID?
+        let start: [URL]?
 
         func checked() throws -> URLRequest {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
@@ -40,12 +42,77 @@ enum LexyHTTP {
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
         configuration.timeoutIntervalForResource = request.timeoutInterval
+        if let group = input.group {
+            let urls = input.start ?? []
+            guard input.method == "GET", input.body == nil, input.url.host == "onecdn.telematicsct.com",
+                  urls.count <= 3, urls.allSatisfy({ $0.scheme == "https" && $0.host == input.url.host
+                      && $0.user == nil && $0.password == nil && $0.port == nil }) else {
+                throw failure("Invalid vehicle read group. Use GET on the same Lexus API host.")
+            }
+            if !urls.isEmpty {
+                reads.start(group, request, urls, configuration)
+            } else if let pending = reads.take(group, request) {
+                return try pending.receive()
+            }
+        }
+        return try Pending(request, configuration).receive()
+    }
+
+    private static let reads = InitialReads()
+
+    // Each Ibex session supplies a random group. Consume a reply once, only for the same
+    // vehicle and credentials. Expire unclaimed replies even if the screen closes.
+    private final class InitialReads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var groups: [UUID: [URL: Pending]] = [:]
+
+        func start(_ group: UUID, _ request: URLRequest, _ urls: [URL], _ configuration: URLSessionConfiguration) {
+            var pending: [URL: Pending] = [:]
+            for url in Set(urls) {
+                var next = request
+                next.url = url
+                next.setValue(UUID().uuidString, forHTTPHeaderField: "X-CorrelationID")
+                pending[url] = Pending(next, configuration)
+            }
+            lock.withLock { groups[group] = pending }
+            DispatchQueue.global().asyncAfter(deadline: .now() + request.timeoutInterval) { [self] in
+                lock.withLock { groups[group] = nil }
+            }
+        }
+
+        func take(_ group: UUID, _ request: URLRequest) -> Pending? {
+            guard let url = request.url else { return nil }
+            let pending = lock.withLock { groups[group]?.removeValue(forKey: url) }
+            guard let pending, pending.matches(request) else { return nil }
+            return pending
+        }
+    }
+
+    private final class Pending {
+        let request: URLRequest
         let transfer = Transfer()
-        let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let task = session.dataTask(with: request)
-        task.resume()
-        return try transfer.receive(timeout: input.timeout)
+        let deadline: DispatchTime
+        let session: URLSession
+
+        init(_ request: URLRequest, _ configuration: URLSessionConfiguration) {
+            self.request = request
+            deadline = .now() + request.timeoutInterval
+            session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
+            session.dataTask(with: request).resume()
+        }
+
+        deinit { session.invalidateAndCancel() }
+
+        func matches(_ other: URLRequest) -> Bool {
+            func headers(_ request: URLRequest) -> [String: String] {
+                (request.allHTTPHeaderFields ?? [:]).filter { $0.key.lowercased() != "x-correlationid" }
+            }
+            return deadline > .now() && headers(request) == headers(other)
+        }
+
+        func receive() throws -> Data {
+            try transfer.receive(until: deadline)
+        }
     }
 
     static func failure(_ message: String) -> NSError {
@@ -82,8 +149,8 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         ready.signal()
     }
 
-    func receive(timeout: Int) throws -> Data {
-        guard ready.wait(timeout: .now() + .milliseconds(timeout)) == .success else {
+    func receive(until deadline: DispatchTime) throws -> Data {
+        guard ready.wait(timeout: deadline) == .success else {
             throw URLError(.timedOut)
         }
         if let failure { throw failure }

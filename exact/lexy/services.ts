@@ -102,7 +102,7 @@ export function replaceSession(value: string): void {
   __exact_turn_host('session.replace', value);
 }
 
-export async function requestHTTP(url: string, init: RequestInit): Promise<Response> {
+export async function requestHTTP(url: string, init: RequestInit, reads?: { group: string; start: string[] }): Promise<Response> {
   if (typeof __exact_turn_host !== 'function') {
     return fetch(url, init);
   }
@@ -119,6 +119,7 @@ export async function requestHTTP(url: string, init: RequestInit): Promise<Respo
     headers,
     body: init.body,
     timeout: init.exactTimeout ?? 15000,
+    ...reads,
   });
   const reply = JSON.parse(__exact_turn_host('lexy.http', payload));
   if (reply.status >= 300 && reply.status < 400 && init.redirect !== 'manual') {

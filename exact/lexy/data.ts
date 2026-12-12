@@ -110,9 +110,24 @@ const wait = async (ms: number) => {
   }
 };
 
-// Lexus's transport, its identity host's through the cookie jar; the demo's
-// in-memory Lexus; and a Login Flow preview's mock tree (Settings → Developer Tools)
-const lexusTransport: Request = (url, init) => (url.startsWith(IDENTITY + '/') ? identityFetch(url, init) : requestHTTP(url, init));
+// The carrier processes answers in order. Start the first snapshot's GETs together
+// and let each source claim its own reply, including any OAuth refusal.
+let snapshot: { vin: string; group: string; remaining: string[]; started: boolean } | undefined;
+const lexusTransport: Request = (url, init): Promise<Response> => {
+  if (url.startsWith(IDENTITY + '/')) {
+    return identityFetch(url, init);
+  }
+  if (snapshot && init.method !== 'GET') {
+    snapshot.remaining = [];
+  }
+  if (!snapshot?.remaining.includes(url) || new Headers(init.headers).get('VIN') !== snapshot.vin) {
+    return requestHTTP(url, init);
+  }
+  snapshot.remaining = snapshot.remaining.filter(endpoint => endpoint !== url);
+  const start = snapshot.started ? [] : snapshot.remaining;
+  snapshot.started = true;
+  return requestHTTP(url, init, { group: snapshot.group, start });
+};
 const demoTransport: Request = (url, init) => demoFetch(url, init, latestAt, wait);
 const previewTransport = (scenario: PreviewScenario): Request => (url, init) => previewFetch(scenario, url, init, wait);
 
@@ -496,6 +511,16 @@ async function garage(store: Store, at: number): Promise<Result<'garage'>> {
     }
     const cars = arr(body.payload).map(decodeCar).filter(c => c.vin);
     await saveCars(owner, cars, current);
+    const first = cars[0];
+    if (!first) {
+      snapshot = undefined;
+    } else if (store === sessionStore && first.vin !== snapshot?.vin && !isDemo(store)) {
+      const remaining = [STATUS_URL, TIRES_URL, CLIMATE_URL];
+      if (first.capabilities.includes('remoteEngineStartStop')) {
+        remaining.push(ENGINE_URL);
+      }
+      snapshot = { vin: first.vin, group: crypto.randomUUID(), remaining, started: false };
+    }
     return { ok: true, status: 200, error: '', car: cars[0] ?? noCar, carCount: cars.length, askedMs: at };
   } catch (e) {
     // Not ok, so the screen says it couldn't refresh, over the car it has.
@@ -702,6 +727,7 @@ async function choose(key: string, value: string) {
 }
 
 async function forgetStored() {
+  snapshot = undefined;
   generation++;
   latestReads.clear();
   await withDb(db => db.transaction([
@@ -1474,6 +1500,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
       }
       sso = state.sso;
       latestAt = state.latestAt;
+      snapshot = state.snapshot;
       for (const [key, value] of state.cookies) {
         jar.set(key, value);
       }
@@ -1483,7 +1510,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     try {
       return await source(...args);
     } finally {
-      const state = { sso, cookies: [...jar], latestAt, demoCar, demoServer };
+      const state = { sso, cookies: [...jar], latestAt, demoCar, demoServer, snapshot };
       const retries = retryState();
       let encoded = JSON.stringify({ ...state, retries });
       // Best-effort revocation must never crowd a new sign-in out of the 64 KiB carrier

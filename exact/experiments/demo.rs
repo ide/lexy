@@ -193,3 +193,106 @@ fn identity_cookie_stays_with_the_attempt() {
         assert!(request.contains("application/json"));
     }
 }
+
+#[derive(Default)]
+struct Vehicle {
+    host: Demo,
+    requests: Vec<String>,
+}
+
+impl TurnHost for Vehicle {
+    fn request(&mut self, op: &str, text: &str) -> Result<String, String> {
+        match op {
+            "secret.get" if text == r#"{"name":"lexy.lexus"}"# => {
+                // The ID token carries only the test driver's account identifier
+                Ok(r#""{\"accessToken\":\"test\",\"idToken\":\"e30.eyJleHRlbnNpb25fdG1zZ3VpZCI6ImRyaXZlciJ9.test\"}""#.into())
+            }
+            "secret.get" => Ok("null".into()),
+            "lexy.http" => {
+                self.requests.push(text.into());
+                if text.contains("/vehicle/guid") {
+                    Ok(r#"{"status":200,"headers":{},"body":"{\"payload\":[{\"vin\":\"VIN1\",\"extendedCapabilities\":{\"remoteEngineStartStop\":true}}]}"}"#.into())
+                } else {
+                    Ok(r#"{"status":503,"headers":{},"body":"{}"}"#.into())
+                }
+            }
+            _ => self.host.request(op, text),
+        }
+    }
+}
+
+#[test]
+fn initial_vehicle_reads_share_one_group_across_ibex_calls() {
+    let requests = initial_reads(false);
+    assert_eq!(requests.len(), 6);
+    let group = requests[1]
+        .split_once(r#""group":""#)
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(group.len(), 36);
+    for endpoint in ["/tires/pressure", "/climate-settings", "/engine-status"] {
+        assert!(requests[1].contains(endpoint));
+    }
+    for request in &requests[2..5] {
+        assert!(request.contains(group) && request.contains(r#""start":[]"#));
+    }
+    assert!(!requests[5].contains(group));
+}
+
+#[test]
+fn wake_up_invalidates_unclaimed_vehicle_replies() {
+    let requests = initial_reads(true);
+    assert_eq!(requests.len(), 8);
+    assert!(requests[1].contains(r#""group""#));
+    assert!(requests[2].contains("/refresh-status"));
+    assert!(requests[3].contains("/vehicle/guid"));
+    assert!(requests[4..].iter().all(|r| !r.contains(r#""group""#)));
+}
+
+fn initial_reads(wake: bool) -> Vec<String> {
+    let mut app = IbexAppCarrier::from_bytes(
+        &std::fs::read("app.plan").unwrap(),
+        std::fs::read("app.ibc").unwrap(),
+        Default::default(),
+    )
+    .unwrap()
+    .with_turn_host();
+    let host = Rc::new(RefCell::new(Vehicle::default()));
+    let mut call = |name: &str, args: Vec<Value>| {
+        let (bytes, _) = app
+            .invoke_bytes_with_host(name, &Value::list(args).to_bytes(), host.clone())
+            .unwrap();
+        let Value::Record(fields) = Value::from_bytes(&bytes).unwrap() else {
+            panic!("Missing answer from {name}")
+        };
+        fields
+    };
+    let now = Value::Number(1_800_000_000_000.);
+    let garage = call(
+        "garage",
+        vec![Value::Bool(true), Value::Number(1.), now.clone()],
+    );
+    assert_eq!(garage[0], Value::Bool(true), "{:?}", garage[2]);
+    for name in ["status", "tires", "climate", "engine", "status"] {
+        if wake && name == "tires" {
+            call("prime", vec![garage[3].clone(), now.clone()]);
+            call(
+                "garage",
+                vec![Value::Bool(true), Value::Number(2.), now.clone()],
+            );
+        }
+        call(
+            name,
+            vec![
+                Value::str("VIN1"),
+                garage[3].clone(),
+                Value::Number(1.),
+                now.clone(),
+            ],
+        );
+    }
+    host.take().requests
+}
