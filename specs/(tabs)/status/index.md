@@ -326,6 +326,7 @@ telling.
   sheet would render as small grey text above the choices rather than as the
   thing being said.
 
+- **Changing vehicles.** A confirmation applies only to the VIN that opened it. When discovery replaces a cached vehicle, Lexy discards that vehicle’s pending targets, late command results, and remembered hazard state.
 - **Confirming a command.** A medium impact haptic fires immediately, the whole
   control row, including every button in More controls, disables while the command request is in flight, and the command is POSTed. The buttons become available when that request finishes, while confirmation from the vehicle can still be pending.
   Acceptance (not completion) gives a success haptic; failure gives an error

@@ -322,6 +322,11 @@ component Lexy:
   // halfway, and the pending state is dropped if they never do (Lexy's
   // lock-reconcile.ts). Engine start/stop re-reads engine status four times,
   // 20 s apart (engine-status.ts).
+  // Garage discovery can replace the cached vehicle while a command is in flight
+  state commandVIN = ""
+  derive sameVehicle = account.signedIn && commandVIN != "" && commandVIN == car.vin
+  task vehicleChanged when commandVIN != "" && !sameVehicle:
+    after(1, clearCommands)
   state lockTarget = ""
   state lockPolls = 0
   // Reversing a pending command, or confirming an already matching reading,
@@ -348,11 +353,11 @@ component Lexy:
   derive unlockedDoors = doors.filter(d => d.values.filter(v => v == "Unlocked").length > 0).length
   derive lockedDoors = doors.filter(d => d.values.filter(v => v == "Locked").length > 0).length
   derive doorLock = unlockedDoors > 0 ? "unlocked" : (lockedDoors > 0 ? "locked" : "unknown")
-  derive lockSettled = lockTarget == doorLock && (!lockChained || status.occurredMs > lockBaseline)
-  derive lockPending = lockTarget != "" && !lockSettled
+  derive lockSettled = sameVehicle && lockTarget == doorLock && (!lockChained || status.occurredMs > lockBaseline)
+  derive lockPending = sameVehicle && lockTarget != "" && !lockSettled
   derive engineRunning = engine.status == "1"
-  derive engineSettled = engine.ok && engine.fetchedMs >= engineBaseline && engineTarget == (engineRunning ? "running" : "stopped")
-  derive enginePending = engineTarget != "" && !engineSettled
+  derive engineSettled = sameVehicle && engine.ok && engine.fetchedMs >= engineBaseline && engineTarget == (engineRunning ? "running" : "stopped")
+  derive enginePending = sameVehicle && engineTarget != "" && !engineSettled
   task lockConfirmed when lockTarget != "" && lockSettled && !pending(sent):
     after(1, finishLock)
   task engineConfirmed when engineTarget != "" && engineSettled && !pending(sent):
@@ -463,7 +468,7 @@ component Lexy:
   action confirmWarning:
     warningConfirmation = warningConfirmation + 1
   action tick:
-    let primeLock = lockTarget != "" && !pending(status) && !pending(sent) && !lockSettled && lockPolls == 5
+    let primeLock = lockPending && !pending(status) && !pending(sent) && lockPolls == 5
     let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(garage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
     let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(status) && !pending(primed) && !pending(lockPrimed)
     let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
@@ -885,8 +890,8 @@ component Lexy:
     autoRefresh = false
     email = ""
     password = ""
-    lockTarget = ""
-    engineTarget = ""
+    confirmingVIN = ""
+    clearCommands()
     garageRev = garageRev + 1
     nav = open(nav, "/")
 
@@ -957,7 +962,14 @@ component Lexy:
       send felt = feel("success")
   // Mark the request pending; a refusal restores the preceding reconciliation
   state confirmingVIN = ""
+  action clearCommands:
+    commandVIN = ""
+    lockTarget = ""
+    engineTarget = ""
+    hazardsOn = false
   action prepareCommand:
+    if !sameVehicle:
+      clearCommands()
     confirmingVIN = car.vin
   action run(command: string):
     if !pending(sent) && account.signedIn && car.vin != "" && confirmingVIN == car.vin:
@@ -982,8 +994,12 @@ component Lexy:
       engineTarget = (command == "engine-start" ? "running" : "stopped")
       enginePolls = 0
       engineAt = time.epochAtZero + performanceNow()
+    commandVIN = car.vin
     send sent = command(car, command, time.epochAtZero + performanceNow())
   action afterCommand:
+    if sameVehicle:
+      reconcileCommand()
+  action reconcileCommand:
     match sent:
       some(c):
         noticeAt = clock
@@ -1276,7 +1292,7 @@ component Lexy:
                       lockPending=lockPending,
                       lockTarget=lockTarget,
                       doorLock=doorLock,
-                      hazardsOn=hazardsOn,
+                      hazardsOn=(sameVehicle && hazardsOn),
                       busy=pending(sent),
                       refreshing=(pulling && (pending(primed) || pending(status) || pending(garage))),
                       loading=(statusLoading && !retrying),

@@ -111,9 +111,9 @@ component LockScreen:
     scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="vertical":
       // Fill the width on a wide display, and keep the form in one segment on a
       // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (previewCode ? "8px" : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 64px)")))) padding-bottom=(embedded ? "48px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(compact || previewCode ? 16 : 24):
+      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (previewCode ? "8px" : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 64px)")))) padding-bottom=(embedded ? "48px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(previewCode ? 8 : (compact ? 16 : 24)):
         if banner != "":
-          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
+          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=(previewCode ? 24 : 30) border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
             image `symbol:sf/${bannerSymbol}` font-size=13 width=15 height=15 object-fit="contain" color="-exact-system-blue"
             text `Preview · ${banner}` font-size=13 line-height="15px" font-weight=600 color="-exact-secondary-label"
         // Hero: the step's symbol, title and what to do.

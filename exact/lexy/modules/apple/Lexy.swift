@@ -186,7 +186,7 @@ private final class PageEvents: ExactNativeInstance {
 /// Props: `latitude`, `longitude`, `map-zoom` (a web-map zoom level, default 16),
 /// `pin` and `places` ("true" | "false"), `interactive` ("true" | "false"),
 /// `marker-title` (the marker's: the car's name).
-/// The map fades in once MapKit has drawn its first region, as Lexy's does.
+/// Fade in the dashboard thumbnail after MapKit draws its first region
 private final class MapDelegate: NSObject, MKMapViewDelegate {
     var rendered: (() -> Void)?
     /// Only a whole render at the map's own size shows the car's region:
@@ -232,10 +232,13 @@ private final class MapView: ExactNativeInstance {
         map.layer.cornerRadius = 18
         map.clipsToBounds = true
         map.delegate = delegate
-        map.alpha = 0
-        delegate.rendered = { [weak self] in self?.fadeIn() }
-        // Shown anyway if the tiles never finish (offline): late, not wrong.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.fadeIn() }
+        // The interactive map rides in with the sheet’s native transition
+        if thumbnail {
+            map.alpha = 0
+            delegate.rendered = { [weak self] in self?.fadeIn() }
+            // Show partial tiles if MapKit cannot finish rendering offline
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.fadeIn() }
+        }
         apply(props)
         events.load()
     }
