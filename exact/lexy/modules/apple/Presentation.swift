@@ -5,7 +5,6 @@ final class Presentation {
     private var states: [ObjectIdentifier: [String: String]] = [:]
     private var cleanup: [ObjectIdentifier: () -> Void] = [:]
     private let failures = FailureQueue()
-    private let groups = NSHashTable<UIView>.weakObjects()
     private let refresh = UIActivityIndicatorView(style: .medium)
     private let start = CACurrentMediaTime()
     private let context: ExactModuleContext
@@ -33,28 +32,18 @@ final class Presentation {
             }
         case "field-group":
             guard old == nil else { return }
-            groups.add(view)
+            // Ask UIKit to reveal the submit action with its focused field
             let observer = NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
             ) { [weak view] _ in
-                DispatchQueue.main.async {
-                    guard let view, let window = view.window else { return }
-                    window.layoutIfNeeded()
-                    let reveal = { [weak view] in
-                        guard let view, view.window != nil, let scroll = view.enclosingScroll else { return }
-                        scroll.reveal(view)
-                    }
-                    if let transition = view.owner?.transitionCoordinator {
-                        transition.animate(alongsideTransition: nil, completion: { _ in reveal() })
-                    } else {
-                        reveal()
-                    }
+                MainActor.assumeIsolated {
+                    guard let view, view.window != nil, let scroll = view.enclosingScroll,
+                          !scroll.isTracking, !scroll.isDecelerating else { return }
+                    let section = view.convert(view.bounds, to: scroll)
+                    scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -8), animated: true)
                 }
             }
-            cleanup[key] = { [weak view, weak groups] in
-                NotificationCenter.default.removeObserver(observer)
-                if let view { groups?.remove(view) }
-            }
+            cleanup[key] = { NotificationCenter.default.removeObserver(observer) }
         case "relative":
             if data != old {
                 dates[key] = RelativeText(view, data, context)
@@ -90,31 +79,6 @@ final class Presentation {
             cleanup[key] = {
                 rows.gesture.view?.removeGestureRecognizer(rows.gesture)
                 for (edge, style) in zip(edges, styles) { edge.style = style }
-            }
-            // A pushed route can be installed before its navigation bar contributes an inset.
-            DispatchQueue.main.async { [weak scroll, weak self] in
-                guard let scroll, self?.states[key] != nil else { return }
-                let owner = scroll.owner
-                let fit = { [weak self, weak scroll] in
-                    guard let scroll, self?.states[key] != nil, !scroll.isTracking,
-                          !scroll.isDecelerating, scroll.adjustedContentInset.top > 0 else { return }
-                    // Ask UIKit to expand a large title that started collapsed during the push.
-                    if owner?.navigationItem.largeTitleDisplayMode == .always && owner?.navigationController?.viewControllers.first !== owner {
-                        scroll.contentOffset.y = -scroll.bounds.height
-                        owner?.view.layoutIfNeeded()
-                    }
-                    // The keyboard can finish appearing before the navigation push ends.
-                    if let group = self?.groups.allObjects.first(where: { $0.enclosingScroll === scroll }) {
-                        scroll.reveal(group)
-                    } else {
-                        scroll.contentOffset.y = -scroll.adjustedContentInset.top
-                    }
-                }
-                if let transition = owner?.transitionCoordinator {
-                    transition.animate(alongsideTransition: { _ in fit() }, completion: { _ in fit() })
-                } else {
-                    fit()
-                }
             }
         case "temperature":
             guard old == nil, let slider = view as? UISlider else { return }
@@ -175,7 +139,9 @@ final class Presentation {
                   let glyph = data["glyph"] else { return }
             if old == nil {
                 let original = configuration
+                let update = button.configurationUpdateHandler
                 cleanup[key] = { [weak button] in
+                    button?.configurationUpdateHandler = update
                     button?.configuration = original
                 }
             }
@@ -191,13 +157,11 @@ final class Presentation {
             }
             if name == "small" {
                 configuration.buttonSize = .small
-                if glyph == "map.fill" {
-                    let accent = UIColor { traits in
-                        traits.userInterfaceStyle == .dark
-                            ? UIColor(displayP3Red: 1, green: 0.27, blue: 0.28, alpha: 1)
-                            : UIColor(displayP3Red: 0.91, green: 0.11, blue: 0.14, alpha: 1)
+                if data["ink"] == "accent" {
+                    // The inherited tint becomes available when UIKit mounts the button
+                    button.configurationUpdateHandler = { button in
+                        button.configuration?.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
                     }
-                    configuration.image = symbol?.withTintColor(accent, renderingMode: .alwaysOriginal)
                     configuration.imagePadding = 8
                 } else {
                     configuration.image = symbol
@@ -391,8 +355,7 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
     }()
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let row = touch.view as? SceneControl, let scroll = recognizer.view else { return false }
-        return row.bounds.width > scroll.bounds.width / 2
+        touch.view is SceneControl
     }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -403,20 +366,6 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
-    }
-}
-
-private extension UIScrollView {
-    func reveal(_ group: UIView) {
-        let visible = bounds.inset(by: adjustedContentInset)
-        let fields = group.convert(group.bounds, to: self)
-        let overlap = fields.maxY + 8 - visible.maxY
-        guard overlap > 0, !isTracking, !isDecelerating else { return }
-        let bottom = contentSize.height + adjustedContentInset.bottom - bounds.height
-        let y = min(contentOffset.y + overlap, bottom)
-        if y > contentOffset.y {
-            setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: true)
-        }
     }
 }
 

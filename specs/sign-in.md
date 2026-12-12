@@ -135,7 +135,7 @@ transition is animated so the relayout springs rather than snaps.
 
 ## Platform notes
 
-- On Exact3, Next moves focus from email to password. The keyboard leaves the active field and its submit button visible, including in Login Flow. Leaving the preview with the keyboard open restores the full height of Settings.
+- On Exact3, Next moves focus from email to password. Sign In and Verify size to their labels and padding. UIKit reveals the focused section, including its submit button, above the keyboard. Leaving Login Flow with a field focused restores the full height of Settings.
 
 - Exact sign-in headings use platform text styles. Login Flow has a compact navigation title and a level-2 content heading.
 

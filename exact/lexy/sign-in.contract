@@ -30,7 +30,7 @@ component PrimaryButton:
     id: string
   view:
     box position="relative" align-self="center":
-      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color=accent() height=44 width=(label == "Verify" ? 103 : 111) display="flex" flex-direction="row" align-items="center" justify-content="center":
+      button press=press disabled=disabled testId=id appearance="auto" buttonStyle="prominent-glass" accent-color=accent() min-height=44 padding-left=28 padding-right=28 display="flex" flex-direction="row" align-items="center" justify-content="center":
         text label font-size=17 font-weight=600
       if spinner == id:
         row position="absolute" top=0 bottom=0 left="100%" padding-left=12 align-items="center" pointer-events="none":
@@ -104,16 +104,16 @@ component LockScreen:
     bannerSymbol: string
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
-  derive previewCode = banner != "" && step == "otp"
   view:
-    // The bands above and below that no bar clears: none natively, where the route is laid out clear of them,
-    // and the browser's insets on the web
     scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="vertical":
       // Fill the width on a wide display, and keep the form in one segment on a
       // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : (previewCode ? "8px" : (compact ? "16px" : (embedded ? "24px" : "calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 64px)")))) padding-bottom=(embedded ? "48px" : "calc(env(safe-area-inset-bottom) + 16px)") gap=(previewCode ? 8 : (compact ? 16 : 24)):
+      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold)
+        padding-top=(fold == "down" ? lowerSegmentStart() : (embedded ? "24px" : "calc(env(safe-area-inset-top) + 64px)"))
+        padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)")
+        gap=(compact ? 16 : 24)
         if banner != "":
-          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=(previewCode ? 24 : 30) border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
+          row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
             image `symbol:sf/${bannerSymbol}` font-size=13 width=15 height=15 object-fit="contain" color="-exact-system-blue"
             text `Preview · ${banner}` font-size=13 line-height="15px" font-weight=600 color="-exact-secondary-label"
         // Hero: the step's symbol, title and what to do.
@@ -286,5 +286,5 @@ component LockScreen:
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
       if developer && step == "credentials" && !embedded:
-        button press=tryDemo disabled=busy testId="try-demo" width=90 position="absolute" top="calc(env(safe-area-inset-top) + env(safe-area-inset-top) + 4px)" right="calc(max(16px, env(-exact-layout-margins-inset-right)) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
+        button press=tryDemo disabled=busy testId="try-demo" width=90 position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(env(-exact-layout-margins-inset-right) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
           text "Try Demo" font-size=17 color=accent()

@@ -123,38 +123,15 @@ final class LexyModule: ExactModule {
 }
 let exactModule: ExactModule.Type = LexyModule.self
 
-// The host samples layout regions on its session view. Inherit the controller’s
-// margins so a route’s content and its navigation title share the same inset.
-private final class PageAnchor: UIView {
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard window != nil else { return }
-        let session = sequence(first: self as UIView, next: { $0.superview }).first { $0 is SessionView }
-        session?.preservesSuperviewLayoutMargins = true
-    }
-}
-
 // Exact3’s bundled page facts do not change when iOS suspends the app or loses its route.
 private final class PageEvents: ExactNativeInstance {
     private let monitor = NWPathMonitor()
-    private let anchor = PageAnchor()
+    private let anchor = UIView()
     override var view: ExactNativeView { anchor }
 
     override init(events: ExactNativeEvents) {
         super.init(events: events)
-        // Repaint resolved CGColors after the routed views have inherited the new traits.
-        // The core host repaints synchronously, before UIKit updates the child views.
-        if #available(iOS 17, *) {
-            anchor.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: UIView, _: UITraitCollection) in
-                DispatchQueue.main.async { [weak view] in
-                    guard let view else { return }
-                    let session = sequence(first: view, next: { $0.superview }).first { $0 is SessionView }
-                    (session as? SessionView)?.refreshAppearance()
-                }
-            }
-        }
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(keyboardHidden), name: UIResponder.keyboardDidHideNotification, object: nil)
         center.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(visible), name: UIApplication.willEnterForegroundNotification, object: nil)
         monitor.pathUpdateHandler = { [weak self] path in
@@ -163,13 +140,6 @@ private final class PageEvents: ExactNativeInstance {
             }
         }
         monitor.start(queue: .main)
-    }
-
-    // Popping the focused screen can finish before the keyboard guide settles.
-    @objc private func keyboardHidden() {
-        DispatchQueue.main.async { [weak self] in
-            self?.anchor.window?.rootViewController?.view.setNeedsLayout()
-        }
     }
 
     @objc private func hidden() { events.message("hidden") }

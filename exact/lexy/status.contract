@@ -704,7 +704,7 @@ component StatusScreen:
                         flex-shrink=0
                         object-fit="cover"
                   row position="relative" width="100%" justify-content="flex-end" pointer-events="none":
-                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" appearance="auto" buttonStyle="glass" width=148 height=48 border-radius=24 display="flex" flex-direction="row" align-items="center" justify-content="center":
+                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" data-ink="accent" appearance="auto" buttonStyle="glass" width=148 height=48 border-radius=24 display="flex" flex-direction="row" align-items="center" justify-content="center":
                       text "Last Parked" font-size=15 font-weight=600 color="-exact-label"
                 // Fuel (fuel-bar.tsx)
                 column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(fold) box-sizing="border-box":

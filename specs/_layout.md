@@ -81,12 +81,13 @@ None of its own.
 
 - Exact3 restores the signed-in account’s vehicle list from SQLite and reads the selected VIN’s saved readings before requesting fresh data. A launch without a saved vehicle shows the loading cards. Changing the system appearance updates the visible route without resetting navigation.
 
-- Exact screens use UIKit content roots with their own scroll views for
-  scrolling, edge effects, and keyboard reveal. The keyboard insets a scroll
-  view's content and never lays a screen out again, so focusing a field moves
-  nothing (`interactive-widget="resizes-visual"`).
+- On iOS, UIKit sets the navigation and tab bar insets. In Exact3 the keyboard
+  reduces the visible area of the form (`interactive-widget="resizes-visual"`).
+  The form scrolls to reveal the focused section while the bars keep their frames.
 
-- The Exact app uses the host’s automatic safe-area fitting. Content stays clear of the Duo’s side navigation strip; full-screen cover fitting requires the app to supply its own insets.
+- The Exact app uses automatic safe-area fitting. Exact3 draws the background
+  edge to edge and uses the controller’s layout margins for page content.
+  Both keep the Duo’s side controls clear.
 
 - **No transition animation on the root stack.** The root stack only ever
   switches between auth-boundary screens (`index` → tabs, sign-in ↔ tabs). Those
