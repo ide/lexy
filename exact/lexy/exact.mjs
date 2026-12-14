@@ -69,6 +69,12 @@ if (command === 'check') {
   for (const check of ['auth', 'closures', 'data-flow', 'demo', 'independent-reads', 'maps-preference', 'session-log', 'session']) {
     run(process.execPath, [check + '.check.ts']);
   }
+  if (process.platform === 'darwin') {
+    using stage = mkdtempDisposableSync(resolve(tmpdir(), 'lexy-check-'));
+    const storageCheck = resolve(stage.path, 'storage-check');
+    run('xcrun', ['swiftc', 'modules/apple/Storage.swift', '../experiments/StorageCheck.swift', '-o', storageCheck]);
+    run(storageCheck, []);
+  }
 }
 if (command === 'ios' || command === 'device') {
   const target = command === 'ios' ? 'simulator' : 'device';

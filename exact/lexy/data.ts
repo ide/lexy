@@ -1266,7 +1266,7 @@ async function mapsApp(store: Store): Promise<Result<'mapsApp'>> {
 }
 
 // Load the clear-history cutoff with settings so Performance needs no database read
-async function developerMode(on?: boolean): Promise<Result<'developerMode'>> {
+async function developerMode(): Promise<Result<'developerMode'>> {
   const rows = await withDb((db): Promise<SQLRows> => db.query('SELECT key, value FROM choices WHERE key IN (?, ?)', ['developer', 'observe-cleared'])).catch((): null => null);
   const values = new Map(rows?.rows.map(([key, value]): [string, string] => [String(key), String(value)]));
   let device = '';
@@ -1277,7 +1277,7 @@ async function developerMode(on?: boolean): Promise<Result<'developerMode'>> {
       device = 'iPhone';
     }
   }
-  return { on: on ?? values.get('developer') === 'on', clearedAt: Number(values.get('observe-cleared') ?? 0) || 0, origin: '', device };
+  return { on: values.get('developer') === 'on', clearedAt: Number(values.get('observe-cleared') ?? 0) || 0, origin: '', device };
 }
 
 // --- Sources ---------------------------------------------------------------------
@@ -1361,8 +1361,12 @@ export const sources: Sources = {
   // The developer link enables this device’s tools. The switch in Settings disables them.
   developerMode: () => developerMode(),
   setDeveloperMode: async (on) => {
-    await choose('developer', on ? 'on' : 'off');
-    return developerMode(on);
+    try {
+      await choose('developer', on ? 'on' : 'off');
+      return { ok: true, status: 200, error: '' };
+    } catch {
+      return { ok: false, status: 0, error: 'Lexy couldn’t write its settings on this device. Check available storage and try again.' };
+    }
   },
   setMapsApp: async (provider) => {
     const store = requireStore();

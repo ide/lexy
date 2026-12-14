@@ -513,6 +513,8 @@ component StatusScreen:
     still: bool
     // Until both the car and its status are in: the skeleton, not the cards.
     firstLoad: bool
+    // Let the cached readings paint before constructing the MapKit thumbnail
+    showMap: bool
     notice: string
     checkedAt: number
     moreOpen: bool
@@ -677,7 +679,7 @@ component StatusScreen:
             column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=firstLoad align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
               // Hero card (hero-card.ios.tsx): the car over its parked map.
               column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                if !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
+                if showMap && !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
                   // Only the map is cut to the card's corners: the clip renders what it holds offscreen in every
                   // frame the card scrolls, so it holds nothing else
                   column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="hidden" hatch="clipped":

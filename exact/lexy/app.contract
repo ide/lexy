@@ -233,22 +233,23 @@ component Lexy:
   state restoring = true
   task restored when restoring && account.status != 0 && !pending(account) && !readingVehicle:
     after(1, refreshRestored)
+  // Ask for the garage only after sign-in and for readings only after selecting a VIN.
   // Keep refresh inputs in `with` so cached answers retain stable identities
-  resource garage = garage(account.signedIn) with garageRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Garage
+  resource garage = garage(account.signedIn) with garageRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when account.signedIn as shape Garage else empty()
   derive car = garage.car
   // Keep the accepted name until a profile read catches up
   state savedName = ""
   derive carName = savedName != "" ? savedName : vehicleName(car.nickName, car.modelName)
   // Key cached reads by VIN: the full car record can exceed 8 KB and changes with
   // profile updates
-  resource status = status(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) as shape Status
-  resource tires = tires(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) as shape Tires
-  resource engine = engine(car.vin) with car, engineRev, (restoring ? -1 : orEpoch(engineAt, time.epochAtZero)) as shape Engine
-  resource spec = spec(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Spec
+  resource status = status(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) when car.vin != "" as shape Status else empty()
+  resource tires = tires(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) when car.vin != "" as shape Tires else empty()
+  resource engine = engine(car.vin) with car, engineRev, (restoring ? -1 : orEpoch(engineAt, time.epochAtZero)) when car.vin != "" as shape Engine else empty()
+  resource spec = spec(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Spec else empty()
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
-  resource climateRead = climate(car.vin) with car, climateRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Climate
+  resource climateRead = climate(car.vin) with car, climateRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Climate else empty()
   // Roll back a failed write
   mutation climateSaved as shape Climate then afterClimateSave
   // Show the last change the car accepted until a read asked after the car
@@ -290,12 +291,12 @@ component Lexy:
   // shows, whatever it says.
   state tempSaving = false
   // The parked street line, and the maps app the user picked.
-  resource address = address(status.latitude, status.longitude) as shape Address
+  resource address = address(status.latitude, status.longitude) when top(nav).name == "map" && (status.latitude != 0 || status.longitude != 0) as shape Address else empty()
   // Re-probed whenever the map or Settings opens: apps come and go.
   state mapsRev = 0
   // The app last asked to open the location, for its failure's alert.
   state mapsTried = ""
-  resource mapsApp = mapsApp() with mapsRev as shape MapsApp
+  resource mapsApp = mapsApp() with mapsRev when !restoring as shape MapsApp else empty()
   mutation mapsChosen as shape MapsApp refreshes mapsApp
   state requestedMaps = ""
   derive savedMaps = match mapsChosen { case some(choice) => choice.provider, case none => mapsApp.provider }
@@ -308,7 +309,7 @@ component Lexy:
   // in this app once it is opened from the home screen, whose storage is its
   // own; natively, on this device by the module's name.
   derive developerPlace = developer.origin != "" ? (viewport.displayMode == "standalone" ? "in this app" : "in this browser") : `on this ${developer.device != "" ? developer.device : "device"}`
-  mutation developerSet as shape DeveloperMode refreshes developer
+  mutation developerSet as shape Done refreshes developer then afterDeveloperSet
   // A developer link lands on Settings itself, so a launch from one has no
   // screen to leave; `followLink` handles links received after launch
   task unlock when top(nav).name == "settings" && searchParam(top(nav), "developer") != "":
@@ -322,7 +323,7 @@ component Lexy:
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
-  resource services = services(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) as shape Services
+  resource services = services(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Services else empty()
 
   // --- Commands and their reconciliation ------------------------------------------
   // A command's acceptance is not its completion: after a lock or unlock the
@@ -375,15 +376,15 @@ component Lexy:
   // each time (none asked before it first does).
   state observedRev = 0
   derive observedCutoff = match observedCleared { case some(c) => c.ok && c.clearedAt > developer.clearedAt ? c.clearedAt : developer.clearedAt, case none => developer.clearedAt }
-  resource observed = observed(observedRev > 0 || top(nav).name == "performance" ? 200 : 0, observedCutoff) with observedRev as shape Observed
+  resource observed = observed(200, observedCutoff) with observedRev when observedRev > 0 || top(nav).name == "performance" as shape Observed else empty()
   // Settings → Developer Tools → Session: read each time the screen opens, in full (app.ts keeps 200 session events
   // and 100 diagnostics)
   state sessionLogRev = 0
-  resource sessionLog = sessionLog(sessionLogRev > 0 || top(nav).name == "session" ? 300 : 0) with sessionLogRev as shape SessionLog
+  resource sessionLog = sessionLog(300) with sessionLogRev when sessionLogRev > 0 || top(nav).name == "session" as shape SessionLog else empty()
   mutation observedCleared as shape ObservedCleared refreshes observed
   // Data State: the override the vehicle screens are shown, Live at launch.
   state dataState = "live"
-  resource forcedGarage = debugGarage(dataState, garage) as shape Garage
+  resource forcedGarage = debugGarage(dataState, garage) when dataState != "live" as shape Garage else empty()
   derive shownGarage = dataState == "live" ? garage : forcedGarage
   derive shownOnline = (dataState == "offline-cached" || dataState == "offline-empty") ? false : (dataState == "live" || dataState == "loading" ? connected : true)
   derive forcedLoading = dataState == "loading" || dataState == "offline-empty"
@@ -869,6 +870,13 @@ component Lexy:
       nav = open(nav, "/settings")
   action setDeveloper(on: bool):
     send developerSet = setDeveloperMode(on)
+  action afterDeveloperSet:
+    match developerSet:
+      some(result):
+        if !result.ok:
+          notifyFailure("Couldn’t save Developer Mode", result.error)
+      none:
+        notifyFailure("Couldn’t save Developer Mode", "Lexy couldn’t update its settings. Reopen Lexy and try again.")
   action signOut:
     leaving = true
     send left = signOut(time.epochAtZero + performanceNow())
@@ -1305,6 +1313,7 @@ component Lexy:
                       developer=developer.on,
                       still=viewport.prefersReducedMotion,
                       firstLoad=firstLoad,
+                      showMap=(!restoring),
                       notice=notice,
                       checkedAt=status.fetchedMs,
                       moreOpen=moreOpen,

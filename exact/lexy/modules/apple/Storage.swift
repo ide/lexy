@@ -4,7 +4,17 @@ import SQLite3
 enum LexyStorage {
     static func request(_ operation: String, _ payload: Data) throws -> Data {
         guard let identifier = Bundle.main.bundleIdentifier else { throw failure() }
-        let root = URL.applicationSupportDirectory
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)
+        return try request(operation, payload, support: support, identifier: identifier)
+    }
+
+    static func request(_ operation: String, _ payload: Data, support: URL, identifier: String) throws -> Data {
+        // SQLite checks every component with NOFOLLOW. Resolve only the system directory
+        // because Foundation can shorten /private/var back to /var even after resolving links.
+        guard let path = realpath(support.path, nil) else { throw failure(SQLITE_CANTOPEN) }
+        defer { free(path) }
+        let root = URL(fileURLWithFileSystemRepresentation: path, isDirectory: true, relativeTo: nil)
             .appending(path: "exact").appending(path: identifier).appending(path: "data")
         let manager = FileManager.default
         try manager.createDirectory(at: root, withIntermediateDirectories: true)

@@ -206,7 +206,18 @@ await Promise.all([beforeWrite, afterWrite]);
 assert.equal(savedName(), 'After');
 const developer = await answer('developerMode', [], store, storage, performanceModule);
 assert.equal(developer.clearedAt, 2, 'Developer settings carry the persisted clear-history cutoff');
-assert.equal((await answer('setDeveloperMode', [true], store, storage, performanceModule)).clearedAt, 2, 'Developer links also carry the stored cutoff');
+database.run("UPDATE choices SET value = 'off' WHERE key = 'developer'");
+assert.equal((await answer('setDeveloperMode', [true], store, storage, performanceModule)).ok, true);
+const enabled = await answer('developerMode', [], store, storage, performanceModule);
+assert.equal(enabled.on, true);
+assert.equal(enabled.clearedAt, 2, 'Enabling developer mode preserves the clear-history cutoff');
+database.run('PRAGMA query_only = ON');
+try {
+  assert.equal((await answer('setDeveloperMode', [false], store, storage, performanceModule)).ok, false);
+  assert.equal((await answer('developerMode', [], store, storage, performanceModule)).on, true);
+} finally {
+  database.run('PRAGMA query_only = OFF');
+}
 
 // Recheck freshness after waiting for another resource's transaction
 const queuedGate = pauseGarageWrite();
@@ -246,10 +257,10 @@ await late;
 assert.equal(savedName(), null);
 // A sign-in after the sign-outs logs the time it happened, once the package has made its token's print
 await signIn();
-let logged = await answer('sessionLog', [200], store, storage, null);
+let logged = await answer('sessionLog', [200, 0], store, storage, null);
 for (let i = 0; i < 100 && logged.events[0]?.kind !== 'signed in'; i++) {
   await new Promise(done => setTimeout(done, 10));
-  logged = await answer('sessionLog', [200], store, storage, null);
+  logged = await answer('sessionLog', [200, 0], store, storage, null);
 }
 assert(logged.events[0]?.kind === 'signed in' && Number.isFinite(logged.events[0].at) && logged.events[0].at > 0, JSON.stringify(logged.events.slice(0, 2)));
 assert.equal(pending.length, 0);

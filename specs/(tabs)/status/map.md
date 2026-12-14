@@ -18,7 +18,7 @@ Presented as a bottom sheet over the Status screen (see
 - `useNow()` — **its own clock**, not the Status screen's: this sheet can sit
   open for a while, and the screen underneath has stopped ticking while blurred.
 - `useParkingAddress(location)` — reverse-geocodes the coordinates to a short
-  street line, matching what the official Lexus app shows. Coordinates are
+  street line, matching what the official Lexus app shows. Exact3 iOS requests the street line when the sheet opens. Coordinates are
   rounded to about a meter for a stable cache key, so a location refresh that
   didn't actually move the car reuses the result; the result never expires and
   failures are not retried.

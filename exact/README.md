@@ -18,7 +18,7 @@ bun exact.mjs ios
 bun exact.mjs device
 ```
 
-The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. Both builds compile the app icon and the light and dark launch colors. The local archive step signs the bundle with the Lexy ad hoc provisioning profile.
+The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. On macOS, `bun exact.mjs check` also opens the same database through a system directory and its alias, then checks that SQLite refuses a symlink at the database file. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. Both builds compile the app icon and the light and dark launch colors. The local archive step signs the bundle with the Lexy ad hoc provisioning profile.
 
 On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy-exact3://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
 
