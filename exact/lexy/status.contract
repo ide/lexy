@@ -64,15 +64,15 @@ component CommandButton:
     symbol: string
     tint: string
     disabled: bool
-    glass: bool
+    inset: bool
     iconSize: number
     entry: number
   view:
-    column flex=1 min-width="5.5rem":
-      if waiting:
-        box class=CommandTile background-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill")
-      else:
-        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-tile=(glass ? "card" : "inset") data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=tint class=CommandTile padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+    // The tile stays in place from loading through confirmation. Only the symbol uses the action tint.
+    column class=CommandTile flex=1 min-width="5.5rem" background-color=(inset ? "-exact-quaternary-fill" : "-exact-secondary-grouped-background"):
+      if !waiting:
+        // Block repeat commands without flashing the controls dim during submission
+        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" accent-color=tint flex=1 width="100%" padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
           text label font-size="0.765rem" font-weight=600 color="-exact-label"
 
 component CommandConfirmation:
@@ -116,7 +116,7 @@ component MoreControls:
             symbol="car.side.rear.crop.trunk.partition.fill",
             tint="-exact-system-green",
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=20,
             entry=entry
           )
@@ -129,7 +129,7 @@ component MoreControls:
             symbol="car.side.rear.crop.trunk.partition",
             tint="-exact-system-orange",
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=20,
             entry=entry
           )
@@ -143,7 +143,7 @@ component MoreControls:
             symbol=(hazardsOn ? "car.rear.hazardsign" : "car.rear.hazardsign.fill"),
             tint=(hazardsOn ? "-exact-system-blue" : "-exact-system-red"),
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=20,
             entry=entry
           )
@@ -157,7 +157,7 @@ component MoreControls:
             symbol="headlight.low.beam.fill",
             tint="-exact-system-cyan",
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=19,
             entry=entry
           )
@@ -171,7 +171,7 @@ component MoreControls:
             symbol="bell.and.waves.left.and.right.fill",
             tint="-exact-system-yellow",
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=18,
             entry=entry
           )
@@ -185,7 +185,7 @@ component MoreControls:
             symbol="horn.blast.fill",
             tint="-exact-system-orange",
             disabled=busy,
-            glass=false,
+            inset=true,
             iconSize=17,
             entry=entry
           )
@@ -815,7 +815,7 @@ component StatusScreen:
                       symbol="lock.fill",
                       tint="-exact-system-green",
                       disabled=!canLock,
-                      glass=true,
+                      inset=false,
                       iconSize=20,
                       entry=entry
                     )
@@ -827,7 +827,7 @@ component StatusScreen:
                       symbol="lock.open.fill",
                       tint="-exact-system-orange",
                       disabled=!canUnlock,
-                      glass=true,
+                      inset=false,
                       iconSize=20,
                       entry=entry
                     )
@@ -839,7 +839,7 @@ component StatusScreen:
                       symbol="power",
                       tint=(engineRunning ? "-exact-system-red" : "-exact-system-blue"),
                       disabled=(engineRunning ? !canStop : !canStart),
-                      glass=true,
+                      inset=false,
                       iconSize=20,
                       entry=entry
                     )

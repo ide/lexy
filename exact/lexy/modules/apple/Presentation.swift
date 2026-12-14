@@ -235,12 +235,12 @@ final class Presentation {
                     configuration.imagePadding = 8
                 }
             } else {
-                configuration.baseBackgroundColor = data["tile"] == "card" ? .secondarySystemGroupedBackground : .quaternarySystemFill
-                configuration.cornerStyle = .fixed
-                configuration.background.cornerRadius = 18
                 configuration.imagePlacement = .top
                 configuration.contentInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
-                configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in .tintColor }
+                configuration.imageColorTransformer = UIConfigurationColorTransformer { [weak button] foreground in
+                    guard let button, button.isHighlighted else { return .tintColor }
+                    return button.tintColor.withAlphaComponent(foreground.cgColor.alpha)
+                }
             }
             button.configuration = configuration
         case "presentation", "body-glide", "reflow":

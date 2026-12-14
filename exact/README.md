@@ -32,6 +32,15 @@ To check control availability, use only the stopped, locked demo vehicle. Captur
 node ../experiments/StatusControls.mjs off.json on.json unlock-sending.json unlock-waiting.json unlocked.json start-sending.json start-waiting.json started.json
 ```
 
+To check command colors on an unfolded Duo, keep the entire demo control grid visible. Capture the idle accessibility tree, then open the Unlock confirmation. Record from the confirmation through the “Unlocked” reading with the scroll position fixed. Repeat for Lock and Start. The frame check distinguishes a tinted symbol from a tint covering the tile.
+
+```sh
+axe describe-ui --udid "$UDID" > controls.json
+# Open the confirmation, start recording, then confirm the demo command
+axe record-video --udid "$UDID" --fps 20 --scale 0.5 --output command.mp4
+node ../experiments/CommandTiles.mjs controls.json command.mp4
+```
+
 To check Status geometry, use the stopped demo vehicle in light mode. Select Loading in Developer Tools → Data State and return to the top of Status for the screenshot. Switch back to Live and return to the same position for the accessibility tree. Repeat on the phone and across Duo postures, including both rotation directions. The loading controls are inert, so the check compares their rendered edges with the live controls’ accessibility frames.
 
 ```sh
