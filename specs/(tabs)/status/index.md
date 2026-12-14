@@ -368,6 +368,9 @@ telling.
   changes.
 - **Defrost chips** — front and rear, each shown only when the car reports that
   parameter, each toggling with a selection haptic and an active tint.
+  Switching climate off preserves each selection. The icon, title and background
+  of a selected chip keep the tint at UIKit’s disabled opacity for each part.
+  An unselected chip uses UIKit’s ordinary disabled appearance.
 - **Climate writes are optimistic**: the cache takes the change immediately so
   the controls never lock up or snap back mid-save, each write PUTs the exact
   settings object the read returned with one field changed and then re-reads to
@@ -419,7 +422,7 @@ Readings fetched before acceptance cannot confirm a command. For a reversal or a
 
 - Exact draws the climate card's thermometer in the accent's red as a colour of its own, which stays red behind a sheet or an alert; the slider and the defrost chips are controls, in the tint, and grey with it.
 
-- Exact draws the More controls and Doors & Windows badges, symbol and wash, in the badge's colour as its tint, so they grey behind a sheet or an alert because the rows are pressable.
+- Exact draws the More controls and Doors & Windows badges, symbol and wash, in the badge's colour as its tint, so they grey behind a sheet or an alert because the rows are pressable. Pressing either disclosure dims its badge, text and chevron together. The card and any expanded details stay unchanged. Dragging away or starting a scroll releases the highlight without toggling the disclosure.
 
 - The Exact iOS dashboard uses UIKit's soft scroll edge treatment, including the blur behind its title when it returns during scrolling. Page symbols use their semantic colors in both appearances. The symbols on remote commands use the button’s [adjustable tint](https://developer.apple.com/documentation/uikit/uiview/tintadjustmentmode-swift.property). UIKit dims them behind a sheet or confirmation and restores them on dismissal. Fuel, lock, engine and opening indicators keep their colors because they report vehicle state. During a request every command is unavailable to accessibility and ignores presses. The request itself leaves the colors of the command tiles unchanged.
 
@@ -431,7 +434,7 @@ Readings fetched before acceptance cannot confirm a command. For a reversal or a
 - In Exact, every refresh reads the climate settings with the status: a sign-in, a launch, a return to the app and a pull. A refresh that wakes the car reads them after the wake-up. The re-reads that confirm a lock read only the status. A climate reply without settings is a failure, so the card keeps the last settings it read. A saved climate change stays on the card until a climate read that started after the save finished has itself finished, and no other change is being saved. Exact does not retry a failed read; the next refresh reads again, as it does for the status.
 - Exact uses one dashboard grid and the same cards for loading and loaded content, including separate book-fold segments. Known capabilities determine which controls to reserve. Placeholders fill missing values and controls, ignore taps and stay hidden from accessibility. Loading pulses only while online.
 
-- Exact writes the footer's times and the stale-readings note with the platform's live relative time, which updates itself at minute boundaries without the app's clock: one unit in the platform's short style ("now", "5 min. ago", "2 hr. ago") rather than seconds and two units. The footer lines are Exact's own buttons with the platform's press dim, since a native button's title cannot hold a live time.
+- Exact writes the footer's times and the stale-readings note with the platform's live relative time, which updates itself at minute boundaries without the app's clock: one unit in the platform's short style ("now", "5 min. ago", "2 hr. ago") rather than seconds and two units. The two timestamp actions use the height of their text, with a two-point gap. Each accessibility label reads the displayed time, including after a fold or a text size change. The second line ends the scroll content. UIKit supplies the bottom inset. The footer lines are Exact's own buttons with the platform's press dim, since a native button's title cannot hold a live time.
 
 - Exact keeps a command or climate error alert waiting while another confirmation is open. The visible confirmation remains usable; after it closes, waiting errors appear in request order. Closing a waiting error or leaving its screen cancels that presentation.
 

@@ -49,6 +49,15 @@ final class Presentation {
             }
             cleanup[key] = { NotificationCenter.default.removeObserver(observer) }
         case "relative":
+            if #available(iOS 17, *), old == nil {
+                // Exact attaches the title after creating the button. Read it at the time of the accessibility query.
+                view.accessibilityLabelBlock = { [weak view] in
+                    let label = view as? UILabel ?? view?.subviews.first { $0 is UILabel } as? UILabel
+                    return label?.text
+                }
+                cleanup[key] = { [weak view] in view?.accessibilityLabelBlock = nil }
+            }
+            guard view is UILabel else { return }
             if data != old {
                 dates[key] = RelativeText(view, data, context)
             }
@@ -139,16 +148,23 @@ final class Presentation {
             cell.isUserInteractionEnabled = false
             cell.accessibilityElementsHidden = true
             row.insertSubview(cell, at: 0)
-            let down = UIAction { _ in cell.isHighlighted = true }
-            let up = UIAction { _ in cell.isHighlighted = false }
-            let inside: UIControl.Event = [.touchDown, .touchDragEnter]
-            let outside: UIControl.Event = [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit]
-            row.addAction(down, for: inside)
-            row.addAction(up, for: outside)
-            cleanup[key] = { [weak row] in
-                row?.removeAction(down, for: inside)
-                row?.removeAction(up, for: outside)
+            let stop = row.trackHighlight { cell.isHighlighted = $0 }
+            cleanup[key] = {
+                stop()
                 cell.removeFromSuperview()
+            }
+        case "disclosure-label":
+            guard old == nil, let row = view as? UIControl else { return }
+            cleanup[key] = row.trackHighlight { [weak row] highlighted in
+                guard let row else { return }
+                // Lexy’s disclosure press dims the label as a unit, leaving the card and its contents alone
+                if highlighted {
+                    row.alpha = 0.6
+                } else if #available(iOS 17, *), !UIAccessibility.isReduceMotionEnabled {
+                    UIView.animate(options: [.allowUserInteraction, .beginFromCurrentState]) { row.alpha = 1 }
+                } else {
+                    row.alpha = 1
+                }
             }
         case "sheet-fill", "sheet-footer":
             // UIKit owns every intermediate height, including an interrupted detent change.
@@ -169,8 +185,10 @@ final class Presentation {
                 let original = configuration
                 let alignment = button.contentHorizontalAlignment
                 let handler = button.configurationUpdateHandler
+                let selected = button.isSelected
                 cleanup[key] = { [weak button] in
                     button?.configurationUpdateHandler = handler
+                    button?.isSelected = selected
                     button?.contentHorizontalAlignment = alignment
                     button?.configuration = original
                 }
@@ -184,7 +202,27 @@ final class Presentation {
                 if let alignment = data["alignment"] {
                     button.contentHorizontalAlignment = alignment == "leading" ? .leading : .center
                 }
-                if data["ink"] == "accent" {
+                if let selected = data["selected"] {
+                    button.isSelected = selected == "true"
+                    configuration.baseForegroundColor = button.isSelected ? nil : .secondaryLabel
+                    if configuration.imageColorTransformer == nil {
+                        // Preserve the selection hue with the opacity UIKit supplies for each disabled part
+                        let color = UIConfigurationColorTransformer { [weak button] incoming in
+                            guard let button, button.isSelected, !button.isEnabled else { return incoming }
+                            return button.tintColor.withAlphaComponent(incoming.cgColor.alpha)
+                        }
+                        configuration.imageColorTransformer = color
+                        configuration.background.backgroundColorTransformer = color
+                        let title = configuration.titleTextAttributesTransformer
+                        configuration.titleTextAttributesTransformer = .init { incoming in
+                            var attributes = title?(incoming) ?? incoming
+                            if let foreground: UIColor = incoming.foregroundColor {
+                                attributes.foregroundColor = color(foreground)
+                            }
+                            return attributes
+                        }
+                    }
+                } else if data["ink"] == "accent" {
                     // Glass applies the title color to template images. Use UIKit’s adjusted tint for the symbol.
                     let symbol = configuration.image
                     var tint = button.tintColor
@@ -365,18 +403,27 @@ private final class RelativeText {
         formatter.dateTimeStyle = .named
         let relative = date.map { formatter.localizedString(fromTimeInterval: ($0.timeIntervalSince(now) / 60).rounded(.towardZero) * 60) } ?? "unknown"
         let text = "\(phrase) \(relative)" + (phrase.hasPrefix("Location") ? "" : ".")
-        if let label = view as? UILabel {
-            label.text = text
-            label.accessibilityLabel = text
-            if let button = label.superview as? UIControl {
-                button.accessibilityLabel = text
-            }
-        }
+        (view as? UILabel)?.text = text
         guard let date, tick == nil else { return }
         let elapsed = max(0, now.timeIntervalSince(date))
         tick = context.after(1000 * (60 - elapsed.truncatingRemainder(dividingBy: 60))) { [weak self] in
             self?.tick = nil
             self?.refresh()
+        }
+    }
+}
+
+private extension UIControl {
+    func trackHighlight(_ update: @escaping (Bool) -> Void) -> () -> Void {
+        let down = UIAction { _ in update(true) }
+        let up = UIAction { _ in update(false) }
+        let inside: UIControl.Event = [.touchDown, .touchDragEnter]
+        let outside: UIControl.Event = [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit]
+        addAction(down, for: inside)
+        addAction(up, for: outside)
+        return { [weak self] in
+            self?.removeAction(down, for: inside)
+            self?.removeAction(up, for: outside)
         }
     }
 }

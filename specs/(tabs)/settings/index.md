@@ -67,7 +67,7 @@ internal preview builds it also carries the entry points to the developer tools.
 - **Sign Out** — clears the stored session and the query cache; the root layout's auth guard then
   swaps to the sign-in screen.
 - **Version** — long-press the value and choose "Copy" to copy the whole version string. In Exact on iOS, both version values use the [edit menu](https://developer.apple.com/documentation/uikit/uieditmenuinteraction). The value stays in place while the menu is open.
-- Short Settings pages support vertical rubber-banding. UIKit handles the drag and the return to rest.
+- Short Settings pages support vertical rubber-banding. UIKit handles the drag and the return to rest. Only the automatic scroll inset follows the last row on the main Settings screen.
 - **Developer Tools rows** — push `/settings/updates`, `/settings/data-state`, `/settings/login`,
   and `/settings/eas` respectively.
 

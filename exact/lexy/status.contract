@@ -845,7 +845,7 @@ component StatusScreen:
                     )
                   if extras.length > 0 || (firstLoad && capabilities.length == 0):
                     column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
-                      button hatch="list-row" text-align="left" press=toggleMore disabled=(wide || firstLoad) testId="toggle-more" opacity=(firstLoad ? 0 : 1) min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                      button hatch="disclosure-label" text-align="left" press=toggleMore disabled=(wide || firstLoad) testId="toggle-more" opacity=(firstLoad ? 0 : 1) min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
                           RowBadge(tint="-exact-system-blue"):
@@ -943,13 +943,13 @@ component StatusScreen:
                               text-align="right"
                               font-variant-numeric="tabular-nums"
                       if awaitingClimate || climate.front || climate.rear:
-                        row gap=8 flex-wrap="wrap":
+                        row gap=8 flex-wrap="wrap" opacity=(firstLoad || awaitingClimate ? 0 : 1):
                           if awaitingClimate || climate.front:
-                            button disabled=!climateEnabled opacity=(firstLoad || awaitingClimate ? 0 : 1) press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle=(frontDefrost ? "tinted" : "gray") hatch="small" class=DefrostAction:
-                              text "Front Defrost" font-size="0.882rem" color=(frontDefrost ? accent() : "-exact-secondary-label")
+                            button disabled=!climateEnabled data-selected=frontDefrost press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle="gray" hatch="small" class=DefrostAction:
+                              text "Front Defrost" font-size="0.882rem"
                           if awaitingClimate || climate.rear:
-                            button disabled=!climateEnabled opacity=(firstLoad || awaitingClimate ? 0 : 1) press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle=(rearDefrost ? "tinted" : "gray") hatch="small" class=DefrostAction:
-                              text "Rear Defrost" font-size="0.882rem" color=(rearDefrost ? accent() : "-exact-secondary-label")
+                            button disabled=!climateEnabled data-selected=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle="gray" hatch="small" class=DefrostAction:
+                              text "Rear Defrost" font-size="0.882rem"
               // Doors & windows (closures-summary.ios.tsx)
               if firstLoad || rows.length > 0:
                 column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
@@ -957,7 +957,7 @@ component StatusScreen:
                     class=SectionTitle hatch="headline"
                     margin-top=4
                   column class=Card hatch="disclosure":
-                    button hatch="list-row" text-align="left" press=toggleClosures disabled=firstLoad opacity=(firstLoad ? 0 : 1) testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                    button hatch="disclosure-label" text-align="left" press=toggleClosures disabled=firstLoad opacity=(firstLoad ? 0 : 1) testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                       // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                       row flex=1 min-width=0 align-items="center" gap=12:
                         // Write the tint as a choice of literals, not a derive: the iOS core product links
@@ -1115,10 +1115,10 @@ component StatusScreen:
           if car.vin != "" && !firstLoad:
             // Both sentences start at the cards' text edge. Each button
             // opens an alert with its exact time.
-            column align-items="flex-start" gap=2 padding=16 testId="synced" hatch="reflow":
-              button commandfor="synced-at" command="show-modal" testId="synced-line" min-height=44 justify-content="center" padding=0 display="flex" width="100%" align-items="flex-start":
+            column align-items="flex-start" gap=2 padding-top=16 padding-left=16 padding-right=16 testId="synced" hatch="reflow":
+              button hatch="relative" commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" align-items="flex-start":
                 text "Vehicle last synced with Lexus unknown." hatch="relative" data-stamp=(status.ok && syncedMs > 0 ? syncedMs : 0) data-phrase="Vehicle last synced with Lexus" width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
-              button commandfor="checked-at" command="show-modal" testId="checked-line" min-height=44 justify-content="center" padding=0 display="flex" width="100%" align-items="flex-start":
+              button hatch="relative" commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" align-items="flex-start":
                 text "Lexy checked for data unknown." hatch="relative" data-stamp=(checkedAt > 0 ? checkedAt : 0) data-phrase="Lexy checked for data" width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
     // UIKit presents these above the route. Keeping them outside the scroll view
     // prevents their unwrapped messages from widening its content.
@@ -1133,9 +1133,9 @@ component StatusScreen:
       )
       dialog id="synced-at" role="alertdialog" aria-label="Last synced":
         text exactTime(syncedMs, utcOffset) font-size=16
-        button commandfor="synced-at" command="close":
+        button hatch="relative" commandfor="synced-at" command="close":
           text "OK"
       dialog id="checked-at" role="alertdialog" aria-label="Last checked":
         text exactTime(checkedAt, utcOffset) font-size=16
-        button commandfor="checked-at" command="close":
+        button hatch="relative" commandfor="checked-at" command="close":
           text "OK"
