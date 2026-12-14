@@ -18,6 +18,18 @@ final class Presentation {
         let old = states.updateValue(data, forKey: key)
         switch name {
         case "route-clock":
+            // Exact suppresses implicit UIKit animations while applying a revision.
+            // Fade the whole root, bars included, in that same Core Animation transaction.
+            if let previous = old?["session"], !previous.isEmpty,
+               let session = data["session"], !session.isEmpty, session != previous,
+               !UIAccessibility.isReduceMotionEnabled,
+               let window = view.window, window.windowScene?.activationState == .foregroundActive,
+               let root = window.rootViewController?.viewIfLoaded {
+                let transition = CATransition()
+                transition.type = .fade
+                transition.duration = CATransaction.animationDuration()
+                root.layer.add(transition, forKey: "lexy.session")
+            }
             if let screen = data["screen"], screen != old?["screen"] {
                 RouteClock.shared.screenChanged(screen)
             }

@@ -24,7 +24,7 @@
   "frame_health": {
     "mode": "core"
   },
-  "data": ["screen", "expanded", "pulse", "still", "open", "selected", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
+  "data": ["session", "screen", "expanded", "pulse", "still", "open", "selected", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
     "focus-field": ["ios"],
     "temperature": ["ios"],

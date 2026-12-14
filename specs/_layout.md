@@ -93,12 +93,10 @@ None of its own.
   edge to edge and uses the controller’s layout margins for page content.
   Both keep the Duo’s side controls clear.
 
-- **No transition animation on the root stack.** The root stack only ever
-  switches between auth-boundary screens (`index` → tabs, sign-in ↔ tabs). Those
-  should appear in place rather than slide in, so a logged-in launch looks like
-  the car screen "just being there". Drill-down animation belongs to the nested
-  tab stacks, which keep their defaults. Any platform implementing this layout
-  should suppress the root-level transition the same way.
+- Launch and restoration appear in place. Exact3 on iOS crossfades the existing
+  root between sign-in and the tabs while the scene is active, unless Reduce
+  Motion is on. The other builds switch in place. Navigation within a tab
+  keeps the platform transition.
 - Observe (performance instrumentation) is configured once at module load with
   the router integration enabled. Debug builds do not dispatch unless
   `EXPO_PUBLIC_OBSERVE_DEV=1` is set when starting the bundler; release builds

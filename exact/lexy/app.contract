@@ -1196,7 +1196,7 @@ component Lexy:
     // Inset the viewport for the keyboard, which a route's scroll view takes as
     // content inset, rather than shrink it and lay the screen out again
     // (`resizes-content`, iOS's default): a field's focus moves nothing
-    main testId="lexy" hatch="route-clock" data-screen=top(nav).name data-serial=failureSerial data-title=failureTitle data-message=failureMessage viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent():
+    main testId="lexy" hatch="route-clock" data-session=(restoring ? "" : (shell ? "vehicle" : "login")) data-screen=top(nav).name data-serial=failureSerial data-title=failureTitle data-message=failureMessage viewport-fit="cover" interactive-widget="resizes-visual" display="flex" flex-direction="column" navigationKey=`${top(nav).id}` navigationBack="back" navigate=followLink width="100%" height="100%" background-color="-exact-grouped-background" color="-exact-label" accent-color=accent():
       lexy-page message=pageChanged position="absolute" width=0 height=0 pointer-events="none"
       // Keep authentication inside the tab panels so native Back uses the same stacks
       column flex=1 min-height=0 position="relative":
