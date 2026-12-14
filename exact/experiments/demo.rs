@@ -211,7 +211,9 @@ impl TurnHost for Vehicle {
             "lexy.http" => {
                 self.requests.push(text.into());
                 if text.contains("/vehicle/guid") {
-                    Ok(r#"{"status":200,"headers":{},"body":"{\"payload\":[{\"vin\":\"VIN1\",\"extendedCapabilities\":{\"remoteEngineStartStop\":true}}]}"}"#.into())
+                    Ok(r#"{"status":200,"headers":{},"body":"{\"payload\":[{\"vin\":\"VIN1\",\"generation\":\"G1\",\"region\":\"US\",\"asiCode\":\"A\",\"hwType\":\"B\",\"extendedCapabilities\":{\"remoteEngineStartStop\":true}}]}"}"#.into())
+                } else if text.contains("/route/status") {
+                    Ok(r#"{"status":400,"headers":{},"body":""}"#.into())
                 } else {
                     Ok(r#"{"status":503,"headers":{},"body":"{}"}"#.into())
                 }
@@ -223,8 +225,8 @@ impl TurnHost for Vehicle {
 
 #[test]
 fn initial_vehicle_reads_share_one_group_across_ibex_calls() {
-    let requests = initial_reads(false);
-    assert_eq!(requests.len(), 6);
+    let requests = initial_reads(None);
+    assert_eq!(requests.len(), 8);
     let group = requests[1]
         .split_once(r#""group":""#)
         .unwrap()
@@ -233,26 +235,53 @@ fn initial_vehicle_reads_share_one_group_across_ibex_calls() {
         .next()
         .unwrap();
     assert_eq!(group.len(), 36);
-    for endpoint in ["/tires/pressure", "/climate-settings", "/engine-status"] {
+    assert_eq!(requests[1].matches("Bearer test").count(), 1);
+    let (primary, _) = requests[1].split_once(r#""start":"#).unwrap();
+    for header in [
+        r#"["vin","VIN1"]"#,
+        r#"["x-guid","driver"]"#,
+        r#"["x-generation","G1"]"#,
+        r#"["generation","G1"]"#,
+    ] {
+        assert!(primary.contains(header), "Missing {header} on status");
+    }
+    for endpoint in [
+        "/tires/pressure",
+        "/climate-settings",
+        "/engine-status",
+        "/vehicle-spec",
+        "/vehicle-subscriptions",
+    ] {
         assert!(requests[1].contains(endpoint));
     }
-    for request in &requests[2..5] {
+    assert!(requests[1].contains("SUBSCRIPTIONS"));
+    for request in &requests[2..7] {
         assert!(request.contains(group) && request.contains(r#""start":[]"#));
     }
-    assert!(!requests[5].contains(group));
+    assert!(!requests[7].contains(group));
 }
 
 #[test]
 fn wake_up_invalidates_unclaimed_vehicle_replies() {
-    let requests = initial_reads(true);
-    assert_eq!(requests.len(), 8);
+    let requests = initial_reads(Some(true));
+    assert_eq!(requests.len(), 10);
     assert!(requests[1].contains(r#""group""#));
     assert!(requests[2].contains("/refresh-status"));
     assert!(requests[3].contains("/vehicle/guid"));
-    assert!(requests[4..].iter().all(|r| !r.contains(r#""group""#)));
+    let group = |request: &str| request.split_once(r#""group":""#).unwrap().1[..36].to_owned();
+    assert_ne!(group(&requests[1]), group(&requests[4]));
+    assert!(requests[4].contains("/route/status") && requests[4].contains("/climate-settings"));
+    assert_eq!(group(&requests[4]), group(&requests[5]));
+    assert_eq!(group(&requests[4]), group(&requests[9]));
+    assert!(requests[6..9].iter().all(|r| !r.contains(r#""group""#)));
+
+    let lock = initial_reads(Some(false));
+    assert!(!lock[4].contains("/climate-settings"));
+    assert!(!lock[5].contains(r#""group""#));
+    assert_eq!(group(&lock[4]), group(&lock[9]));
 }
 
-fn initial_reads(wake: bool) -> Vec<String> {
+fn initial_reads(wake: Option<bool>) -> Vec<String> {
     let mut app = IbexAppCarrier::from_bytes(
         &std::fs::read("app.plan").unwrap(),
         std::fs::read("app.ibc").unwrap(),
@@ -276,15 +305,27 @@ fn initial_reads(wake: bool) -> Vec<String> {
         vec![Value::Bool(true), Value::Number(1.), now.clone()],
     );
     assert_eq!(garage[0], Value::Bool(true), "{:?}", garage[2]);
-    for name in ["status", "tires", "climate", "engine", "status"] {
-        if wake && name == "tires" {
-            call("prime", vec![garage[3].clone(), now.clone()]);
+    for name in [
+        "status", "tires", "climate", "engine", "spec", "services", "status",
+    ] {
+        if matches!(name, "spec" | "services") {
+            call(
+                name,
+                vec![Value::str("VIN1"), garage[3].clone(), now.clone()],
+            );
+            continue;
+        }
+        if let Some(include_climate) = wake.filter(|_| name == "tires") {
+            call(
+                "prime",
+                vec![garage[3].clone(), now.clone(), Value::Bool(include_climate)],
+            );
             call(
                 "garage",
                 vec![Value::Bool(true), Value::Number(2.), now.clone()],
             );
         }
-        call(
+        let answer = call(
             name,
             vec![
                 Value::str("VIN1"),
@@ -293,6 +334,10 @@ fn initial_reads(wake: bool) -> Vec<String> {
                 now.clone(),
             ],
         );
+        if name == "status" {
+            assert_eq!(answer[1], Value::Number(400.));
+            assert_eq!(answer[2], Value::str(""));
+        }
     }
     host.take().requests
 }

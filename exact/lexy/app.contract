@@ -536,9 +536,9 @@ component Lexy:
       primeOnSignIn = false
       lastPrimeAt = time.epochAtZero + performanceNow()
     if primeLock:
-      send lockPrimed = prime(car, time.epochAtZero + performanceNow())
+      send lockPrimed = prime(car, time.epochAtZero + performanceNow(), false)
     if primeLaunch || primeResume || primeSignIn:
-      send primed = prime(car, time.epochAtZero + performanceNow())
+      send primed = prime(car, time.epochAtZero + performanceNow(), true)
     clock = time.epochAtZero + performanceNow()
     // Seen hidden at this tick: the next tick that sees the page again is
     // a return to the foreground, however the clock moved meanwhile (a
@@ -887,7 +887,7 @@ component Lexy:
     beginPull()
     if car.vin != "":
       lastPrimeAt = time.epochAtZero + performanceNow()
-      send primed = prime(car, time.epochAtZero + performanceNow())
+      send primed = prime(car, time.epochAtZero + performanceNow(), true)
     else:
       statusRev = statusRev + 1
       statusAt = time.epochAtZero + performanceNow()

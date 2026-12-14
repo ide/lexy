@@ -4,20 +4,32 @@ private final class Fixture: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
-    private static let tiresStarted = DispatchSemaphore(value: 0)
+    private static let started = DispatchSemaphore(value: 0)
+    static let peers = ["/tires", "/engine", "/climate", "/spec", "/subscriptions"]
 
     override func startLoading() {
         if request.url?.path == "/status" {
-            // The status reply depends on the tire request starting before the caller reads its answer
             DispatchQueue.global().async { [self] in
-                let ok = Self.tiresStarted.wait(timeout: .now() + 2) == .success
-                finish(ok ? 200 : 503)
+                let deadline = DispatchTime.now() + 2
+                for _ in Self.peers {
+                    if Self.started.wait(timeout: deadline) != .success {
+                        finish(503)
+                        return
+                    }
+                }
+                finish(400)
             }
             return
         }
-        if request.url?.path == "/tires" {
-            Self.tiresStarted.signal()
-            finish(request.value(forHTTPHeaderField: "X-CorrelationID") == "later" ? 409 : 200)
+        if let path = request.url?.path, Self.peers.contains(path) {
+            if request.value(forHTTPHeaderField: "X-CorrelationID") == "later" {
+                finish(409)
+                return
+            }
+            precondition(request.value(forHTTPHeaderField: "Authorization") == "original")
+            precondition(request.value(forHTTPHeaderField: "X-Endpoint") == path)
+            Self.started.signal()
+            finish(200)
             return
         }
         precondition(request.value(forHTTPHeaderField: "Cookie") == "route=test")
@@ -53,22 +65,28 @@ enum HTTPCheck {
             let origin = "https://onecdn.telematicsct.com"
             let group = UUID().uuidString
             func read(_ path: String, _ correlation: String, _ start: [String], token: String = "original") throws -> Int {
+                let peers: [[String: Any]] = start.map { url in
+                    ["url": url, "headers": [["X-Endpoint", URL(string: url)!.path], ["VIN", "test"], ["X-CorrelationID", UUID().uuidString]]]
+                }
                 let input = try JSONSerialization.data(withJSONObject: [
                     "url": origin + path, "method": "GET", "timeout": 5000,
-                    "headers": [["X-CorrelationID", correlation], ["VIN", "test"], ["Authorization", token]],
-                    "group": group, "start": start,
+                    "headers": [["X-CorrelationID", correlation], ["VIN", "test"], ["Authorization", token], ["X-Endpoint", path]],
+                    "group": group, "start": peers,
                 ])
                 let data = try LexyHTTP.send(input, configuration: configuration)
                 return (try JSONSerialization.jsonObject(with: data) as! [String: Any])["status"] as! Int
             }
-            let status = try read("/status", "first", [origin + "/tires"])
-            precondition(status == 200, "Status waited for tires, but the tire request did not start.")
-            let tires = try read("/tires", "later", [])
-            precondition(tires == 200, "The tire request was sent twice.")
+            let urls = Fixture.peers.map { origin + $0 }
+            let status = try read("/status", "first", urls)
+            precondition(status == 400, "Status must start alongside every independent request.")
+            for path in Fixture.peers {
+                let response = try read(path, "later", [])
+                precondition(response == 200, "A failed status request dropped the reply for \(path).")
+            }
             let next = try read("/tires", "later", [])
             precondition(next == 409, "A later refresh reused an earlier tire reply.")
 
-            _ = try read("/status", "first", [origin + "/tires"])
+            _ = try read("/status", "first", urls)
             let rotated = try read("/tires", "later", [], token: "rotated")
             precondition(rotated == 409, "A new token received the old session’s reply.")
 

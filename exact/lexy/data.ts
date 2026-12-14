@@ -110,9 +110,18 @@ const wait = async (ms: number) => {
   }
 };
 
-// The carrier processes answers in order. Start the first snapshot's GETs together
+// The carrier processes answers in order. Start each snapshot’s GETs together
 // and let each source claim its own reply, including any OAuth refusal.
-let snapshot: { vin: string; group: string; remaining: string[]; started: boolean } | undefined;
+type VehicleRead = { url: string; headers: Record<string, string> };
+let snapshot: { vin: string; group: string; remaining: VehicleRead[]; started: boolean } | undefined;
+function groupReads(owner: string, car: Car, endpoints: string[], subscriptions?: Record<string, string>): void {
+  const remaining = endpoints.map((url): VehicleRead => ({ url, headers: vehicleHeaders(owner, car) }));
+  if (subscriptions) {
+    remaining.push({ url: SUBSCRIPTIONS_URL, headers: subscriptions });
+  }
+  snapshot = { vin: car.vin, group: crypto.randomUUID(), remaining, started: false };
+}
+
 const lexusTransport: Request = (url, init): Promise<Response> => {
   if (url.startsWith(IDENTITY + '/')) {
     return identityFetch(url, init);
@@ -120,10 +129,10 @@ const lexusTransport: Request = (url, init): Promise<Response> => {
   if (snapshot && init.method !== 'GET') {
     snapshot.remaining = [];
   }
-  if (!snapshot?.remaining.includes(url) || new Headers(init.headers).get('VIN') !== snapshot.vin) {
+  if (!snapshot?.remaining.some(read => read.url === url) || new Headers(init.headers).get('VIN') !== snapshot.vin) {
     return requestHTTP(url, init);
   }
-  snapshot.remaining = snapshot.remaining.filter(endpoint => endpoint !== url);
+  snapshot.remaining = snapshot.remaining.filter(read => read.url !== url);
   const start = snapshot.started ? [] : snapshot.remaining;
   snapshot.started = true;
   return requestHTTP(url, init, { group: snapshot.group, start });
@@ -514,11 +523,11 @@ async function garage(store: Store, at: number): Promise<Result<'garage'>> {
     if (!first) {
       snapshot = undefined;
     } else if (store === sessionStore && first.vin !== snapshot?.vin && !isDemo(store)) {
-      const remaining = [STATUS_URL, TIRES_URL, CLIMATE_URL];
+      const endpoints = [STATUS_URL, TIRES_URL, CLIMATE_URL, SPEC_URL];
       if (first.capabilities.includes('remoteEngineStartStop')) {
-        remaining.push(ENGINE_URL);
+        endpoints.push(ENGINE_URL);
       }
-      snapshot = { vin: first.vin, group: crypto.randomUUID(), remaining, started: false };
+      groupReads(owner, first, endpoints, subscriptionHeaders(owner, first, at));
     }
     return { ok: true, status: 200, error: '', car: cars[0] ?? noCar, carCount: cars.length, askedMs: at };
   } catch (e) {
@@ -1106,20 +1115,29 @@ async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>>
 
 const noServices: Result<'services'> = { ok: false, items: [] };
 
+function subscriptionHeaders(owner: string, car: Car, at: number): Record<string, string> | undefined {
+  if (!car.vin || !car.region || !car.asiCode || !car.hwType) {
+    return;
+  }
+  return {
+    ...businessHeaders(owner),
+    VIN: car.vin,
+    'X-BRAND': car.brand,
+    GENERATION: car.generation,
+    REGION: car.region,
+    'ASI-CODE': car.asiCode,
+    'HW-TYPE': car.hwType,
+    DATETIME: datetime(at),
+    entryPoint: 'SUBSCRIPTIONS',
+  };
+}
+
 async function services(store: Store, car: Car, at: number): Promise<Result<'services'>> {
-  if (!car.vin || !car.region || !car.asiCode || !car.hwType) return noServices;
+  const headers = subscriptionHeaders(account(store), car, at);
+  if (!headers) {
+    return noServices;
+  }
   return keepingLast('services', car.vin, noServices, async () => {
-    const headers = {
-      ...businessHeaders(account(store)),
-      VIN: car.vin,
-      'X-BRAND': car.brand,
-      GENERATION: car.generation,
-      REGION: car.region,
-      'ASI-CODE': car.asiCode,
-      'HW-TYPE': car.hwType,
-      DATETIME: datetime(at),
-      entryPoint: 'SUBSCRIPTIONS',
-    };
     const p = rec((await authorized(store, at, SUBSCRIPTIONS_URL, reading(headers, true))).payload);
     const items = ([['paid', p.paidSubscriptions], ['trial', p.trialSubscriptions], ['complimentary', p.complimentarySubscriptions]] as const).flatMap(([bucket, subscriptions]) =>
       arr(subscriptions).map(rec).map(sub => ({
@@ -1150,12 +1168,17 @@ async function command(store: Store, car: Car, name: string, at: number): Promis
   }
 }
 
-async function prime(store: Store, car: Car, at: number): Promise<Result<'prime'>> {
+async function prime(store: Store, car: Car, at: number, includeClimate: boolean): Promise<Result<'prime'>> {
   try {
     await authorized(store, at, REFRESH_STATUS_URL, { method: 'POST', headers: vehicleHeaders(account(store), car), body: JSON.stringify({ autoFixPopup: false }) });
     return { ok: true, status: 200, error: '', at };
   } catch (e) {
     return { ...failure(e), at };
+  } finally {
+    // The dashboard reads again after every wake attempt. Lock polls skip climate.
+    if (store === sessionStore && snapshot?.vin === car.vin) {
+      groupReads(account(store), car, includeClimate ? [STATUS_URL, TIRES_URL, CLIMATE_URL] : [STATUS_URL, TIRES_URL]);
+    }
   }
 }
 
@@ -1390,7 +1413,7 @@ export const sources: Sources = {
   spec: (_vin, car, at) => spec(requireStore(), car, at),
   services: (_vin, car, at) => services(requireStore(), car, at),
   command: (car, name, at) => command(requireStore(), car, name, at),
-  prime: (car, at) => prime(requireStore(), car, at),
+  prime: (car, at, includeClimate) => prime(requireStore(), car, at, includeClimate),
   rename: (car, name, at) => rename(requireStore(), car, name, at),
   climate: (_vin, car, _rev, at) => climate(requireStore(), car, at),
   setClimate: (car, raw, on, temperature, front, rear, at) => setClimate(requireStore(), car, raw, on, temperature, front, rear, at),

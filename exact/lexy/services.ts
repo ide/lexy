@@ -102,24 +102,31 @@ export function replaceSession(value: string): void {
   __exact_turn_host('session.replace', value);
 }
 
-export async function requestHTTP(url: string, init: RequestInit, reads?: { group: string; start: string[] }): Promise<Response> {
+type ReadGroup = { group: string; start: { url: string; headers: Record<string, string> }[] };
+
+function headerPairs(input: HeadersInit | undefined): [string, string][] {
+  const pairs: [string, string][] = [];
+  new Headers(input).forEach((value, key): void => {
+    pairs.push([key, value]);
+  });
+  return pairs;
+}
+
+export async function requestHTTP(url: string, init: RequestInit, reads?: ReadGroup): Promise<Response> {
   if (typeof __exact_turn_host !== 'function') {
     return fetch(url, init);
   }
   if (init.body != null && typeof init.body !== 'string') {
     throw new TypeError('Lexy sends JSON or form data. Encode the request body as text.');
   }
-  const headers: [string, string][] = [];
-  new Headers(init.headers).forEach((value, key): void => {
-    headers.push([key, value]);
-  });
   const payload = JSON.stringify({
     url,
     method: init.method ?? 'GET',
-    headers,
+    headers: headerPairs(init.headers),
     body: init.body,
     timeout: init.exactTimeout ?? 15000,
-    ...reads,
+    group: reads?.group,
+    start: reads?.start.map(read => ({ url: read.url, headers: headerPairs(read.headers) })),
   });
   const reply = JSON.parse(__exact_turn_host('lexy.http', payload));
   if (reply.status >= 300 && reply.status < 400 && init.redirect !== 'manual') {

@@ -8,7 +8,11 @@ enum LexyHTTP {
         let body: String?
         let timeout: Int
         let group: UUID?
-        let start: [URL]?
+        struct Read: Decodable {
+            let url: URL
+            let headers: [[String]]
+        }
+        let start: [Read]?
 
         func checked() throws -> URLRequest {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
@@ -43,14 +47,22 @@ enum LexyHTTP {
         configuration.urlCache = nil
         configuration.timeoutIntervalForResource = request.timeoutInterval
         if let group = input.group {
-            let urls = input.start ?? []
+            let peers = input.start ?? []
             guard input.method == "GET", input.body == nil, input.url.host == "onecdn.telematicsct.com",
-                  urls.count <= 3, urls.allSatisfy({ $0.scheme == "https" && $0.host == input.url.host
-                      && $0.user == nil && $0.password == nil && $0.port == nil }) else {
+                  peers.count <= 5, peers.allSatisfy({ $0.url.host == input.url.host }) else {
                 throw failure("Invalid vehicle read group. Use GET on the same Lexus API host.")
             }
-            if !urls.isEmpty {
-                reads.start(group, request, urls, configuration)
+            if !peers.isEmpty {
+                let requests = try peers.map { peer in
+                    var next = try Request(url: peer.url, method: "GET", headers: peer.headers, body: nil,
+                                           timeout: input.timeout, group: nil, start: nil).checked()
+                    guard next.value(forHTTPHeaderField: "VIN") == request.value(forHTTPHeaderField: "VIN") else {
+                        throw failure("Vehicle mismatch. Group requests for one vehicle at a time.")
+                    }
+                    next.setValue(request.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
+                    return next
+                }
+                reads.start(group, requests, configuration)
             } else if let pending = reads.take(group, request) {
                 return try pending.receive()
             }
@@ -66,16 +78,15 @@ enum LexyHTTP {
         private let lock = NSLock()
         private var groups: [UUID: [URL: Pending]] = [:]
 
-        func start(_ group: UUID, _ request: URLRequest, _ urls: [URL], _ configuration: URLSessionConfiguration) {
+        func start(_ group: UUID, _ requests: [URLRequest], _ configuration: URLSessionConfiguration) {
             var pending: [URL: Pending] = [:]
-            for url in Set(urls) {
-                var next = request
-                next.url = url
-                next.setValue(UUID().uuidString, forHTTPHeaderField: "X-CorrelationID")
-                pending[url] = Pending(next, configuration)
+            for request in requests {
+                if let url = request.url {
+                    pending[url] = Pending(request, configuration)
+                }
             }
             lock.withLock { groups[group] = pending }
-            DispatchQueue.global().asyncAfter(deadline: .now() + request.timeoutInterval) { [self] in
+            DispatchQueue.global().asyncAfter(deadline: .now() + configuration.timeoutIntervalForResource) { [self] in
                 lock.withLock { groups[group] = nil }
             }
         }

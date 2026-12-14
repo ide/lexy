@@ -97,7 +97,7 @@ UIKit supplies the content margins and vertical insets. Keep native alerts outsi
 
 Performance shows the time from process start or a route change reaching UIKit to the next display link callback. The launch median uses the samples available from the past week. The device keeps up to 200 recent samples. Clear hides the samples recorded so far. These timings do not establish presentation time or time to interactivity. There is no upload to Observe.
 
-Live sign-in and vehicle commands still need device verification. The initial status, tire, climate and supported engine reads start together over HTTPS. Ibex processes their answers in order. Other native calls share the same serial queue. Long presses copy a whole value. The app runs its bundled plan. Enabling updates requires a signed Exact3 root and compatible metadata in `lexy/delivery.json`. The Exact update key in `app.json` alone cannot establish that root.
+Live sign-in and vehicle commands still need device verification. After discovery, iOS starts the status, tire, climate, spec and eligible engine and subscription GETs together. After a wake request it starts status and tires together, including climate for a dashboard refresh. Ibex processes their answers in order. Other native calls share the same serial queue. Long presses copy a whole value. The app runs its bundled plan. Enabling updates requires a signed Exact3 root and compatible metadata in `lexy/delivery.json`. The Exact update key in `app.json` alone cannot establish that root.
 
 `experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript compiled to `app.ibc`. The standalone `.ibx.ts` compiler requires explicit file extensions (`IBX1015`). Even with those paths, it fails to recognize the exported `OAuthError` class (`IBX1017`) and the destructured `subscriptions` binding (`IBX1024`).
 
@@ -164,7 +164,7 @@ snapshots, maps preferences, and concurrent reads. Screen specs live in
 - Every refresh reads the climate settings with the status: a sign-in, a
   launch, a return to the app and a pull. A refresh that asks the car to
   report reads them once it has asked. The polls that confirm a lock read
-  only the status.
+  status and tires together and skip climate.
 - Lexy's OAuth module keeps the Lexus session (Exact LLP 1146 D5, D8, D9).
   Lexy answers the sign-in tree with its own screens and sends the
   authorization request with the tree's SSO token. The package exchanges the
