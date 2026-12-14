@@ -70,6 +70,8 @@ To compare pressed separators on iPhone, capture the Data State row in Settings 
 xcrun swift ../experiments/SettingsCorners.swift --highlight "$directory/uikit" "$referenceRowID" "$directory/lexy"
 ```
 
+In Login Flow, drag the email, password and verification keyboards down partway and reverse direction, then drag each offscreen. The keyboard should follow the drag. Record a wrong password and a code resend. Step through the first frames of each notice and check that the icon and text keep their positions relative to the card.
+
 Exercise Vehicle Name, the signed-out screen and the Login Flow preview with the software keyboard visible. Type a draft name before folding. In each form capture the same edit with AXe when flat, in book mode, folded and on a tabletop. Include a direct flat-to-folded transition. After the keyboard settles, Save, Sign In and Verify must be fully visible. Repeat the verification captures after Resend Code. The new code notice must clear the Done accessory above the number pad. Tap Back from the code screen, choose another method, and check that only the new choice reopens the code screen. Use synthetic data and keep the captures local.
 
 Run the check from `exact/lexy` with `name`, `login` (credentials) or `code` (verification). The first command below captures one posture. Repeat it for the other three with the corresponding file names.

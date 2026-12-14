@@ -62,7 +62,7 @@ component Notice:
     message: string
   view:
     row testId=id gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center":
-      image `symbol:sf/${symbol}` font-size=18 color=tint
+      image `symbol:sf/${symbol}` font-size=18 width=22 height=22 flex-shrink=0 object-fit="contain" color=tint
       text message font-size=13 line-height="15px" font-weight=500 color="-exact-label" flex=1 min-width=0
 
 component LockScreen:
@@ -104,7 +104,7 @@ component LockScreen:
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
   view:
-    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="vertical":
+    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="form-scroll":
       // Keep the fields above the keyboard when it occupies the lower panel
       column testId="sign-in-column" box-sizing="border-box" width=(book ? "auto" : "100%") margin-left=trailingSegmentStart(book)
         padding-top=(embedded ? "16px" : (compact ? "calc(env(safe-area-inset-top) + 16px)" : "calc(env(safe-area-inset-top) + 64px)"))

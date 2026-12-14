@@ -135,6 +135,8 @@ transition is animated so the relayout springs rather than snaps.
 
 ## Platform notes
 
+- Exact3 iOS lets a drag on the form move the keyboard interactively, even when the form fits without scrolling. Errors and confirmations reserve space for their icon before the first line wraps.
+
 - Exact3 uses UIKit’s Next action to move directly from the email keyboard to the secure password field. UIKit disables Return on empty fields. Go submits credentials. The code field supports one-time-code AutoFill, the numeric keyboard and its Done accessory. Sign In and Verify size to their labels and padding. UIKit reveals the focused section, including its submit button, above the keyboard. Leaving Login Flow with a field focused restores the full height of Settings.
 
 - Exact sign-in headings use platform text styles. Login Flow has a compact navigation title and a level-2 content heading.

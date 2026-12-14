@@ -62,7 +62,7 @@ final class Presentation {
                 dates[key] = RelativeText(view, data, context)
             }
             dates[key]?.refresh()
-        case "vertical":
+        case "vertical", "form-scroll":
             guard let scroll = view as? UIScrollView else { return }
             guard old == nil else { return }
             // The skeleton compiles Swift for iOS 16 before exact.mjs applies Lexy’s minimum.
@@ -71,6 +71,9 @@ final class Presentation {
             let styles = edges.map { $0.style }
             let bounce = scroll.alwaysBounceVertical
             scroll.alwaysBounceVertical = true
+            // Remove the form override once the Exact pin applies keyboardDismissMode (1bc0fe227)
+            let dismissal = scroll.keyboardDismissMode
+            if name == "form-scroll" { scroll.keyboardDismissMode = .interactive }
             // A drag that starts and ends inside a full-width row can otherwise
             // reach touchUpInside when the scroll view only scrolls vertically.
             let rows = RowDrag()
@@ -78,6 +81,7 @@ final class Presentation {
             for edge in edges { edge.style = .soft }
             cleanup[key] = { [weak scroll] in
                 scroll?.alwaysBounceVertical = bounce
+                if name == "form-scroll" { scroll?.keyboardDismissMode = dismissal }
                 rows.gesture.view?.removeGestureRecognizer(rows.gesture)
                 for (edge, style) in zip(edges, styles) { edge.style = style }
             }

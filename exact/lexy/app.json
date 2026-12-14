@@ -32,6 +32,7 @@
     "headline": ["ios"],
     "field-group": ["ios"],
     "vertical": ["ios"],
+    "form-scroll": ["ios"],
     "route-clock": ["ios"],
     "login-field": ["ios"],
     "presentation": ["ios"],
