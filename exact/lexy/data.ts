@@ -569,7 +569,7 @@ function beginRead(key: string): Read {
 }
 
 // The schema, and the files an earlier build kept moved into it, once per run.
-let prepared: Promise<void> | null = null;
+let databaseReady = false;
 
 // One connection at a time: the web host runs storage operations in one queue
 // and opens a database file exclusively, so a second open waiting for this
@@ -579,11 +579,10 @@ let dbTurn: Promise<unknown> = Promise.resolve();
 async function withDb<T>(work: (db: Database) => Promise<T>): Promise<T> {
   const storage = hostStorage ?? bundledStorage;
   const turn = dbTurn.then(async () => {
-    prepared ??= prepare(storage).catch(e => {
-      prepared = null;
-      throw e;
-    });
-    await prepared;
+    if (!databaseReady) {
+      await prepare(storage);
+      databaseReady = true;
+    }
     const db = await storage.sqlite.open(DB);
     try {
       return await work(db);
@@ -683,41 +682,94 @@ async function write(commands: SQLCommand[], since: number, current?: Read): Pro
   }).catch(() => undefined);
 }
 
+// SQLite's user_version describes the tables. Each vehicle row has its own
+// compatibility boundary so one unusable answer only costs that read a refresh.
+// Unversioned rows are the original format. Bump for incompatible semantics.
+const cacheVersion = 1;
+
+function encodeCache(value: object): string {
+  return JSON.stringify({ ...value, cacheVersion });
+}
+
+function decodeCache(text: string): Json | null {
+  try {
+    const value = rec(JSON.parse(text));
+    return value.cacheVersion === undefined || value.cacheVersion === cacheVersion ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 async function saveCars(owner: string, cars: Car[], current: Read): Promise<void> {
   await write([
     { sql: 'DELETE FROM cars WHERE account = ?', params: [owner] },
-    ...cars.map((car, position) => ({ sql: 'INSERT INTO cars VALUES (?, ?, ?, ?)', params: [owner, car.vin, position, JSON.stringify(car)] })),
+    ...cars.map((car, position) => ({ sql: 'INSERT INTO cars VALUES (?, ?, ?, ?)', params: [owner, car.vin, position, encodeCache(car)] })),
   ], current.since, current);
 }
 
 // The primary car (the first; Lexy has no switcher) and how many there are.
 async function storedGarage(owner: string): Promise<{ car: Car; carCount: number } | null> {
-  const rows = await withDb(db => db.query('SELECT car FROM cars WHERE account = ? ORDER BY position', [owner])).catch(() => null);
+  const rows = await withDb(db => db.query('SELECT vin, car FROM cars WHERE account = ? ORDER BY position', [owner])).catch(() => null);
   if (!rows?.rows.length) return null;
-  return { car: decodeStoredCar(String(rows.rows[0][0])), carCount: rows.rows.length };
+  const [vin, value] = rows.rows[0];
+  const saved = decodeCache(String(value));
+  if (!saved || typeof vin !== 'string' || !vin || saved.vin !== vin) return null;
+  const car = decodeCar({ ...saved, displayModelDescription: saved.description });
+  car.capabilities = arr(saved.capabilities).map(str);
+  return { car, carCount: rows.rows.length };
 }
 
-// A stored car is a decoded one; re-decoding fills a field a later build added.
-const decodeStoredCar = (text: string): Car => {
-  try {
-    const car = rec(JSON.parse(text));
-    return { ...noCar, ...car, capabilities: arr(car.capabilities).map(str) } as Car;
-  } catch {
-    return noCar;
-  }
-};
-
-async function saveReading<T>(vin: string, kind: Reading, answer: T, since: number, current?: Read): Promise<T> {
-  await write([{ sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [vin, kind, JSON.stringify(answer)] }], since, current);
+async function saveReading<T extends object>(vin: string, kind: Reading, answer: T, since: number, current?: Read): Promise<T> {
+  await write([{ sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [vin, kind, encodeCache(answer)] }], since, current);
   return answer;
 }
 
-async function storedReading<T>(vin: string, kind: Reading): Promise<T | null> {
+async function storedReading<K extends Reading>(vin: string, kind: K): Promise<Result<K> | null> {
   try {
     const rows = await withDb(db => db.query('SELECT answer FROM readings WHERE vin = ? AND kind = ?', [vin, kind]));
-    return rows.rows.length ? (JSON.parse(String(rows.rows[0][0])) as T) : null;
+    if (!rows.rows.length) return null;
+    const saved = decodeCache(String(rows.rows[0][0]));
+    return saved?.ok === true ? decodeReading(kind, saved) as Result<K> | null : null;
   } catch {
     return null;
+  }
+}
+
+// Reconstruct only the fields in the current Contract. Never invent a zero
+// for a missing fuel level, driving range or odometer reading.
+function decodeReading(kind: Reading, saved: Json): Result<Reading> | null {
+  switch (kind) {
+    case 'status': {
+      if (![saved.occurredMs, saved.fetchedMs, saved.fuel, saved.range, saved.odometer, saved.tripA, saved.tripB].every(Number.isFinite)
+        || num(saved.occurredMs) <= 0 || num(saved.fetchedMs) <= 0) return null;
+      const sections = arr(saved.sections).map(rec).filter(s => str(s.category) && str(s.section) && Array.isArray(s.values))
+        .map(s => ({ category: str(s.category), section: str(s.section), values: arr(s.values).map(str), at: num(s.at) }));
+      return {
+        ok: true, status: 200, error: '', occurredMs: num(saved.occurredMs), fetchedMs: num(saved.fetchedMs),
+        askedMs: num(saved.askedMs), fuel: num(saved.fuel), range: num(saved.range), rangeUnit: str(saved.rangeUnit),
+        odometer: num(saved.odometer), odometerUnit: str(saved.odometerUnit), caution: num(saved.caution),
+        latitude: num(saved.latitude), longitude: num(saved.longitude), tripA: num(saved.tripA), tripB: num(saved.tripB),
+        sections, closuresStaleMs: num(saved.closuresStaleMs),
+      };
+    }
+    case 'climate':
+      return decodeClimate(rec(JSON.parse(str(saved.raw))));
+    case 'engine':
+      if (!str(saved.status)) return null;
+      return { ok: true, status: str(saved.status), startedMs: num(saved.startedMs), timer: num(saved.timer), fetchedMs: num(saved.fetchedMs) };
+    case 'tires': {
+      const tires = arr(saved.tires).map(rec).filter(t => str(t.position) && Number.isFinite(t.value))
+        .map(t => ({ position: str(t.position), value: num(t.value), low: t.low === true }));
+      return tires.length ? { ok: true, status: str(saved.status), unit: str(saved.unit), tires } : null;
+    }
+    case 'spec':
+      if (!Array.isArray(saved.items)) return null;
+      return { ok: true, items: saved.items.map(rec).map(i => ({ name: str(i.name), value: str(i.value) })) };
+    case 'services':
+      if (!Array.isArray(saved.items)) return null;
+      return { ok: true, items: saved.items.map(rec).map(i => ({
+        name: str(i.name), bucket: str(i.bucket), status: str(i.status), endMs: num(i.endMs),
+      })) };
   }
 }
 
@@ -851,7 +903,7 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
   const empty = { occurredMs: 0, fetchedMs: at, fuel: 0, range: 0, rangeUnit: '', odometer: 0, odometerUnit: '', caution: 0, latitude: 0, longitude: 0, tripA: 0, tripB: 0, sections: [], closuresStaleMs: 0, askedMs: at };
   if (!car.vin) return { ok: false, status: 0, error: '', ...empty };
   if (at === restoreTime) {
-    return await storedReading<Result<'status'>>(car.vin, 'status') ?? { ...empty, ok: false, status: 0, error: '', fetchedMs: 0, askedMs: 0 };
+    return await storedReading(car.vin, 'status') ?? { ...empty, ok: false, status: 0, error: '', fetchedMs: 0, askedMs: 0 };
   }
   try {
     const body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
@@ -895,7 +947,7 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
       askedMs: at,
     }, since);
   } catch (e) {
-    const last = await storedReading<Result<'status'>>(car.vin, 'status');
+    const last = await storedReading(car.vin, 'status');
     const { status: code, error } = failure(e);
     return last ? { ...last, status: code, error: error || 'Couldn’t refresh', askedMs: at } : { ...failure(e), ...empty };
   }
@@ -954,12 +1006,12 @@ async function foldClosures(vin: string, at: number, sections: Section[], since 
 
 // A read that keeps its last good answer through a failed one (load-error.ts):
 // the answer is stored for the car, and a failure answers the stored one, else `empty`.
-async function keepingLast<T>(kind: Reading, vin: string, empty: T, read: () => Promise<T>): Promise<T> {
+async function keepingLast<K extends Reading>(kind: K, vin: string, empty: Result<K>, read: () => Promise<Result<K>>): Promise<Result<K>> {
   const current = beginRead(`${kind}:${vin}`);
   try {
     return await saveReading(vin, kind, await read(), current.since, current);
   } catch {
-    return (await storedReading<T>(vin, kind)) ?? empty;
+    return (await storedReading(vin, kind)) ?? empty;
   }
 }
 
@@ -972,7 +1024,7 @@ async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'
   const empty: Result<'tires'> = { ok: false, status: '', unit: '', tires: [] };
   if (!car.vin) return empty;
   if (at === restoreTime) {
-    return await storedReading<Result<'tires'>>(car.vin, 'tires') ?? empty;
+    return await storedReading(car.vin, 'tires') ?? empty;
   }
   return keepingLast('tires', car.vin, empty, async () => {
     const p = await payload(store, car, at, TIRES_URL, true);
@@ -992,21 +1044,19 @@ async function engine(store: Store, car: Car, at: number): Promise<Result<'engin
   const empty: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer: 0, fetchedMs: 0 };
   if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return empty;
   if (at === restoreTime) {
-    const saved = await storedReading<Result<'engine'>>(car.vin, 'engine') ?? empty;
-    return { ...saved, fetchedMs: num(saved.fetchedMs) };
+    return await storedReading(car.vin, 'engine') ?? empty;
   }
-  const saved = await keepingLast('engine', car.vin, empty, async () => {
+  return keepingLast('engine', car.vin, empty, async () => {
     const p = await payload(store, car, at, ENGINE_URL, true);
     return { ok: true, status: str(p.status), startedMs: epochMs(p.date), timer: num(p.timer), fetchedMs: at };
   });
-  return { ...saved, fetchedMs: num(saved.fetchedMs) };
 }
 
 async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>> {
   const empty: Result<'spec'> = { ok: false, items: [] };
   if (!car.vin) return empty;
   if (at === restoreTime) {
-    return await storedReading<Result<'spec'>>(car.vin, 'spec') ?? empty;
+    return await storedReading(car.vin, 'spec') ?? empty;
   }
   return keepingLast('spec', car.vin, empty, async () => {
     const p = await payload(store, car, at, SPEC_URL, true);
@@ -1021,7 +1071,7 @@ async function services(store: Store, car: Car, at: number): Promise<Result<'ser
   const empty: Result<'services'> = { ok: false, items: [] };
   if (!car.vin || !car.region || !car.asiCode || !car.hwType) return empty;
   if (at === restoreTime) {
-    return await storedReading<Result<'services'>>(car.vin, 'services') ?? empty;
+    return await storedReading(car.vin, 'services') ?? empty;
   }
   return keepingLast('services', car.vin, empty, async () => {
     const headers = {
@@ -1126,7 +1176,7 @@ function decodeClimate(body: Json): Climate {
 async function climate(store: Store, car: Car, at: number): Promise<Climate> {
   if (!car.vin) return noClimate;
   if (at === restoreTime) {
-    return await storedReading<Result<'climate'>>(car.vin, 'climate') ?? noClimate;
+    return await storedReading(car.vin, 'climate') ?? noClimate;
   }
   return keepingLast('climate', car.vin, noClimate, async () => decodeClimate(await authorized(store, at, CLIMATE_URL, reading(vehicleHeaders(account(store), car), true))));
 }
@@ -1525,6 +1575,9 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
       if (state.retries) {
         restoreRetries(state.retries);
       }
+      // Ibex starts each export with fresh globals. Carry the completed
+      // migration within this session so every source need not reopen the schema.
+      databaseReady = state.databaseReady === true;
       sso = state.sso;
       latestAt = state.latestAt;
       snapshot = state.snapshot;
@@ -1537,7 +1590,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     try {
       return await source(...args);
     } finally {
-      const state = { sso, cookies: [...jar], latestAt, demoCar, demoServer, snapshot };
+      const state = { databaseReady, sso, cookies: [...jar], latestAt, demoCar, demoServer, snapshot };
       const retries = retryState();
       let encoded = JSON.stringify({ ...state, retries });
       // Best-effort revocation must never crowd a new sign-in out of the 64 KiB carrier

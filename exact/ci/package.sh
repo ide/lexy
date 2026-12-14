@@ -16,19 +16,6 @@ plutil -replace CFBundleName -string Lexy "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$build" "$plist"
 
-icons="$stage/Assets.xcassets/AppIcon.appiconset"
-mkdir -p "$icons"
-cp "$(dirname "$0")/../lexy/assets/icon.png" "$icons/icon.png"
-cat > "$icons/Contents.json" <<'JSON'
-{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}
-JSON
-# Show actool's results plist only when it fails
-xcrun actool "$stage/Assets.xcassets" --platform iphoneos --minimum-deployment-target 16.0 \
-  --target-device iphone --target-device ipad --app-icon AppIcon --compile "$app" \
-  --output-partial-info-plist "$stage/icons.plist" > "$stage/actool.plist" ||
-  { cat "$stage/actool.plist" >&2; exit 1; }
-/usr/libexec/PlistBuddy -c "Merge '$stage/icons.plist'" "$plist"
-
 profile="$stage/profile.plist"
 identifier=$(plutil -extract Entitlements.application-identifier raw "$profile")
 prefix=$(plutil -extract ApplicationIdentifierPrefix.0 raw "$profile")

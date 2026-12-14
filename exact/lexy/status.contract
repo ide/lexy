@@ -42,8 +42,15 @@ use warningTitle from "./model.contract"
 use SignOutConfirmation from "./settings.contract"
 use SignOutButton from "./settings.contract"
 
+style ParkedAction:
+  width=148 height=48 border-radius=24
+
+style CommandTile:
+  height=76 border-radius=18
+
 component CommandButton:
   props:
+    waiting: bool
     prepare: action
     command: string
     label: string
@@ -56,8 +63,11 @@ component CommandButton:
   view:
     // Availability blocks new requests without changing the card or the semantic icon colour
     column flex=1 min-width=0 hatch="normal-tint":
-      button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") height=76 border-radius=18 padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
-        text label font-size=13 font-weight=600 color="-exact-label" line-clamp=1
+      if waiting:
+        box class=CommandTile background-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill")
+      else:
+        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") class=CommandTile padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+          text label font-size=13 font-weight=600 color="-exact-label" line-clamp=1
 
 component CommandConfirmation:
   props:
@@ -80,16 +90,20 @@ component CommandConfirmation:
 // confirmations, outside StatusScreen's two columns, so a fold does not close one that is open.
 component MoreControls:
   props:
+    waiting: bool
     prepare: action
     capabilities: string[]
     hazardsOn: bool
     busy: bool
     entry: number
+  // Reserve the standard control slots only until the vehicle profile arrives
+  derive unknown = waiting && capabilities.length == 0
   view:
     row flex-wrap="wrap" gap=8 padding-left=16 padding-right=16 padding-bottom=16:
-      if can(capabilities, "trunkLockUnlockCapable"):
+      if unknown || can(capabilities, "trunkLockUnlockCapable"):
         column width="calc(33.333% - 5.34px)":
           CommandButton(
+            waiting=waiting,
             prepare=prepare,
             command="trunk-lock",
             label="Lock Trunk",
@@ -102,6 +116,7 @@ component MoreControls:
           )
         column width="calc(33.333% - 5.34px)":
           CommandButton(
+            waiting=waiting,
             prepare=prepare,
             command="trunk-unlock",
             label="Unlock Trunk",
@@ -112,10 +127,11 @@ component MoreControls:
             iconSize=20,
             entry=entry
           )
-      if can(capabilities, "hazardCapable"):
+      if unknown || can(capabilities, "hazardCapable"):
         column width="calc(33.333% - 5.34px)":
           if hazardsOn:
             CommandButton(
+              waiting=waiting,
               prepare=prepare,
               command="hazard-off",
               label="Hazards Off",
@@ -128,6 +144,7 @@ component MoreControls:
             )
           else:
             CommandButton(
+              waiting=waiting,
               prepare=prepare,
               command="hazard-on",
               label="Hazard Lights",
@@ -138,9 +155,10 @@ component MoreControls:
               iconSize=20,
               entry=entry
             )
-      if can(capabilities, "lightsCapable"):
+      if unknown || can(capabilities, "lightsCapable"):
         column width="calc(33.333% - 5.34px)":
           CommandButton(
+            waiting=waiting,
             prepare=prepare,
             command="headlight-on",
             label="Flash Lights",
@@ -151,9 +169,10 @@ component MoreControls:
             iconSize=19,
             entry=entry
           )
-      if can(capabilities, "buzzerCapable"):
+      if unknown || can(capabilities, "buzzerCapable"):
         column width="calc(33.333% - 5.34px)":
           CommandButton(
+            waiting=waiting,
             prepare=prepare,
             command="buzzer-warning",
             label="Play Beeps",
@@ -164,9 +183,10 @@ component MoreControls:
             iconSize=18,
             entry=entry
           )
-      if can(capabilities, "hornCapable"):
+      if unknown || can(capabilities, "hornCapable"):
         column width="calc(33.333% - 5.34px)":
           CommandButton(
+            waiting=waiting,
             prepare=prepare,
             command="sound-horn",
             label="Honk Horn",
@@ -471,6 +491,7 @@ component StatusScreen:
   props:
     prepare: action
     garage: Garage
+    capabilities: string[]
     status: Status
     tires: Tires
     climate: Climate
@@ -561,17 +582,18 @@ component StatusScreen:
   // The one exception's own symbol: a door, a window, an opening.
   derive singleSymbol = match first(openRows) { case some(s) => (isCorner(s) ? (partOf(s) == "door" ? "lock.open.fill" : (s.category.includes("Passenger") ? "car.window.left" : "car.window.right")) : (s.section.includes("Moon") ? "moon.fill" : (s.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill"))), case none => "lock.open.fill" }
   derive verdictSymbol = lockPending ? (lockTarget == "locked" ? "lock.fill" : "lock.open.fill") : (issues == 0 ? (allLocked ? "checkmark.shield.fill" : "checkmark.circle.fill") : (issues == 1 ? singleSymbol : (openRows.length == 0 ? "lock.open.fill" : "exclamationmark.triangle.fill")))
-  derive fuel = round(status.fuel)
+  derive fuel = firstLoad ? 0 : round(status.fuel)
   // Not read yet is not empty: until the first reading, the fuel card
   // shows its shape and no number (loading and 0 % are different facts).
-  derive fuelKnown = status.ok
+  derive awaitingClimate = !climate.ok && (firstLoad || climateLoading)
+  derive fuelKnown = !firstLoad && status.ok
   derive electric = car.fuelType == "E"
   derive unit = distanceUnit(status.rangeUnit)
   derive odoUnit = distanceUnit(status.odometerUnit)
-  derive extras = car.capabilities.map(f => extraName(f)).filter(n => n != "")
+  derive extras = capabilities.map(f => extraName(f)).filter(n => n != "")
   // describeExtraControls: "Trunk, headlights, hazards, horn, and buzzer".
   derive extrasText = extras.length == 0 ? "" : (extras.length == 1 ? capitalized(extras.join("")) : `${extras.filter((n, i) => i < extras.length - 1).map((n, i) => i == 0 ? capitalized(n) : n).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.filter((n, i) => i == extras.length - 1).join("")}`)
-  derive canEngine = can(car.capabilities, "remoteEngineStartStop")
+  derive canEngine = can(capabilities, "remoteEngineStartStop")
   view:
     scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" data-screen="status":
       column box-sizing="border-box" min-height="100%":
@@ -652,480 +674,464 @@ component StatusScreen:
               text notice class=SmallBold color="-exact-system-blue" flex=1
           if firstLoad || car.vin != "":
             // Above the banners, which it covers as they come and go
-            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
-              if firstLoad:
-                column class=Card testId="skeleton-hero" height=265 padding=16 box-sizing="border-box" justify-content="flex-end" align-items="flex-end" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book):
-                  box width=148 height=48 border-radius=24 background-color="-exact-tertiary-fill"
-                column class=Card padding=16 gap=12 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                  row justify-content="space-between":
-                    box width=72 height=16 border-radius=6 background-color="-exact-tertiary-fill"
-                    box width=110 height=16 border-radius=6 background-color="-exact-tertiary-fill"
-                  box height=8 border-radius=4 background-color="-exact-tertiary-fill"
-                column testId="skeleton-controls" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1 / span 5" : "auto") margin-left=trailingSegmentStart(book):
-                  column gap=8:
-                    box width=140
-                      height=21
-                      border-radius=6
-                      margin-left=16
-                      background-color="-exact-tertiary-fill"
-                    row gap=8:
-                      for i in range(3) key=i:
-                        box flex=1
-                          height=76
-                          border-radius=18
-                          background-color="-exact-secondary-grouped-background"
-                  column class=Card height=80
-                  column class=Card height=200
-              if !firstLoad:
-                // Hero card (hero-card.ios.tsx): the car over its parked map.
-                column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                  if status.ok && (status.latitude != 0 || status.longitude != 0):
-                    // Only the map is cut to the card's corners: the clip renders what it holds offscreen in every
-                    // frame the card scrolls, so it holds nothing else
-                    column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="hidden" hatch="clipped":
-                      lexy-map width="100%"
-                        height="100%"
-                        latitude=status.latitude
-                        longitude=status.longitude
-                        map-zoom=16
-                        pin="false"
-                        places="false"
-                        interactive="false"
-                  // Pass touches through the image to MapKit’s Legal link
-                  // hero-card.ios.tsx: the render at 110% width (700×631), centred and
-                  // clipped to a 185pt frame, which trims its empty margins.
-                  row position="relative" width="100%" height=185 overflow="hidden" align-items="center" justify-content="center" pointer-events="none":
-                    if car.image != "":
-                      image car.image aria-label=car.description
-                        width="min(110%, 440px)"
-                        max-width=(wide ? "372px" : "none")
-                        margin-top=(wide ? "24px" : "0px")
-                        height=185
-                        flex-shrink=0
-                        object-fit="cover"
-                  row position="relative" width="100%" justify-content="flex-end" pointer-events="none":
-                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" data-ink="accent" appearance="auto" buttonStyle="glass" width=148 height=48 border-radius=24 display="flex" flex-direction="row" align-items="center" justify-content="center":
+            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=firstLoad align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
+              // Hero card (hero-card.ios.tsx): the car over its parked map.
+              column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
+                if !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
+                  // Only the map is cut to the card's corners: the clip renders what it holds offscreen in every
+                  // frame the card scrolls, so it holds nothing else
+                  column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="hidden" hatch="clipped":
+                    lexy-map width="100%"
+                      height="100%"
+                      latitude=status.latitude
+                      longitude=status.longitude
+                      map-zoom=16
+                      pin="false"
+                      places="false"
+                      interactive="false"
+                // Pass touches through the image to MapKit’s Legal link
+                // hero-card.ios.tsx: the render at 110% width (700×631), centred and
+                // clipped to a 185pt frame, which trims its empty margins.
+                row position="relative" width="100%" height=185 overflow="hidden" align-items="center" justify-content="center" pointer-events="none":
+                  if car.image != "":
+                    image car.image aria-label=car.description
+                      width="min(110%, 440px)"
+                      max-width=(wide ? "372px" : "none")
+                      margin-top=(wide ? "24px" : "0px")
+                      height=185
+                      flex-shrink=0
+                      object-fit="cover"
+                row position="relative" width="100%" justify-content="flex-end" pointer-events="none":
+                  if firstLoad:
+                    box class=ParkedAction background-color="-exact-tertiary-fill"
+                  else:
+                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" data-ink="accent" appearance="auto" buttonStyle="glass" class=ParkedAction display="flex" flex-direction="row" align-items="center" justify-content="center":
                       text "Last Parked" font-size=15 font-weight=600 color="-exact-label"
-                // Fuel (fuel-bar.tsx)
-                column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                  row justify-content="space-between" align-items="center":
-                    row gap=4 align-items="center":
-                      image `symbol:sf/${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17 hatch="normal-tint"
-                        color=(fuelKnown ? fuelTint(fuel) : "-exact-tertiary-label")
-                        object-fit="scale-down"
-                        width=17
-                        height=17
-                      text (electric ? "Charge" : "Fuel") class=SmallBold
+              // Fuel (fuel-bar.tsx)
+              column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
+                row justify-content="space-between" align-items="center":
+                  row gap=4 align-items="center":
+                    image `symbol:sf/${(electric ? "bolt.fill" : "fuelpump.fill")}` font-size=17 hatch="normal-tint"
+                      color=(fuelKnown ? fuelTint(fuel) : "-exact-tertiary-label")
+                      object-fit="scale-down"
+                      width=17
+                      height=17
+                    text (electric ? "Charge" : "Fuel") class=SmallBold
+                      color="-exact-secondary-label"
+                  if fuelKnown:
+                    row:
+                      text (fuel >= 100 ? "Full" : `${fuel}%`) testId="fuel-value"
+                        class=SmallBold
+                        color=fuelText(fuel)
+                        font-variant-numeric="tabular-nums"
+                      text ` · ${grouped(status.range)} ${unit}` testId="range"
+                        class=SmallBold
+                        color="-exact-label"
+                        font-variant-numeric="tabular-nums"
+                  if !fuelKnown:
+                    if loading:
+                      box testId="fuel-pending"
+                        width=110
+                        height=16
+                        border-radius=6
+                        background-color="-exact-tertiary-fill"
+                        hatch="presentation" data-pulse="pending"
+                    if !loading:
+                      text "Unavailable" testId="fuel-unavailable"
+                        class=SmallBold
                         color="-exact-secondary-label"
-                    if fuelKnown:
-                      row:
-                        text (fuel >= 100 ? "Full" : `${fuel}%`) testId="fuel-value"
+                row gap=4:
+                  box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
+                    box height="100%"
+                      border-radius=4
+                      width=`${min(100, max(0, fuel * 4))}%`
+                      background-color=fuelTint(fuel)
+                  box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
+                    box height="100%"
+                      border-radius=4
+                      width=`${min(100, max(0, (fuel - 25) * 4))}%`
+                      background-color=fuelTint(fuel)
+                  box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
+                    box height="100%"
+                      border-radius=4
+                      width=`${min(100, max(0, (fuel - 50) * 4))}%`
+                      background-color=fuelTint(fuel)
+                  box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
+                    box height="100%"
+                      border-radius=4
+                      width=`${min(100, max(0, (fuel - 75) * 4))}%`
+                      background-color=fuelTint(fuel)
+              column testId="controls-column" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1 / span 5" : "auto") margin-left=trailingSegmentStart(book):
+                // Remote controls (vehicle-controls.ios.tsx)
+                column gap=8 testId="controls":
+                  // The title's inset is the row's, so statuses that wrap under the title start where its
+                  // words do. Keep room for “Unlocking” and “Stopping” throughout confirmation.
+                  row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
+                    text "Remote Controls"
+                      class=SectionTitle hatch="headline"
+                      margin-left=0
+                      margin-top=4
+                    row gap=8 align-items="center" flex-wrap="wrap" hatch="normal-tint" opacity=(firstLoad ? 0 : 1):
+                      row gap=4 align-items="center" flex-shrink=0 testId="lock-state":
+                        image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13 line-height="15px"
+                          color=lockColor
+                          object-fit="scale-down"
+                          width=13
+                          height=13
+                        text lockWord testId="lock-label" min-width="5em"
                           class=SmallBold
-                          color=fuelText(fuel)
-                          font-variant-numeric="tabular-nums"
-                        text ` · ${grouped(status.range)} ${unit}` testId="range"
-                          class=SmallBold
-                          color="-exact-label"
-                          font-variant-numeric="tabular-nums"
-                    if !fuelKnown:
-                      if loading:
-                        box testId="fuel-pending"
-                          width=110
-                          height=16
-                          border-radius=6
-                          background-color="-exact-tertiary-fill"
-                          hatch="presentation" data-pulse="pending"
-                      if !loading:
-                        text "Unavailable" testId="fuel-unavailable"
-                          class=SmallBold
-                          color="-exact-secondary-label"
-                  row gap=4:
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, fuel * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 25) * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 50) * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 75) * 4))}%`
-                        background-color=fuelTint(fuel)
-                column testId="controls-column" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1 / span 5" : "auto") margin-left=trailingSegmentStart(book):
-                  // Remote controls (vehicle-controls.ios.tsx)
-                  column gap=8 testId="controls":
-                    // The title's inset is the row's, so statuses that wrap under the title start where its
-                    // words do. Keep room for “Unlocking” and “Stopping” throughout confirmation.
-                    row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
-                      text "Remote Controls"
-                        class=SectionTitle hatch="headline"
-                        margin-left=0
-                        margin-top=4
-                      row gap=8 align-items="center" flex-wrap="wrap" hatch="normal-tint":
-                        row gap=4 align-items="center" flex-shrink=0 testId="lock-state":
-                          image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13 line-height="15px"
-                            color=lockColor
+                          color=lockColor
+                          hatch="presentation" data-pulse=(lockPending ? "pending" : "")
+                      // No reading yet, no indicator (vehicle-controls.ios.tsx).
+                      if canEngine && (engineKnown || enginePending):
+                        row gap=4 align-items="center" flex-shrink=0 testId="engine-state":
+                          image "symbol:icon.power" font-size=13 line-height="15px"
+                            color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
                             object-fit="scale-down"
                             width=13
                             height=13
-                          text lockWord testId="lock-label" min-width="5em"
-                            class=SmallBold
-                            color=lockColor
-                            hatch="presentation" data-pulse=(lockPending ? "pending" : "")
-                        // No reading yet, no indicator (vehicle-controls.ios.tsx).
-                        if canEngine && (engineKnown || enginePending):
-                          row gap=4 align-items="center" flex-shrink=0 testId="engine-state":
-                            image "symbol:icon.power" font-size=13 line-height="15px"
-                              color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
-                              object-fit="scale-down"
-                              width=13
-                              height=13
-                            text engineWord class=SmallBold min-width="4.5em"
-                              color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
-                              hatch="presentation" data-pulse=(enginePending ? "pending" : "")
-                    // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
-                    row gap=8:
+                          text engineWord class=SmallBold min-width="4.5em"
+                            color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
+                            hatch="presentation" data-pulse=(enginePending ? "pending" : "")
+                  // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
+                  row gap=8:
+                    CommandButton(
+                      waiting=firstLoad,
+                      prepare=prepare,
+                      command="door-lock",
+                      label="Lock",
+                      symbol="lock.fill",
+                      tint="-exact-system-green",
+                      disabled=busy,
+                      glass=true,
+                      iconSize=20,
+                      entry=entry
+                    )
+                    CommandButton(
+                      waiting=firstLoad,
+                      prepare=prepare,
+                      command="door-unlock",
+                      label="Unlock",
+                      symbol="lock.open.fill",
+                      tint="-exact-system-orange",
+                      disabled=busy,
+                      glass=true,
+                      iconSize=20,
+                      entry=entry
+                    )
+                    if offerStop:
                       CommandButton(
+                        waiting=firstLoad,
                         prepare=prepare,
-                        command="door-lock",
-                        label="Lock",
-                        symbol="lock.fill",
-                        tint="-exact-system-green",
+                        command="engine-stop",
+                        label="Stop",
+                        symbol="power",
+                        tint="-exact-system-red",
                         disabled=busy,
                         glass=true,
                         iconSize=20,
                         entry=entry
                       )
+                    else:
                       CommandButton(
+                        waiting=firstLoad,
                         prepare=prepare,
-                        command="door-unlock",
-                        label="Unlock",
-                        symbol="lock.open.fill",
-                        tint="-exact-system-orange",
+                        command="engine-start",
+                        label="Start",
+                        symbol="power",
+                        tint="-exact-system-blue",
                         disabled=busy,
                         glass=true,
                         iconSize=20,
                         entry=entry
                       )
-                      if offerStop:
-                        CommandButton(
-                          prepare=prepare,
-                          command="engine-stop",
-                          label="Stop",
-                          symbol="power",
-                          tint="-exact-system-red",
-                          disabled=busy,
-                          glass=true,
-                          iconSize=20,
-                          entry=entry
-                        )
-                      else:
-                        CommandButton(
-                          prepare=prepare,
-                          command="engine-start",
-                          label="Start",
-                          symbol="power",
-                          tint="-exact-system-blue",
-                          disabled=busy,
-                          glass=true,
-                          iconSize=20,
-                          entry=entry
-                        )
-                    if extras.length > 0:
-                      column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
-                        button hatch="list-row" text-align="left" press=toggleMore disabled=wide testId="toggle-more" min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
-                          // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
-                          row flex=1 min-width=0 align-items="center" gap=12:
-                            RowBadge(tint="-exact-system-blue"):
-                              image "symbol:icon.slider_horizontal_3" font-size=16
-                                color="-exact-system-blue"
-                                object-fit="scale-down"
-                                width=22
-                                height=20
-                            column flex=1 min-width=0 gap=2:
-                              text "More controls" font-size=17 line-height="20px" font-weight=600 color="-exact-label"
-                              text extrasText font-size=13 line-height="15px" color="-exact-secondary-label"
-                          image "symbol:icon.chevron.right" font-size=14
-                            font-weight=600
-                            color="-exact-secondary-label"
-                            object-fit="scale-down"
-                            width=16
-                            height=20
-                            hatch="chevron" data-open=moreOpen
-                            display=(wide ? "none" : "flex")
-                        // expandable-card.tsx: the detail's height eases from 0 to its own
-                        // over 300 ms (EXPAND_TIMING), clipped, with the chevron. A wide screen
-                        // shows the card open. Each layout holds the controls in a column of its
-                        // own, so a fold shows the narrow layout's choice at once instead of
-                        // easing from the open card to it.
-                        if wide:
-                          column testId="more-detail":
-                            MoreControls(
-                              prepare=prepare,
-                              capabilities=car.capabilities,
-                              hazardsOn=hazardsOn,
-                              busy=busy,
-                              entry=entry
-                            )
-                        else:
-                          column box-sizing="border-box" height=(moreOpen ? "auto" : "0px") inert=(!moreOpen) testId="more-detail":
-                            MoreControls(
-                              prepare=prepare,
-                              capabilities=car.capabilities,
-                              hazardsOn=hazardsOn,
-                              busy=busy,
-                              entry=entry
-                            )
-                  // Remote-start climate (climate-card.ios.tsx). The controls stay
-                  // live while a change is written (Lexy writes one at a time), and
-                  // ease into a new state only when the person just changed climate.
-                  // climate-card.ios.tsx: the header always shows; the switch
-                  // only with settings (a placeholder while they load).
-                  if true:
-                    column class=Card testId="climate" padding=16 gap=16 hatch="reflow" data-pulse=(climateWriting ? "climateWriting" : ""):
-                      column gap=4:
-                        row justify-content="space-between" align-items="center":
-                          row gap=4 align-items="center":
-                            image "symbol:icon.thermometer.medium" font-size=17 hatch="normal-tint"
-                              color=accent()
-                              object-fit="scale-down"
-                              width=17
-                              height=17
-                            text "Remote Start Climate"
-                              font-size=17 font-weight=600 line-height="22px" hatch="headline"
-                              color="-exact-secondary-label"
-                          // The real switch from the first frame, as the buttons
-                          // are: disabled and off until the settings arrive (and
-                          // before their read has even begun), so the header
-                          // never changes height.
-                          input type="checkbox" switch width=61 height=28
-                            checked=(climate.ok && climateWanted)
-                            change=setClimateOn
-                            disabled=(!climate.ok)
-                            aria-label="Remote start climate"
-                            testId="climate-switch"
-                            margin-right=8
-                            accent-color="auto"
-                        text "Settings for when you start your vehicle remotely." class=Small
-                          color="-exact-secondary-label"
-                      if climate.ok:
-                        column gap=16:
-                          // Hidden when the settings carry no range.
-                          if climate.max > climate.min:
-                            row gap=16 align-items="center":
-                              input type="range" hatch="temperature"
-                                min=climate.min
-                                max=climate.max
-                                step=climate.step
-                                value=temperature
-                                input=dragTemperature
-                                change=setTemperature
-                                aria-label="Temperature"
-                                testId="climate-temperature"
-                                flex=1
-                                height=28
-                              text `${floor(temperature * 10 + 0.5) / 10}°${climate.unit}` class=SmallBold
-                                min-width=52
-                                text-align="right"
-                                font-variant-numeric="tabular-nums"
-                          if climate.front || climate.rear:
-                            row gap=8:
-                              if climate.front:
-                                button press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle=(frontDefrost ? "tinted" : "gray") hatch="small" flex=1 height=34 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
-                                  text "Front Defrost" font-size=15 color=(frontDefrost ? accent() : "-exact-secondary-label")
-                              if climate.rear:
-                                button press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle=(rearDefrost ? "tinted" : "gray") hatch="small" flex=1 height=34 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
-                                  text "Rear Defrost" font-size=15 color=(rearDefrost ? accent() : "-exact-secondary-label")
-                // Doors & windows (closures-summary.ios.tsx)
-                if rows.length > 0:
-                  column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                    text "Doors & Windows"
-                      class=SectionTitle hatch="headline"
-                      margin-top=4
-                    column class=Card hatch="disclosure":
-                      button hatch="list-row" text-align="left" press=toggleClosures testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                  if extras.length > 0 || (firstLoad && capabilities.length == 0):
+                    column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
+                      button hatch="list-row" text-align="left" press=toggleMore disabled=(wide || firstLoad) testId="toggle-more" opacity=(firstLoad ? 0 : 1) min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
                         // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
-                          // Write the tint as a choice of literals, not a derive: the iOS core product links
-                          // only a closed set of accent colours
-                          RowBadge(tint=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))):
-                            image `symbol:sf/${verdictSymbol}` font-size=18
-                              color=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))
+                          RowBadge(tint="-exact-system-blue"):
+                            image "symbol:icon.slider_horizontal_3" font-size=16
+                              color="-exact-system-blue"
                               object-fit="scale-down"
-                              width=24
-                              height=22
+                              width=22
+                              height=20
                           column flex=1 min-width=0 gap=2:
-                            text headline testId="closures-headline"
-                              font-size=17
-                              font-weight=600
-                              color="-exact-label"
-                              line-clamp=1
-                            text subline font-size=13 line-height="15px" color="-exact-secondary-label" line-clamp=1
+                            text "More controls" font-size=17 line-height="20px" font-weight=600 color="-exact-label"
+                            text (extrasText == "" ? " " : extrasText) font-size=13 line-height="15px" color="-exact-secondary-label"
                         image "symbol:icon.chevron.right" font-size=14
                           font-weight=600
                           color="-exact-secondary-label"
                           object-fit="scale-down"
                           width=16
                           height=20
-                          hatch="chevron" data-open=closuresOpen
-                      column box-sizing="border-box" height=(closuresOpen ? "auto" : "0px") inert=(!closuresOpen) testId="closures-detail":
-                        column gap=16 padding-top=2 padding-left=16 padding-right=16 padding-bottom=16:
-                          if corners.filter(s => cornerOf(s).includes("front-")).length > 0:
-                            row gap=16 align-items="flex-start":
-                              Corner(
-                                title="Front driver",
-                                driver=true,
-                                door=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                              Corner(
-                                title="Front passenger",
-                                driver=false,
-                                door=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                          if corners.filter(s => cornerOf(s).includes("rear-")).length > 0:
-                            row gap=16 align-items="flex-start":
-                              Corner(
-                                title="Rear driver",
-                                driver=true,
-                                door=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                              Corner(
-                                title="Rear passenger",
-                                driver=false,
-                                door=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                          if openings.length > 0:
-                            column gap=8:
-                              // closures.ts OPENING_ORDER: moonroof, trunk, hood.
-                              for o in openings.filter(o => o.section.includes("Moon")) key=o.section:
-                                StatusLine(
-                                  symbol="moon.fill",
-                                  pointsize=13,
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                              for o in openings.filter(o => o.section.includes("Trunk")) key=o.section:
-                                StatusLine(
-                                  symbol="car.side.rear.crop.trunk.partition.fill",
-                                  pointsize=15,
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                              for o in openings.filter(o => o.section.includes("Hood")) key=o.section:
-                                StatusLine(
-                                  symbol="engine.combustion.fill",
-                                  pointsize=12,
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                              for o in openings.filter(o => !o.section.includes("Moon") && !o.section.includes("Trunk") && !o.section.includes("Hood")) key=o.section:
-                                StatusLine(
-                                  symbol=(o.section.includes("Moon") ? "moon.fill" : (o.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill")),
-                                  pointsize=(o.section.includes("Trunk") ? 15 : (o.section.includes("Moon") ? 13 : 12)),
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                    // closures-summary.ios.tsx StaleNote: some readings weren't in the
-                    // latest snapshot (windows after a drive), so say how old.
-                    if status.closuresStaleMs > 0:
-                      row testId="closures-stale" justify-content="center" align-items="center" gap=4:
-                        image "symbol:icon.clock.arrow.circlepath" font-size=12
-                          color="-exact-secondary-label"
-                          object-fit="scale-down"
-                          width=12
-                          height=12
-                        text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
-                // Odometer (odometer-card.tsx)
-                column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                  text "Odometer" class=SectionTitle hatch="headline" margin-top=4
-                  row class=Card padding=16 align-items="center" gap=8:
-                    column flex=1 gap=4:
+                          hatch="chevron" data-open=moreOpen
+                          display=(wide ? "none" : "flex")
+                      // expandable-card.tsx: the detail's height eases from 0 to its own
+                      // over 300 ms (EXPAND_TIMING), clipped, with the chevron. A wide screen
+                      // shows the card open. Each layout holds the controls in a column of its
+                      // own, so a fold shows the narrow layout's choice at once instead of
+                      // easing from the open card to it.
+                      if wide:
+                        column testId="more-detail":
+                          MoreControls(
+                            waiting=firstLoad,
+                            prepare=prepare,
+                            capabilities=capabilities,
+                            hazardsOn=hazardsOn,
+                            busy=busy,
+                            entry=entry
+                          )
+                      else:
+                        column box-sizing="border-box" height=(moreOpen ? "auto" : "0px") inert=(!moreOpen) testId="more-detail":
+                          MoreControls(
+                            waiting=firstLoad,
+                            prepare=prepare,
+                            capabilities=capabilities,
+                            hazardsOn=hazardsOn,
+                            busy=busy,
+                            entry=entry
+                          )
+                // Remote-start climate (climate-card.ios.tsx). The controls stay
+                // live while a change is written (Lexy writes one at a time), and
+                // ease into a new state only when the person just changed climate.
+                // climate-card.ios.tsx: the header always shows; the switch
+                // only with settings (a placeholder while they load).
+                column class=Card testId="climate" padding=16 gap=16 hatch="reflow" data-pulse=(climateWriting ? "climateWriting" : ""):
+                  column gap=4:
+                    row justify-content="space-between" align-items="center":
                       row gap=4 align-items="center":
-                        image "symbol:icon.gauge_with_dots_needle_67percent" font-size=17 hatch="normal-tint"
-                          color="-exact-secondary-label"
+                        image "symbol:icon.thermometer.medium" font-size=17 hatch="normal-tint"
+                          color=accent()
                           object-fit="scale-down"
                           width=17
                           height=17
-                        text "Total" class=SmallBold color="-exact-secondary-label"
+                        text "Remote Start Climate"
+                          font-size=17 font-weight=600 line-height="22px" hatch="headline"
+                          color="-exact-secondary-label"
+                      // Keep the native switch in the header while its settings load
+                      input type="checkbox" switch width=61 height=28
+                        checked=(!firstLoad && climate.ok && climateWanted)
+                        change=setClimateOn
+                        disabled=(firstLoad || !climate.ok)
+                        aria-label="Remote start climate"
+                        testId="climate-switch"
+                        margin-right=8
+                        accent-color="auto"
+                    text "Settings for when you start your vehicle remotely." class=Small
+                      color="-exact-secondary-label"
+                  if awaitingClimate || climate.ok:
+                    column gap=16:
+                      // Hidden when the settings carry no range.
+                      if awaitingClimate || climate.max > climate.min:
+                        row gap=16 align-items="center":
+                          if awaitingClimate || firstLoad:
+                            box flex=1 height=28 border-radius=14 background-color="-exact-tertiary-fill"
+                          else:
+                            input type="range" hatch="temperature"
+                              min=climate.min
+                              max=climate.max
+                              step=climate.step
+                              value=temperature
+                              input=dragTemperature
+                              change=setTemperature
+                              aria-label="Temperature"
+                              testId="climate-temperature"
+                              flex=1
+                              height=28
+                            text `${floor(temperature * 10 + 0.5) / 10}°${climate.unit}` class=SmallBold
+                              min-width=52
+                              text-align="right"
+                              font-variant-numeric="tabular-nums"
+                      if awaitingClimate || climate.front || climate.rear:
+                        row gap=8:
+                          if awaitingClimate || climate.front:
+                            button disabled=(firstLoad || awaitingClimate) opacity=(firstLoad || awaitingClimate ? 0 : 1) press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle=(frontDefrost ? "tinted" : "gray") hatch="small" flex=1 height=34 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
+                              text "Front Defrost" font-size=15 color=(frontDefrost ? accent() : "-exact-secondary-label")
+                          if awaitingClimate || climate.rear:
+                            button disabled=(firstLoad || awaitingClimate) opacity=(firstLoad || awaitingClimate ? 0 : 1) press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle=(rearDefrost ? "tinted" : "gray") hatch="small" flex=1 height=34 border-radius=12 display="flex" flex-direction="row" align-items="center" justify-content="center":
+                              text "Rear Defrost" font-size=15 color=(rearDefrost ? accent() : "-exact-secondary-label")
+              // Doors & windows (closures-summary.ios.tsx)
+              if firstLoad || rows.length > 0:
+                column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
+                  text "Doors & Windows"
+                    class=SectionTitle hatch="headline"
+                    margin-top=4
+                  column class=Card hatch="disclosure":
+                    button hatch="list-row" text-align="left" press=toggleClosures disabled=firstLoad opacity=(firstLoad ? 0 : 1) testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
+                      // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
+                      row flex=1 min-width=0 align-items="center" gap=12:
+                        // Write the tint as a choice of literals, not a derive: the iOS core product links
+                        // only a closed set of accent colours
+                        RowBadge(tint=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))):
+                          image `symbol:sf/${verdictSymbol}` font-size=18
+                            color=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))
+                            object-fit="scale-down"
+                            width=24
+                            height=22
+                        column flex=1 min-width=0 gap=2:
+                          text headline testId="closures-headline"
+                            font-size=17
+                            font-weight=600
+                            color="-exact-label"
+                            line-clamp=1
+                          text subline font-size=13 line-height="15px" color="-exact-secondary-label" line-clamp=1
+                      image "symbol:icon.chevron.right" font-size=14
+                        font-weight=600
+                        color="-exact-secondary-label"
+                        object-fit="scale-down"
+                        width=16
+                        height=20
+                        hatch="chevron" data-open=closuresOpen
+                    column box-sizing="border-box" height=(closuresOpen ? "auto" : "0px") inert=(!closuresOpen) testId="closures-detail":
+                      column gap=16 padding-top=2 padding-left=16 padding-right=16 padding-bottom=16:
+                        if corners.filter(s => cornerOf(s).includes("front-")).length > 0:
+                          row gap=16 align-items="flex-start":
+                            Corner(
+                              title="Front driver",
+                              driver=true,
+                              door=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "door")),
+                              window=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "window")),
+                              lockPending=lockPending,
+                              lockTarget=lockTarget
+                            )
+                            Corner(
+                              title="Front passenger",
+                              driver=false,
+                              door=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "door")),
+                              window=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "window")),
+                              lockPending=lockPending,
+                              lockTarget=lockTarget
+                            )
+                        if corners.filter(s => cornerOf(s).includes("rear-")).length > 0:
+                          row gap=16 align-items="flex-start":
+                            Corner(
+                              title="Rear driver",
+                              driver=true,
+                              door=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "door")),
+                              window=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "window")),
+                              lockPending=lockPending,
+                              lockTarget=lockTarget
+                            )
+                            Corner(
+                              title="Rear passenger",
+                              driver=false,
+                              door=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "door")),
+                              window=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "window")),
+                              lockPending=lockPending,
+                              lockTarget=lockTarget
+                            )
+                        if openings.length > 0:
+                          column gap=8:
+                            // closures.ts OPENING_ORDER: moonroof, trunk, hood.
+                            for o in openings.filter(o => o.section.includes("Moon")) key=o.section:
+                              StatusLine(
+                                symbol="moon.fill",
+                                pointsize=13,
+                                tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
+                                words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
+                              )
+                            for o in openings.filter(o => o.section.includes("Trunk")) key=o.section:
+                              StatusLine(
+                                symbol="car.side.rear.crop.trunk.partition.fill",
+                                pointsize=15,
+                                tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
+                                words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
+                              )
+                            for o in openings.filter(o => o.section.includes("Hood")) key=o.section:
+                              StatusLine(
+                                symbol="engine.combustion.fill",
+                                pointsize=12,
+                                tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
+                                words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
+                              )
+                            for o in openings.filter(o => !o.section.includes("Moon") && !o.section.includes("Trunk") && !o.section.includes("Hood")) key=o.section:
+                              StatusLine(
+                                symbol=(o.section.includes("Moon") ? "moon.fill" : (o.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill")),
+                                pointsize=(o.section.includes("Trunk") ? 15 : (o.section.includes("Moon") ? 13 : 12)),
+                                tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
+                                words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
+                              )
+                  // closures-summary.ios.tsx StaleNote: some readings weren't in the
+                  // latest snapshot (windows after a drive), so say how old.
+                  if status.closuresStaleMs > 0:
+                    row testId="closures-stale" justify-content="center" align-items="center" gap=4:
+                      image "symbol:icon.clock.arrow.circlepath" font-size=12
+                        color="-exact-secondary-label"
+                        object-fit="scale-down"
+                        width=12
+                        height=12
+                      text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
+              // Odometer (odometer-card.tsx)
+              column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
+                text "Odometer" class=SectionTitle hatch="headline" margin-top=4
+                row class=Card padding=16 align-items="center" gap=8:
+                  column flex=1 gap=4 opacity=(firstLoad ? 0 : 1):
+                    row gap=4 align-items="center":
+                      image "symbol:icon.gauge_with_dots_needle_67percent" font-size=17 hatch="normal-tint"
+                        color="-exact-secondary-label"
+                        object-fit="scale-down"
+                        width=17
+                        height=17
+                      text "Total" class=SmallBold color="-exact-secondary-label"
+                    row gap=3 align-items="flex-end":
+                      text (status.ok ? grouped(status.odometer) : "—") testId="odometer-value"
+                        font-size=17
+                        line-height="22px"
+                        font-weight=600
+                        font-variant-numeric="tabular-nums"
+                      if status.ok:
+                        text odoUnit class=Small color="-exact-secondary-label"
+                  row flex=2 gap=8 opacity=(firstLoad ? 0 : 1) padding-top=8 padding-bottom=8 padding-left=16 padding-right=16 border-radius=12 background-color="-exact-quaternary-fill":
+                    column flex=1 gap=4:
+                      text "Trip A" class=SmallBold color="-exact-secondary-label"
                       row gap=3 align-items="flex-end":
-                        text (status.ok ? grouped(status.odometer) : "—") testId="odometer-value"
-                          font-size=17
+                        text (status.ok ? tenths(status.tripA) : "—") font-size=17
                           line-height="22px"
                           font-weight=600
                           font-variant-numeric="tabular-nums"
                         if status.ok:
                           text odoUnit class=Small color="-exact-secondary-label"
-                    row flex=2 gap=8 padding-top=8 padding-bottom=8 padding-left=16 padding-right=16 border-radius=12 background-color="-exact-quaternary-fill":
-                      column flex=1 gap=4:
-                        text "Trip A" class=SmallBold color="-exact-secondary-label"
-                        row gap=3 align-items="flex-end":
-                          text (status.ok ? tenths(status.tripA) : "—") font-size=17
-                            line-height="22px"
-                            font-weight=600
-                            font-variant-numeric="tabular-nums"
-                          if status.ok:
-                            text odoUnit class=Small color="-exact-secondary-label"
-                      column flex=1 gap=4:
-                        text "Trip B" class=SmallBold color="-exact-secondary-label"
-                        row gap=3 align-items="flex-end":
-                          text (status.ok ? tenths(status.tripB) : "—") font-size=17
-                            line-height="22px"
-                            font-weight=600
-                            font-variant-numeric="tabular-nums"
-                          if status.ok:
-                            text odoUnit class=Small color="-exact-secondary-label"
-                // Tire pressure (tire-pressure-card.tsx)
-                if tires.ok && tires.tires.length > 0:
-                  column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                    text "Tire Pressure" class=SectionTitle hatch="headline" margin-top=4
-                    // Full width like the other cards; the readings keep together at its leading edge
-                    column class=Card padding=16:
-                      row gap=32 align-self="flex-start":
-                        column gap=16:
-                          for t in tires.tires.filter(t => t.position == "flTirePressure" || t.position == "rlTirePressure") key=t.position:
-                            column gap=2 testId=`tire-${t.position}`:
-                              text tireLabel(t.position) class=SmallBold
-                                color="-exact-secondary-label"
-                              row align-items="baseline":
-                                text `${t.value}` font-size=15
-                                  line-height="20px"
-                                  font-weight=600
-                                  color=(t.low ? "-exact-system-orange" : "-exact-label")
-                                  font-variant-numeric="tabular-nums"
-                                text ` ${tires.unit}` class=Small color="-exact-secondary-label"
-                        column gap=16:
-                          for t in tires.tires.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
-                            column gap=2 testId=`tire-${t.position}`:
-                              text tireLabel(t.position) class=SmallBold
-                                color="-exact-secondary-label"
-                              row align-items="baseline":
-                                text `${t.value}` font-size=15
-                                  line-height="20px"
-                                  font-weight=600
-                                  color=(t.low ? "-exact-system-orange" : "-exact-label")
-                                  font-variant-numeric="tabular-nums"
-                                text ` ${tires.unit}` class=Small color="-exact-secondary-label"
+                    column flex=1 gap=4:
+                      text "Trip B" class=SmallBold color="-exact-secondary-label"
+                      row gap=3 align-items="flex-end":
+                        text (status.ok ? tenths(status.tripB) : "—") font-size=17
+                          line-height="22px"
+                          font-weight=600
+                          font-variant-numeric="tabular-nums"
+                        if status.ok:
+                          text odoUnit class=Small color="-exact-secondary-label"
+              // Tire pressure (tire-pressure-card.tsx)
+              if tires.ok && tires.tires.length > 0:
+                column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
+                  text "Tire Pressure" class=SectionTitle hatch="headline" margin-top=4
+                  // Full width like the other cards; the readings keep together at its leading edge
+                  column class=Card padding=16:
+                    row gap=32 align-self="flex-start" opacity=(firstLoad ? 0 : 1):
+                      column gap=16:
+                        for t in tires.tires.filter(t => t.position == "flTirePressure" || t.position == "rlTirePressure") key=t.position:
+                          column gap=2 testId=`tire-${t.position}`:
+                            text tireLabel(t.position) class=SmallBold
+                              color="-exact-secondary-label"
+                            row align-items="baseline":
+                              text `${t.value}` font-size=15
+                                line-height="20px"
+                                font-weight=600
+                                color=(t.low ? "-exact-system-orange" : "-exact-label")
+                                font-variant-numeric="tabular-nums"
+                              text ` ${tires.unit}` class=Small color="-exact-secondary-label"
+                      column gap=16:
+                        for t in tires.tires.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
+                          column gap=2 testId=`tire-${t.position}`:
+                            text tireLabel(t.position) class=SmallBold
+                              color="-exact-secondary-label"
+                            row align-items="baseline":
+                              text `${t.value}` font-size=15
+                                line-height="20px"
+                                font-weight=600
+                                color=(t.low ? "-exact-system-orange" : "-exact-label")
+                                font-variant-numeric="tabular-nums"
+                              text ` ${tires.unit}` class=Small color="-exact-secondary-label"
           if car.vin != "" && !firstLoad:
             // Both sentences start at the cards' text edge. Each button
             // opens an alert with its exact time.

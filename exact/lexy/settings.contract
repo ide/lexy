@@ -150,7 +150,7 @@ component DeveloperTools:
             accent-color="auto"
       if origin == "":
         SectionFooter(
-          words=`Turning this off hides Developer Tools and Try Demo ${place}. Open lexy://developer to turn it back on.`
+          words=`Turning this off hides Developer Tools and Try Demo ${place}. Open lexy-exact3://developer to turn it back on.`
         )
       else:
         // SectionFooter's, with the page's own developer link.

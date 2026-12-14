@@ -8,12 +8,16 @@ import UIKit
 
 final class LexyModule: ExactModule {
     override class func location(for url: URL) -> String {
-        switch url.absoluteString {
-        case "lexy://developer", "lexy://settings?developer=1", "lexy://settings?developer=on":
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), ["lexy", "lexy-exact3"].contains(scheme),
+              parts.user == nil, parts.password == nil, parts.port == nil,
+              parts.path.isEmpty || parts.path == "/" else { return super.location(for: url) }
+        let enabled = parts.queryItems?.contains { $0.name == "developer" && ($0.value == "1" || $0.value == "on") } == true
+        let host = parts.host?.lowercased()
+        if host == "developer" || (host == "settings" && enabled) {
             return "exact3:///settings?developer=1"
-        default:
-            return super.location(for: url)
         }
+        return super.location(for: url)
     }
 
     private lazy var presentation = Presentation(context: context)

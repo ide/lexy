@@ -59,7 +59,7 @@ routes nav:
     authCode "/sign-in/code"
     map "/map" modal detents="large,medium"
   tab specs "/specs"
-  // LexyModule maps `lexy://developer` to the same query as the web link
+  // LexyModule maps `lexy-exact3://developer` to the same query as the web link
   tab settings "/settings":
     rename "/settings/name"
     updates "/settings/updates"
@@ -104,7 +104,9 @@ component Lexy:
   // Sign Out was pressed and afterSignOut has not yet opened Status: the signed-in screens stay until then, so the
   // sign-in mounts once, on Status, rather than first on the tab Sign Out was pressed in
   state leaving = false
-  derive shell = !restoring && !entering && (leaving || account.signedIn)
+  // Mount the saved dashboard as soon as the signed-in vehicle and its
+  // status agree. Secondary readings can finish restoring in their own cards.
+  derive shell = !entering && (leaving || (account.signedIn && (!restoring || (car.vin != "" && status.ok))))
   // Hand off to the dashboard once the saved session is ready
   state entering = false
   derive entered = !pending(account)
@@ -414,7 +416,7 @@ component Lexy:
   // Keep the skeleton until both the vehicle and its status arrive
   derive firstLoad = statusLoading && !retrying && (shownGarage.car.vin == "" || !statusAnswered)
   // Reserve UIKit's large-title space with a blank title while loading
-  derive statusTitle = firstLoad ? "​" : (shownGarage.car.vin == "" ? "My Vehicle" : (savedName != "" ? savedName : vehicleName(shownGarage.car.nickName, shownGarage.car.modelName)))
+  derive statusTitle = firstLoad && shownGarage.car.vin == "" ? "​" : (shownGarage.car.vin == "" ? "My Vehicle" : (savedName != "" ? savedName : vehicleName(shownGarage.car.nickName, shownGarage.car.modelName)))
   // Status's navigation bar shows a spinner beside the car's name
   // while the app is refreshing on its own and it has run a while. Nothing
   // otherwise (a pull shows its own spinner; a web page's load is the fetch the
@@ -1279,6 +1281,7 @@ component Lexy:
                           image "symbol:icon.wrench.and.screwdriver"
                   if e.name == "status":
                     StatusScreen(
+                      capabilities=car.capabilities,
                       offlineReady=offlineReady,
                       warning=warning,
                       warningsVisible=(visibility == "visible" && top(nav).name == "status"),

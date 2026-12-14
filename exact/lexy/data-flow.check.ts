@@ -66,6 +66,34 @@ assert.deepEqual((await answer('garage', [true, 0, -1], store, storage, null)).c
 assert.deepEqual(await answer('status', [car.vin, car, 0, -1], store, storage, null), status);
 assert.deepEqual(await answer('climate', [car.vin, car, 0, -1], store, storage, null), climate);
 assert.equal((await answer('status', ['VIN2', { ...car, vin: 'VIN2' }, 0, -1], store, storage, null)).ok, false);
+// A prior build wrote unversioned JSON. An optional field can be absent, but
+// invalid telemetry must go through the same miss path as an absent row.
+const savedCar = database.query<{ car: string }, []>('SELECT car FROM cars').get()!;
+const savedStatus = database.query<{ answer: string }, []>("SELECT answer FROM readings WHERE kind = 'status'").get()!;
+assert.equal(JSON.parse(savedCar.car).cacheVersion, 1);
+assert.equal(JSON.parse(savedStatus.answer).cacheVersion, 1);
+const putCar = database.prepare('UPDATE cars SET car = ?');
+const putStatus = database.prepare("UPDATE readings SET answer = ? WHERE kind = 'status'");
+putCar.run(JSON.stringify({ vin: car.vin, nickName: car.nickName }));
+const partial = await answer('garage', [true, 0, -1], store, storage, null);
+assert.equal(partial.car.nickName, car.nickName);
+assert.deepEqual(partial.car.capabilities, []);
+putStatus.run(JSON.stringify({ ...status, sections: undefined, closuresStaleMs: undefined, latitude: undefined, longitude: undefined }));
+const compatible = await answer('status', [car.vin, car, 0, -1], store, storage, null);
+assert.equal(compatible.fuel, status.fuel);
+assert.deepEqual(compatible.sections, []);
+for (const value of ['{', JSON.stringify({ ...status, cacheVersion: 2 }), JSON.stringify({ ...status, fuel: null })]) {
+  putStatus.run(value);
+  const miss = await answer('status', [car.vin, car, 0, -1], store, storage, null);
+  assert.equal(miss.ok, false);
+  assert.deepEqual(await answer('climate', [car.vin, car, 0, -1], store, storage, null), climate);
+}
+putStatus.run(savedStatus.answer);
+for (const value of [{ ...car, cacheVersion: 2 }, { ...car, vin: 'VIN2' }]) {
+  putCar.run(JSON.stringify(value));
+  assert.equal((await answer('garage', [true, 0, -1], store, storage, null)).car.vin, '');
+}
+putCar.run(savedCar.car);
 assert.equal(requests, beforeRestore, 'launch restores the saved VIN and readings before any network request');
 
 statusCode = 503;

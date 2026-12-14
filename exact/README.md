@@ -18,9 +18,21 @@ bun exact.mjs ios
 bun exact.mjs device
 ```
 
-The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. The local archive step compiles the app icon and signs the bundle with the Lexy ad hoc provisioning profile.
+The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. Both builds compile the app icon and the light and dark launch colors. The local archive step signs the bundle with the Lexy ad hoc provisioning profile.
 
-On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
+On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy-exact3://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
+
+UIKit draws the launch background. The compiled Exact3 plan and bytecode contain no personal dashboard snapshot. Lexy restores the local session, selects the account’s car and reads each cached answer by VIN and kind. Keep `cacheVersion` stable for additive fields. The reader accepts unversioned rows with the required fields and ignores unknown versions or invalid answers until a refresh replaces them. SQLite’s `user_version` tracks the database schema separately.
+
+To check Status geometry, use the stopped demo vehicle in light mode. Select Loading in Developer Tools → Data State and return to the top of Status for the screenshot. Switch back to Live and return to the same position for the accessibility tree. Repeat on the phone and across Duo postures, including both rotation directions. The loading controls are inert, so the check compares their rendered edges with the live controls’ accessibility frames.
+
+```sh
+directory=$(mktemp -d)
+axe screenshot --udid "$UDID" --output "$directory/status-loading.png"
+# Switch to Live and return to Status
+axe describe-ui --udid "$UDID" > "$directory/status-live.json"
+xcrun swift ../experiments/StatusSkeleton.swift "$directory/status-live.json" "$directory/status-loading.png"
+```
 
 Check the rendered Settings groups on both displays and in both appearances. With Maps App and Name fully visible, capture the accessibility tree and screenshot together. The check uses each button’s bounds to compare its corners against the surrounding page and the row fill. Repeat while holding a row to check the highlight.
 

@@ -98,7 +98,7 @@ component SpecsScreen:
     signingOut: bool
     entry: number
   derive car = garage.car
-  derive waitingForServices = (car.vin == "" && loading) || (servicesLoading && services.items.length == 0)
+  derive waitingForServices = (car.vin == "" && loading) || (servicesLoading && !services.ok)
   derive failureNote = developer ? failureDetail("Vehicle list", garage.status, garage.error) : ""
   view:
     scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical":

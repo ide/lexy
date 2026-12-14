@@ -90,7 +90,7 @@ component LockScreen:
     verify: action
     resend: action
     tryDemo: action
-    // Developer mode (lexy://developer): only then is Try Demo offered
+    // Developer mode (lexy-exact3://developer): only then is Try Demo offered
     developer: bool
     getLexusApp: action
     nextField: action

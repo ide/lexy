@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import process from 'node:process';
 
@@ -22,6 +23,38 @@ function run(executable, argv, cwd = app, capture = false) {
     process.exit(result.status ?? 1);
   }
   return result.stdout;
+}
+
+// Package one asset catalog for the simulator and device. UIKit resolves the
+// launch background before Exact knows which account and route to display.
+function compileAssets(bundle, manifest, platform) {
+  using stage = mkdtempDisposableSync(resolve(tmpdir(), 'lexy-assets-'));
+  const catalog = resolve(stage.path, 'Assets.xcassets');
+  const icons = resolve(catalog, 'AppIcon.appiconset');
+  const colors = resolve(catalog, 'LaunchBackground.colorset');
+  const info = { author: 'xcode', version: 1 };
+  mkdirSync(icons, { recursive: true });
+  mkdirSync(colors);
+  copyFileSync(resolve(app, manifest.icons[0].src), resolve(icons, 'icon.png'));
+  writeFileSync(resolve(icons, 'Contents.json'), JSON.stringify({
+    info, images: [{ filename: 'icon.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }],
+  }));
+  writeFileSync(resolve(colors, 'Contents.json'), JSON.stringify({
+    info, colors: [
+      { idiom: 'universal', color: launchColor(manifest.background_color) },
+      { idiom: 'universal', color: launchColor(manifest.color_scheme_dark.background_color),
+        appearances: [{ appearance: 'luminosity', value: 'dark' }] },
+    ],
+  }));
+  const partial = resolve(stage.path, 'icons.plist');
+  run('xcrun', ['actool', catalog, '--platform', platform, '--minimum-deployment-target', manifest.host.ios.minimumOS,
+    '--target-device', 'iphone', '--app-icon', 'AppIcon', '--compile', bundle, '--output-partial-info-plist', partial], app, true);
+  run('/usr/libexec/PlistBuddy', ['-c', `Merge '${partial}'`, resolve(bundle, 'Info.plist')]);
+}
+
+function launchColor(hex) {
+  const [red, green, blue] = hex.slice(1).match(/../g).map(pair => '0x' + pair);
+  return { 'color-space': 'srgb', components: { red, green, blue, alpha: '1.000' } };
 }
 
 if (!['check', 'build', 'ios', 'device'].includes(command) || args.length) {
@@ -55,8 +88,10 @@ if (command === 'ios' || command === 'device') {
     set('ExactBuildTime', '-string', new Date().toISOString());
     set('ExactProduction', '-bool', 'YES');
   }
+  compileAssets(bundle, manifest, command === 'ios' ? 'iphonesimulator' : 'iphoneos');
+  set('UILaunchScreen', '-json', JSON.stringify({ UIColorName: 'LaunchBackground' }));
   set('CFBundleDisplayName', '-string', 'Lexy');
-  set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
+  set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy-exact3', 'lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
   // Exact3 builds for iOS 16 on iPhone and iPad; apply the host that app.json names
