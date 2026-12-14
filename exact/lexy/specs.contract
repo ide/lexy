@@ -22,8 +22,9 @@ use SignOutButton from "./settings.contract"
 
 fn specValue(spec: Spec, name: string, fallback: string) -> string = match first(spec.items.filter(i => i.name == name && i.value != "")) { case some(i) => i.value, case none => fallback }
 
-style ServiceRow:
-  justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16 border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+style SpecRow:
+  justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16
+  border-bottom-width="-exact-hairline" border-bottom-style="solid" border-color="-exact-separator"
 
 style SubscriptionAction:
   min-height=61 padding=0 display="flex" align-items="center"
@@ -42,7 +43,7 @@ component InfoRow:
     last: bool
     waiting: bool
   view:
-    row justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16 border-bottom-width=(last ? 0 : 0.5) border-bottom-style="solid" border-color="-exact-separator" testId=`row-${label}`:
+    row class=SpecRow border-bottom-style=(last ? "none" : "solid") testId=`row-${label}`:
       text label class=Small color="-exact-secondary-label"
       if waiting:
         SpecBar(width=100)
@@ -251,14 +252,14 @@ component SpecsScreen:
                     column padding-left=16 padding-right=16:
                       if waitingForServices:
                         for i in range(3) key=i:
-                          row class=ServiceRow:
+                          row class=SpecRow:
                             column flex-shrink=1:
                               SpecBar(width=100)
                               SpecBar(width=140)
                             SpecBar(width=44)
                       else:
                         for s, i in services.items key=`${s.bucket}-${s.name}`:
-                          row class=ServiceRow testId=`service-${i}`:
+                          row class=SpecRow testId=`service-${i}`:
                             column flex-shrink=1:
                               text s.name class=Small color="-exact-label" hatch="selection" data-copyable=true
                               text (s.endMs > 0 ? `${s.bucket == "trial" ? "Trial expires" : "Expires"} ${formatDate(s.endMs, utcOffset, "month-year")}` : (s.bucket == "trial" ? "Trial" : "")) class=Small

@@ -164,7 +164,7 @@ component LockScreen:
                 height=52
                 font-size=17
                 color="-exact-label"
-              box height=0.5 margin-left=16 background-color="-exact-separator"
+              box margin-left=16 height="-exact-hairline" background-color="-exact-separator"
               input hatch="login-field"
                 appearance="none"
                 value=password

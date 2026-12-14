@@ -157,13 +157,9 @@ final class Presentation {
             guard old == nil, let row = view as? UIControl else { return }
             cleanup[key] = row.trackHighlight { [weak row] highlighted in
                 guard let row else { return }
-                // Lexy’s disclosure press dims the label as a unit, leaving the card and its contents alone
-                if highlighted {
-                    row.alpha = 0.6
-                } else if #available(iOS 17, *), !UIAccessibility.isReduceMotionEnabled {
-                    UIView.animate(options: [.allowUserInteraction, .beginFromCurrentState]) { row.alpha = 1 }
-                } else {
-                    row.alpha = 1
+                // Reverse from the visible opacity on release so a tap never flashes the full held state
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    row.alpha = highlighted ? 0.6 : 1
                 }
             }
         case "sheet-fill", "sheet-footer":
@@ -260,11 +256,9 @@ final class Presentation {
             turn.fromValue = old == nil || UIAccessibility.isReduceMotionEnabled ? angle :
                 (view.layer.presentation()?.value(forKeyPath: "transform.rotation.z") as? Double ?? (open ? 0 : Double.pi / 2))
             turn.toValue = angle
-            turn.duration = 0.3
-            turn.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             turn.isRemovedOnCompletion = false
             turn.fillMode = .forwards
-            view.layer.add(turn, forKey: "lexy.turn")
+            animateDisclosure(turn, on: view.layer, key: "lexy.turn")
         case "selection":
             guard old != data else { return }
             cleanup.removeValue(forKey: key)?()
@@ -283,6 +277,13 @@ final class Presentation {
             }
         default: break
         }
+    }
+
+    private func animateDisclosure(_ animation: CAAnimation, on layer: CALayer, key: String) {
+        let duration = UIView.inheritedAnimationDuration
+        animation.duration = duration > 0 ? duration : 0.3
+        animation.timingFunction = CATransaction.animationTimingFunction() ?? CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(animation, forKey: key)
     }
 
     private func pulse(_ layer: CALayer, _ name: String) {
@@ -321,9 +322,7 @@ final class Presentation {
             position.fromValue = from.minY + from.height * layer.anchorPoint.y
             let group = CAAnimationGroup()
             group.animations = name == "disclosure" ? [height, position] : [position]
-            group.duration = 0.3
-            group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            layer.add(group, forKey: "lexy.detail")
+            animateDisclosure(group, on: layer, key: "lexy.detail")
         }
     }
 

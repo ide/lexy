@@ -75,6 +75,8 @@ pull-refresh.
 
 ## Platform notes
 
+- On iOS, Vehicle and Connected Services use the system separator color and one display pixel per line. Layout and painting use the same hairline width. The last vehicle row has no line. The final service has one above the subscriptions button.
+
 - Exact3 iOS uses the primary label color for an active subscription. The written status carries the meaning in either appearance.
 
 - Exact keeps cached subscriptions visible while refreshing. A successful empty list is a known result. Only a missing result needs placeholders during a read.
