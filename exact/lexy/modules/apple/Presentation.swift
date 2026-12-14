@@ -30,16 +30,21 @@ final class Presentation {
                 label.accessibilityTraits.insert(.header)
             }
         case "field-group":
+            if let message = data["message"], !message.isEmpty, message != old?["message"] {
+                // Let Exact finish laying out the notice before asking UIKit to reveal it
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard self?.states[key]?["message"] == message, let view, view.window != nil else { return }
+                    view.revealForm()
+                    UIAccessibility.post(notification: .announcement, argument: message)
+                }
+            }
             guard old == nil else { return }
-            // Ask UIKit to reveal the submit action with its focused field
             let observer = NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
             ) { [weak view] _ in
                 MainActor.assumeIsolated {
-                    guard let view, view.window != nil, let scroll = view.enclosingScroll,
-                          !scroll.isTracking, !scroll.isDecelerating else { return }
-                    let section = view.convert(view.bounds, to: scroll)
-                    scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -8), animated: true)
+                    guard let view, view.formField(where: { $0.isFirstResponder }) != nil else { return }
+                    view.revealForm()
                 }
             }
             cleanup[key] = { NotificationCenter.default.removeObserver(observer) }
@@ -78,17 +83,22 @@ final class Presentation {
             cleanup[key] = { [weak slider] in slider?.removeAction(finish, for: .touchCancel) }
         case "focus-field", "login-field":
             guard let field = view as? UITextField else { return }
-            if let old {
-                if data["serial"] != old["serial"] { field.becomeFirstResponder() }
-                return
-            }
-            if name == "focus-field" || data["open"] == "true" {
+            let opening = old == nil && (name == "focus-field" || data["open"] == "true")
+            if opening || (data["refresh"] == "true" && old?["refresh"] != "true") {
                 DispatchQueue.main.async { [weak self, weak field] in
-                    guard self?.states[key] != nil, let field, field.window != nil else { return }
+                    guard self?.states[key] == data, let field, field.window != nil else { return }
                     field.becomeFirstResponder()
                 }
             }
-            guard name == "login-field" else { return }
+            guard old == nil, name == "login-field" else { return }
+            let next = UIAction { [weak field] _ in
+                field?.enclosingScroll?.formField(where: { $0.textContentType == .password })?.becomeFirstResponder()
+            }
+            if field.returnKeyType == .next {
+                field.addAction(next, for: .editingDidEndOnExit)
+            }
+            let automatic = field.enablesReturnKeyAutomatically
+            field.enablesReturnKeyAutomatically = true
             let item = field.inputAssistantItem
             let leading = item.leadingBarButtonGroups
             let trailing = item.trailingBarButtonGroups
@@ -102,6 +112,8 @@ final class Presentation {
             field.leftViewMode = .always
             field.rightViewMode = .always
             cleanup[key] = { [weak item, weak field] in
+                field?.removeAction(next, for: .editingDidEndOnExit)
+                field?.enablesReturnKeyAutomatically = automatic
                 field?.leftView = left
                 field?.rightView = right
                 field?.leftViewMode = leftMode
@@ -395,6 +407,20 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
 private extension UIView {
     var owner: UIViewController? {
         sequence(first: self as UIResponder, next: { $0.next }).first { $0 is UIViewController } as? UIViewController
+    }
+
+    func formField(where matches: (UITextField) -> Bool) -> UITextField? {
+        if let field = self as? UITextField, matches(field) { return field }
+        for child in subviews {
+            if let field = child.formField(where: matches) { return field }
+        }
+        return nil
+    }
+
+    func revealForm() {
+        guard let scroll = enclosingScroll, !scroll.isTracking, !scroll.isDecelerating else { return }
+        let section = convert(bounds, to: scroll)
+        scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -8), animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     var enclosingScroll: UIScrollView? {

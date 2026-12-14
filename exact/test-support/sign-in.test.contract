@@ -1,11 +1,8 @@
-// Login Flow answers from its mock tree, so no request leaves the app. The mock answers at once, and
-// `clock data` lands a step's answers and opens its next screen, so no test can hold a request out
-// to look at it. The screen that left shows what the request looked like: it keeps its disabled
-// controls and its spinner for a second while it slides away.
+// The preview runs against a mock tree. Only the visible step can accept input.
 at "/settings?developer=on"
 
 // One launch walks Login Flow's scenarios in turn: choosing a scenario starts the preview over.
-test "Login Flow keeps a leaving screen's controls disabled and its spinner on while it slides away, then turns it idle; says Lexus sent a new code with or without a method choice; and enables the controls at once after a refusal" on macos
+test "Only the visible sign-in step accepts input, Back refreshes the methods, and both code routes support resend" on macos
   clock settle
   tap "try-demo"
   clock data
@@ -14,7 +11,7 @@ test "Login Flow keeps a leaving screen's controls disabled and its spinner on w
   clock settle
   tap "dev-login"
   clock settle
-  // With a method choice (`success-multi`): the screen each step leaves stays busy while it slides away, then turns idle
+  // With a method choice (`success-multi`): the screen each step leaves stays busy until it is visible again
   expect disabled "sign-in-button"
   type "email" "driver@example.com"
   type "password" "secret"
@@ -27,9 +24,6 @@ test "Login Flow keeps a leaving screen's controls disabled and its spinner on w
   expect disabled "sign-in-button"
   expect disabled "email"
   expect tree has "sign-in-button-spinner"
-  clock +1000
-  expect enabled "sign-in-button"
-  expect tree missing "sign-in-button-spinner"
   tap "method-1"
   clock data
   expect state authRouteStep == "otp"
@@ -38,9 +32,18 @@ test "Login Flow keeps a leaving screen's controls disabled and its spinner on w
   expect disabled "method-0"
   expect disabled "method-1"
   expect tree has "method-actions-spinner"
-  clock +1000
+  // Back needs a new choice challenge. A stale code must not reopen the code screen.
+  tap "back"
+  clock settle
+  clock data
+  clock settle
+  expect state authRouteStep == "choice"
   expect enabled "method-1"
-  expect tree missing "method-actions-spinner"
+  expect tree missing "code"
+  tap "method-1"
+  clock data
+  clock settle
+  expect state authRouteStep == "otp"
   tap "resend"
   clock data
   clock settle

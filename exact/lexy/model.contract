@@ -279,24 +279,26 @@ fn otpCallback(types: string[]) -> string = any(types, "TextInputCallback") ? "T
 // src/auth/sign-in-error.ts: what happened, why, and what to do next, by
 // the step that failed (credentials, choice, otp, resend).
 fn retryAction(stage: string) -> string = (
-  stage == "choice" ? "choose your verification method again" :
+  stage == "choice" ? "choose a delivery method again" :
   stage == "otp" ? "tap Verify again" :
-  stage == "resend" ? "request a code again" :
+  stage == "resend" ? "tap Resend Code again" :
   "tap Sign In again"
 )
 fn rejectedText(stage: string) -> string = (
-  stage == "otp" ? "Lexus didn't accept that code. It may have expired or already been used. Tap Resend Code and enter the new code." :
-  stage == "choice" ? "Lexus couldn't send a code by that method. Try another method, or update your contact details in the Lexus app." :
-  stage == "resend" ? "Lexus refused another code. Too many may have been requested. Wait a few minutes, then tap Resend Code." :
-  stage == "session" ? "Lexus couldn't finish signing you in. Tap Sign In to try again." :
-  "Lexus didn't accept that email and password. Check both fields; passwords are case-sensitive. If it still fails, reset your password or check for an account lock in the Lexus app."
+  stage == "otp" ? "Lexus didn’t accept that code. It may have expired or already been used. Check the latest code or tap Resend Code." :
+  stage == "choice" ? "Lexus couldn’t send a code that way. Try another method or check your contact details in the Lexus app." :
+  stage == "resend" ? "Lexus declined the new code request. Wait a few minutes, then tap Resend Code. If it happens again, go back and sign in again." :
+  stage == "session" ? "Lexus couldn’t finish signing you in. Tap Sign In to start a new session." :
+  "Lexus didn’t accept that email and password. Check the email and capitalization of your password. If needed, reset it in the Lexus app."
 )
 fn signInError(stage: string, status: number) -> string = (
-  status == 0 ? `Couldn't reach Lexus. Check Wi-Fi or cellular, then ${retryAction(stage)}.` :
-  status == 429 ? `Lexus is limiting sign-in attempts. Wait a few minutes, then ${retryAction(stage)}.` :
-  status >= 500 ? `The Lexus sign-in service is having trouble. Wait a moment, then ${retryAction(stage)}.` :
-  status >= 400 ? rejectedText(stage) :
-  "Lexus sent an unexpected sign-in response. Try Sign In again. If this keeps happening, check for a Lexy update."
+  status == 0 ? `Couldn’t connect to Lexus. Check Wi-Fi or cellular service, then ${retryAction(stage)}.` :
+  status == 429 ? `Lexus is limiting sign-in attempts (HTTP 429). Wait a few minutes, then ${retryAction(stage)}.` :
+  status == 408 || status == 504 ? `The sign-in request timed out (HTTP ${status}). Check your connection, then ${retryAction(stage)}.` :
+  status >= 500 ? `The Lexus sign-in service had a problem (HTTP ${status}). Wait a moment, then ${retryAction(stage)}.` :
+  status == 401 || status == 403 ? rejectedText(stage) :
+  status >= 400 ? `Lexus couldn’t process the request (HTTP ${status}). Wait a moment, then ${retryAction(stage)}.` :
+  "Lexy couldn’t read the next sign-in step from Lexus. Tap Sign In again. If this continues, check for a Lexy update."
 )
 
 // load-error.ts classifyFailure / describeFailure: what kind of failure a

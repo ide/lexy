@@ -7,7 +7,7 @@ fn heroSymbol(step: string, method: string) -> string = step == "choice" ? "lock
 fn heroTitle(step: string, method: string) -> string = step == "choice" ? "Verify It's You" : (step == "otp" ? (channel(method) == "email" ? "Check Your Email" : (channel(method) == "sms" ? "Check Your Messages" : "Enter Your Code")) : "Welcome to Lexy")
 // Hide server message keys; show prompts that read as prose
 fn readable(p: string) -> bool = p != "" && p.includes(" ")
-fn heroSubtitle(step: string, method: string, prompt: string) -> string = step == "choice" ? (readable(prompt) ? prompt : "Choose how you'd like to receive your verification code.") : (step == "otp" ? (channel(method) == "email" ? "Lexus will send you a verification code by email." : (channel(method) == "sms" ? "Lexus will send you a verification code by text message." : "Enter the verification code you received.")) : "Sign in with your Lexus account to see and control your vehicle.")
+fn heroSubtitle(step: string, method: string, prompt: string) -> string = step == "choice" ? (readable(prompt) ? prompt : "Choose how you'd like to receive your verification code.") : (step == "otp" ? (channel(method) == "email" ? "Enter the verification code Lexus sent by email." : (channel(method) == "sms" ? "Enter the verification code Lexus sent by text message." : "Enter the verification code you received.")) : "Sign in with your Lexus account to see and control your vehicle.")
 fn choiceSymbol(method: string) -> string = channel(method) == "email" ? "envelope" : (channel(method) == "sms" ? "message" : "shield.lefthalf.filled")
 component LexyMark:
   props:
@@ -93,8 +93,7 @@ component LockScreen:
     // Developer mode (lexy://developer): only then is Try Demo offered
     developer: bool
     getLexusApp: action
-    nextField: action
-    passwordFocus: number
+    canVerify: bool
     // A native navigation title already labels this form
     embedded: bool
     compact: bool
@@ -138,14 +137,13 @@ component LockScreen:
             text-align="center"
             padding-left=8
             padding-right=8
-        if step == "credentials":
-          // A section, so the keyboard's reveal of a focused field keeps the
-          // rest of it above the keys: the password, then Sign In
-          section hatch="field-group" display="flex" flex-direction="column" gap=16:
+        // Keep feedback below the actions so the fields and buttons keep their positions
+        section hatch="field-group" data-message=(error != "" ? error : info) display="flex" flex-direction="column" gap=16:
+          if step == "credentials":
             // The group is the fields' look, so each is a bare box
             // (appearance="none": no default field border).
             column border-radius=16 background-color="-exact-secondary-grouped-background" overflow="hidden":
-              input hatch="login-field" data-open=true
+              input hatch="login-field" data-open=true data-refresh=(email.trim() == "" && error != "")
                 appearance="none"
                 value=email
                 input=setEmail
@@ -157,7 +155,6 @@ component LockScreen:
                 autofocus=true
                 autocomplete="username"
                 disabled=busy
-                submit=nextField
                 enterkeyhint="next"
                 aria-label="Email" placeholder="Email"
                 id="email"
@@ -168,12 +165,15 @@ component LockScreen:
                 font-size=17
                 color="-exact-label"
               box height=0.5 margin-left=16 background-color="-exact-separator"
-              input hatch="login-field" data-serial=passwordFocus
+              input hatch="login-field"
                 appearance="none"
                 value=password
                 input=setPassword
                 submit=signIn
                 type="password"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
                 id="password"
                 autocomplete="current-password"
                 enterkeyhint="go"
@@ -193,29 +193,26 @@ component LockScreen:
               press=signIn,
               id="sign-in-button"
             )
-        if step == "choice":
-          // One width for every method, however many and however long, capped
-          // in rem so the cap grows with the text size; a delivery address wraps
-          column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
-            for m, i in choices key=m:
-              button press=choose(i) disabled=busy testId=`method-${i}` hatch="small" data-glyph=choiceSymbol(m) data-points=17 width="100%" appearance="auto" buttonStyle="tinted" accent-color=accent() min-height=52 padding=8 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
-                text m font-size=17 font-weight=600 color=accent() white-space="normal"
-            // Centre the spinner below the methods, in the gap above the next
-            // line (the column's gap and the footnote's 8 px top padding),
-            // where it covers no method at any width
-            if spinnerAt == "method-actions":
-              row position="absolute" top="100%" left=0 right=0 height=(compact ? 24 : 32) justify-content="center" align-items="center" pointer-events="none":
-                progress testId="method-actions-spinner"
-                  aria-label="Sending your code"
-                  color="-exact-secondary-label"
-        if step == "otp":
-          // A section, so the keyboard's reveal of the code keeps Resend Code
-          // and Verify above the keys
-          section hatch="field-group" display="flex" flex-direction="column" gap=16:
+          if step == "choice":
+            // One width for every method, however many and however long, capped
+            // in rem so the cap grows with the text size; a delivery address wraps
+            column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
+              for m, i in choices key=m:
+                button press=choose(i) disabled=busy testId=`method-${i}` hatch="small" data-glyph=choiceSymbol(m) data-points=17 width="100%" appearance="auto" buttonStyle="tinted" accent-color=accent() min-height=52 padding=8 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
+                  text m font-size=17 font-weight=600 color=accent() white-space="normal"
+              // Centre the spinner below the methods, in the gap above the next
+              // line (the column's gap and the footnote's 8 px top padding),
+              // where it covers no method at any width
+              if spinnerAt == "method-actions":
+                row position="absolute" top="100%" left=0 right=0 height=(compact ? 24 : 32) justify-content="center" align-items="center" pointer-events="none":
+                  progress testId="method-actions-spinner"
+                    aria-label="Contacting Lexus"
+                    color="-exact-secondary-label"
+          if step == "otp":
             // Resend Code under the field at its trailing edge; Back returns to
             // the method choice, so the step needs no link of its own for that
             column:
-              input hatch="login-field" data-open=true
+              input hatch="login-field" data-open=true data-refresh=(info != "")
                 appearance="none"
                 value=code
                 input=setCode
@@ -225,7 +222,7 @@ component LockScreen:
                 autocorrect="off"
                 autofocus=true
                 enterkeyhint="done"
-                disabled=busy
+                disabled=(busy || !canVerify)
                 aria-label="Verification Code" placeholder="Verification Code"
                 id="code"
                 testId="code"
@@ -247,26 +244,26 @@ component LockScreen:
                 )
             PrimaryButton(
               label="Verify",
-              disabled=(code.trim() == "" || busy),
+              disabled=(!canVerify || code.trim() == "" || busy),
               spinner=spinnerAt,
               activity="Checking your code",
               press=verify,
               id="verify-button"
             )
-        if error != "":
-          Notice(
-            id="sign-in-error",
-            symbol="exclamationmark.triangle.fill",
-            tint="-exact-system-orange",
-            message=error
-          )
-        if error == "" && info != "":
-          Notice(
-            id="sign-in-info",
-            symbol="checkmark.circle.fill",
-            tint="-exact-system-green",
-            message=info
-          )
+          if error != "":
+            Notice(
+              id="sign-in-error",
+              symbol="exclamationmark.triangle.fill",
+              tint="-exact-system-orange",
+              message=error
+            )
+          if error == "" && info != "":
+            Notice(
+              id="sign-in-info",
+              symbol="checkmark.circle.fill",
+              tint="-exact-system-green",
+              message=info
+            )
         if step == "credentials":
           // NewToLexusCallout: the account comes from Lexus's own app.
           column testId="new-to-lexus" align-items="flex-start" gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background":

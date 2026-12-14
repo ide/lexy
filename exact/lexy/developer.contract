@@ -240,8 +240,7 @@ component LoginPreviewScreen:
     verify: action
     resend: action
     getLexusApp: action
-    nextField: action
-    passwordFocus: number
+    canVerify: bool
   view:
     if !done || step != "credentials":
       LockScreen(
@@ -266,8 +265,7 @@ component LoginPreviewScreen:
         resend=resend,
         tryDemo=runAgain,
         getLexusApp=getLexusApp,
-        nextField=nextField,
-        passwordFocus=passwordFocus,
+        canVerify=canVerify,
         method=method,
         embedded=true,
         book=book,

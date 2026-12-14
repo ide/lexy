@@ -21,10 +21,13 @@ function checkForm(file, mode, form) {
   }
   const screen = bounds('lexy');
   const keyboard = bounds('inputView');
-  for (const id of form) {
+  // The number pad's Done accessory can cover content above the keys.
+  const bottom = Math.min(keyboard.y, nodes.get('Toolbar')?.frame.y ?? keyboard.y);
+  const notices = ['sign-in-error', 'sign-in-info'].filter(id => nodes.has(id));
+  for (const id of [...form, ...notices]) {
     const { x, y, width, height } = bounds(id);
     assert(x >= screen.x && x + width <= screen.x + screen.width, `${id} extends outside the display in ${file}`);
-    assert(y >= screen.y && y + height <= keyboard.y, `${id} is outside the area above the keyboard in ${file}`);
+    assert(y >= screen.y && y + height <= bottom, `${id} is outside the area above the keyboard in ${file}`);
     const middle = screen.x + screen.width / 2;
     if (mode === 'book') {
       assert(x > middle, `${id} crosses the hinge in ${file}`);
@@ -41,7 +44,7 @@ const [kind, flat, book, folded, tabletop] = process.argv.slice(2);
 const forms = new Map([
   ['name', ['name-input', 'save-name']],
   ['login', ['email', 'password', 'sign-in-button']],
-  ['code', ['code', 'verify-button']],
+  ['code', ['code', 'resend', 'verify-button']],
 ]);
 assert(forms.has(kind) && tabletop, 'Pass name, login or code followed by flat, book, folded and tabletop AXe JSON files.');
 const values = [flat, book, folded, tabletop].map((file, index) =>

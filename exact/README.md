@@ -57,13 +57,19 @@ To compare pressed separators on iPhone, capture the Data State row in Settings 
 xcrun swift ../experiments/SettingsCorners.swift --highlight "$directory/uikit" "$referenceRowID" "$directory/lexy"
 ```
 
-Exercise Vehicle Name, the signed-out screen and the Login Flow preview with the software keyboard visible. Type a draft name before folding. In each form capture the same edit with AXe when flat, in book mode, folded and on a tabletop. Include a direct flat-to-folded transition. After the keyboard settles, Save, Sign In and Verify must be fully visible. Use synthetic data and keep the captures local.
+Exercise Vehicle Name, the signed-out screen and the Login Flow preview with the software keyboard visible. Type a draft name before folding. In each form capture the same edit with AXe when flat, in book mode, folded and on a tabletop. Include a direct flat-to-folded transition. After the keyboard settles, Save, Sign In and Verify must be fully visible. Repeat the verification captures after Resend Code. The new code notice must clear the Done accessory above the number pad. Tap Back from the code screen, choose another method, and check that only the new choice reopens the code screen. Use synthetic data and keep the captures local.
 
 Run the check from `exact/lexy` with `name`, `login` (credentials) or `code` (verification). The first command below captures one posture. Repeat it for the other three with the corresponding file names.
 
 ```sh
 axe describe-ui --udid "$UDID" > "$directory/flat.json"
 node ../experiments/DuoForms.mjs name "$directory/flat.json" "$directory/book.json" "$directory/folded.json" "$directory/tabletop.json"
+```
+
+For the keyboard and Back transitions, use Login Flow’s Email or SMS preview with a fixed posture and the English software keyboard. Capture the accessibility tree after typing a synthetic email, pressing Next, typing a synthetic password, choosing Email after Go, returning with Back, choosing Text message, and submitting a sample code with Done. Wait for the method buttons to become available after Back.
+
+```sh
+node ../experiments/SignIn.mjs email.json next.json password.json code.json back.json text.json done.json
 ```
 
 Sign out of the demo and relaunch while signed out. Check that the credentials appear both times. In Login Flow, try Network Failure on a tabletop. When the keyboard dismisses, Sign In and the error should stay above the hinge.

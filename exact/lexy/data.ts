@@ -357,7 +357,7 @@ function decodeNode(attempt: number, node: Json): Result<'authStart'> {
     prompts,
     // classifyAuthenticationNode's test (lexus-auth.ts), case-insensitive: a
     // ForgeRock OTP node's prompt is "One Time Password".
-    asksCode: /(?:\botp\b|one[ -]?time password|verification code)/i.test(prompts.join(' ')),
+    asksCode: callbacks.some(c => c.type === 'PasswordCallback' || c.type === 'TextInputCallback') && /(?:\botp\b|one[ -]?time password|verification code)/i.test(prompts.join(' ')),
     choices: choices.map(str),
   };
 }

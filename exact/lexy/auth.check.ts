@@ -26,7 +26,7 @@ function tree(_url: string, init: RequestInit): Response {
   }
   if (callback.type === 'PasswordCallback') {
     assert.equal(callback.input[0].value, 'test-password');
-    return json(node('ChoiceCallback', [{ name: 'choices', value: ['Email', 'SMS'] }]));
+    return json(node('ChoiceCallback', [{ name: 'prompt', value: 'Where should we send your verification code?' }, { name: 'choices', value: ['Email', 'SMS'] }]));
   }
   if (callback.type === 'ChoiceCallback') {
     assert.equal(callback.input[0].value, 1);
@@ -52,6 +52,7 @@ const started = await answer('authStart', [1, ''], store, storage, null);
 assert(started.ok && started.attempt === 1);
 const named = await answer('authAnswer', [1, '', started.raw, 'NameCallback', 'driver@example.com'], store, storage, null);
 const passed = await answer('authAnswer', [1, '', named.raw, 'PasswordCallback', 'test-password'], store, storage, null);
+assert.equal(passed.asksCode, false, 'A delivery prompt mentioning a verification code still expects a choice');
 assert.deepEqual(passed.choices, ['Email', 'SMS']);
 const chose = await answer('authChoose', [1, '', passed.raw, 1], store, storage, null);
 assert(chose.asksCode, 'OTP prompts are classified case-insensitively');

@@ -49,9 +49,6 @@ use warningTitle from "./model.contract"
 
 // The sign-in step a navigation entry shows
 fn authStep(name: string) -> string = (name == "authCode" || name == "loginCode") ? "otp" : ((name == "authChoice" || name == "loginChoice") ? "choice" : "credentials")
-// Whether a sign-in screen is busy: the open one while its request is out, and
-// the one that just left while it slides away
-fn screenBusy(name: string, open: string, busy: bool, left: string) -> bool = authStep(name) == open ? busy : authStep(name) == left
 
 routes nav:
   tab status "/":
@@ -128,29 +125,28 @@ component Lexy:
   state password = ""
   state code = ""
   state authAttempt = 0
-  state signStep = "credentials"
+  // The step that can answer the current server challenge
+  state challengeStep = "credentials"
   derive onCodeRoute = top(nav).name == "authCode" || top(nav).name == "loginCode"
   derive onChoiceRoute = top(nav).name == "authChoice" || top(nav).name == "loginChoice"
   derive onAuthRoute = onCodeRoute || onChoiceRoute
   derive hasChoiceRoute = stack(nav).filter((e, i) => e.name == "authChoice" || e.name == "loginChoice").length > 0
   derive authRouteStep = authStep(top(nav).name)
-  derive wantedAuthStep = (!shell || previewScenario != "") ? (restartStage == "choice" ? "choice" : signStep) : "credentials"
-  task authNavigation when !entering && wantedAuthStep != authRouteStep:
-    after(1, syncAuthRoute)
+  // A native pop has already changed the route when Exact receives it.
+  // Reconcile the challenge with that destination without pushing the old step again.
+  derive leftPreview = previewScenario != "" && top(nav).name != "login" && top(nav).name != "loginChoice" && top(nav).name != "loginCode"
+  derive challengeActive = !leftPreview && challengeStep == authRouteStep
+  task authBack when !entering && !challengeActive key=authRouteStep:
+    after(1, resumeSignIn)
   state signError = ""
-  // A fresh code is on its way (resend), then that it was sent.
-  state resending = false
   state signInfo = ""
   state nodeRaw = ""
   state nodeTypes = []
   state choices = []
   // Keep the server's choice prompt for methods with extra instructions
   state choicePrompt = ""
-  state lastChoice = -1
   // The method's label: Resend matches by it, as the tree may reorder.
   state lastChoiceLabel = ""
-  // Keep resend and method-change errors on the code screen
-  state restartStage = ""
   // The test id of the control whose request is out: Sign In, a method, Resend
   // Code or Verify; "" for a request with none. A busy screen shows its spinner.
   state signControl = ""
@@ -168,28 +164,14 @@ component Lexy:
   state demoFailing = false
   mutation demoFailures as shape Done
   mutation demoTokens as shape Done
-  // A sign-in action's requests are out: from the action that sends the first until a `then` ends the chain at a
-  // step, a failure or a session. Pending requests cannot hold this: they read false in the commit between an answer
-  // and its `then`, which runs as a commit of its own.
-  state signRequest = false
+  // A single action spans a chain of requests. Each mutation stops reporting
+  // pending before its completion handler starts the next request.
+  state authAction = ""
+  derive canVerify = nodeRaw != "" && challengeStep == "otp"
   // A sign-out still landing counts: the package forgets the session before its revocation lands, and a sign-in
   // begun meanwhile would be reset by afterSignOut
-  derive signingIn = entering || signRequest || pending(left)
-  // A step's last answer has landed and its next screen opens a tick later
-  // (authNavigation). A failure's return to credentials is not one, so its
-  // spinner stops at once; a finished preview's is.
-  derive authRouting = wantedAuthStep != authRouteStep && (wantedAuthStep != "credentials" || previewDone)
-  // Busy until that screen opens, so neither the spinner nor a disabled control
-  // changes for the tick before it
-  derive authBusy = signingIn || authRouting
-  // The screen a forward push just covered, which stays busy while it slides
-  // away, so its buttons do not turn enabled as they leave. A screen that Back
-  // removes keeps its last look.
-  state leftStep = ""
-  // Clear it after a second, so a screen revealed later is idle: an iOS push
-  // lasts about half of one (iOS 27.1 simulator)
-  task departure when leftStep != "" key=authRouteStep:
-    after(1000, settleDeparture)
+  derive signingIn = entering || authAction != "" || pending(left)
+  derive authBusy = signingIn || !challengeActive
 
   // --- Vehicle data -------------------------------------------------------------
   state garageRev = 0
@@ -558,14 +540,12 @@ component Lexy:
   // Sign-in: one press walks start → email → password, then lands on the
   // delivery-method choice or the code, as the tree decides.
   // Editing what was refused clears the refusal.
-  // sign-in-screen.ios.tsx: Return on the email moves on to the password.
-  state passwordFocus = 0
-  action focusPassword:
-    passwordFocus = passwordFocus + 1
   action setEmail(v: string):
+    sessionNoticeSeen = true
     email = v
     signError = ""
   action setPassword(v: string):
+    sessionNoticeSeen = true
     password = v
     signError = ""
   action setCode(v: string):
@@ -573,23 +553,20 @@ component Lexy:
     signError = ""
     signInfo = ""
   action signIn:
-    if !signingIn && signStep == "credentials":
+    if !authBusy && challengeStep == "credentials":
       sessionNoticeSeen = true
-      restartStage = ""
-      resending = false
       send felt = feel("impact-light")
       if email.trim() == "" || password == "":
-        signError = "Enter your email and password."
+        signError = email.trim() == "" ? "Enter your Lexus account email." : "Enter your Lexus account password."
       else:
         signError = ""
         blur()
         let nextAttempt = authAttempt + 1
         authAttempt = nextAttempt
-        lastChoice = -1
         lastChoiceLabel = ""
         signInfo = ""
         signControl = "sign-in-button"
-        signRequest = true
+        authAction = "credentials"
         if account.demo && previewScenario == "":
           send real = useDemo(false)
         else:
@@ -597,9 +574,10 @@ component Lexy:
   action afterReal:
     send started = authStart(authAttempt, previewScenario)
   action resend:
-    restartSignIn("resend")
+    if !authBusy:
+      restartSignIn("resend")
   action restartSignIn(stage: string):
-    if !signingIn && signStep == "otp":
+    if challengeStep == "otp":
       if email.trim() == "" || (password == "" && !(account.demo && previewScenario == "")):
         startOver()
         signError = "Enter your email and password again to request a new code."
@@ -611,62 +589,67 @@ component Lexy:
         signError = ""
         signInfo = ""
         code = ""
-        resending = stage == "resend"
-        restartStage = stage
-        // Spin beside Resend Code only: Back's restart has no control on the
-        // method screen to spin beside
-        signControl = stage == "resend" ? "resend" : ""
-        signRequest = true
-        if stage == "choice":
-          lastChoice = -1
+        // A new tree has its own cookies. Never submit a code to the old tree,
+        // even if the replacement request fails.
+        nodeRaw = ""
+        nodeTypes = []
+        authAction = stage
+        signControl = stage == "resend" ? "resend" : "method-actions"
+        if stage == "change":
+          challengeStep = "choice"
+          lastChoiceLabel = ""
         send started = authStart(nextAttempt, previewScenario)
-  action syncAuthRoute:
-    if wantedAuthStep != authRouteStep:
-      if wantedAuthStep == "credentials":
-        if onAuthRoute:
-          nav = go(nav, previewScenario == "" ? "/" : "/settings/login")
+  action returnToCredentials:
+    if onAuthRoute:
+      nav = go(nav, previewScenario == "" ? "/" : "/settings/login")
+  action showStep(step: string):
+    challengeStep = step
+    if step != authRouteStep:
+      let realUrl = step == "choice" ? "/sign-in/method" : "/sign-in/code"
+      let previewUrl = step == "choice" ? "/settings/login/method" : "/settings/login/code"
+      let url = previewScenario == "" ? realUrl : previewUrl
+      if step == "choice" && onCodeRoute:
+        nav = hasChoiceRoute ? back(nav) : replace(nav, url)
       else:
-        let realUrl = wantedAuthStep == "choice" ? "/sign-in/method" : "/sign-in/code"
-        let previewUrl = wantedAuthStep == "choice" ? "/settings/login/method" : "/settings/login/code"
-        let url = previewScenario == "" ? realUrl : previewUrl
-        if wantedAuthStep == "choice" && onCodeRoute:
-          nav = hasChoiceRoute ? back(nav) : replace(nav, url)
-        else:
-          leftStep = authRouteStep
-          // The sign-in's first screen opens on Status, its routes' tab, even
-          // where a developer link launched Lexy onto Settings
-          nav = previewScenario == "" && !onAuthRoute ? open(nav, url) : push(nav, url)
-  action settleDeparture:
-    leftStep = ""
+        nav = previewScenario == "" && !onAuthRoute ? open(nav, url) : push(nav, url)
+  action resumeSignIn:
+    if leftPreview:
+      resetPreview()
+      previewScenario = ""
+    elif challengeStep != authRouteStep:
+      if onChoiceRoute && challengeStep == "otp":
+        restartSignIn("change")
+      else:
+        startOver()
   action startOver:
+    resetChallenge()
+    returnToCredentials()
+  action resetChallenge:
     blur()
     authAttempt = authAttempt + 1
     nodeRaw = ""
     nodeTypes = []
     choices = []
-    restartStage = ""
-    resending = false
     signControl = ""
-    signRequest = false
+    authAction = ""
     signInfo = ""
-    signStep = "credentials"
+    challengeStep = "credentials"
     signError = ""
     code = ""
-    lastChoice = -1
     lastChoiceLabel = ""
   // sign-in-elements.ios.tsx NewToLexusCallout: the Lexus app's App Store page.
   action getLexusApp:
     send felt = feel("impact-light")
     send external = launchLink("https://apps.apple.com/us/app/lexus/id1468484450")
   action tryDemo:
-    if !signingIn && signStep == "credentials" && previewScenario == "":
+    if !authBusy && challengeStep == "credentials" && previewScenario == "":
       blur()
       authAttempt = authAttempt + 1
       sessionNoticeSeen = true
       signError = ""
       // Show no spinner, which would only flash, since the demo answers at once
       signControl = ""
-      signRequest = true
+      authAction = "credentials"
       send demo = useDemo(true)
   // The demo's password goes straight to the tree, never into the field,
   // so iOS doesn't offer to save a made-up one.
@@ -674,182 +657,151 @@ component Lexy:
     email = "driver@example.com"
     password = ""
     send started = authStart(authAttempt, previewScenario)
-  action signInFailed(stage: string, status: number):
-    // A failed restart has no method-choice challenge to submit
-    let retryCredentials = restartStage == "choice"
-    if retryCredentials || (status > 0 && status < 400):
+  action signInFailed(status: number):
+    // A method change abandons the old tree. With no usable challenge
+    // or an unsupported response, the only valid retry starts at Sign In.
+    let stage = authAction
+    if stage == "change" || (status > 0 && status < 400):
       startOver()
-    signError = signInError(retryCredentials ? "session" : stage, status)
+    signError = signInError(stage == "change" ? "session" : stage, status)
     signInfo = ""
-    signRequest = false
-    restartStage = ""
-    resending = false
+    authAction = ""
   action afterStart:
     match started:
       some(n):
-        if n.attempt == authAttempt:
-          if !n.ok:
-            signInFailed((restartStage != "" ? restartStage : "credentials"), n.status)
+        if n.attempt == authAttempt && challengeActive:
+          if n.ok && stepOf(n.done, n.types, n.asksCode) == "username":
+            send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", email.trim())
           else:
-            if stepOf(n.done, n.types, n.asksCode) == "username":
-              send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", email.trim())
-            else:
-              signInFailed("credentials", 200)
+            signInFailed(n.status)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
   action afterName:
     match named:
       some(n):
-        if n.attempt == authAttempt:
+        if n.attempt == authAttempt && challengeActive:
           if n.ok && stepOf(n.done, n.types, n.asksCode) == "password":
             send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (password == "" && account.demo && previewScenario == "" ? "demo" : password))
           else:
-            // A tree that answers but won't ask for the password refused the email.
-            signInFailed((restartStage != "" ? restartStage : "credentials"), (n.ok ? 401 : n.status))
+            signInFailed(n.ok && any(n.types, "TextOutputCallback") ? 401 : n.status)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
   action afterPassword:
     match passed:
       some(n):
-        if n.attempt == authAttempt:
+        if n.attempt == authAttempt && challengeActive:
           if !n.ok:
-            signInFailed((restartStage != "" ? restartStage : "credentials"), n.status)
+            signInFailed(n.status)
           else:
-            let wasResending = resending
-            let previousStage = restartStage
-            signError = ""
-            // A restart that ends here (no choice to re-pick) is over.
-            if stepOf(n.done, n.types, n.asksCode) != "choice":
-              restartStage = ""
-              resending = false
-            if stepOf(n.done, n.types, n.asksCode) == "complete":
+            let step = stepOf(n.done, n.types, n.asksCode)
+            if step == "complete":
               send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
-            if stepOf(n.done, n.types, n.asksCode) == "otp":
-              signStep = "otp"
-              nodeRaw = n.raw
-              nodeTypes = n.types
-              signInfo = (wasResending ? "Lexus sent a new code." : "")
-              signRequest = false
-            if stepOf(n.done, n.types, n.asksCode) == "choice":
-              if n.choices.length == 0:
-                // A choice with nothing to choose is how the tree says "no such account".
-                signError = signInError((previousStage != "" ? previousStage : "credentials"), 401)
-                if previousStage == "":
-                  signStep = "credentials"
-                restartStage = ""
-                resending = false
-                signRequest = false
-              else:
-                // Resend picks the method used last time, by its label;
-                // gone from the list, the user chooses again.
-                if lastChoice >= 0 && any(n.choices, lastChoiceLabel):
-                  send chose = authChoose(authAttempt, previewScenario, n.raw, match first(n.choices.map((m, i) => m == lastChoiceLabel ? i : -1).filter(i => i >= 0)) { case some(i) => i, case none => 0 })
-                else:
-                  resending = false
-                  restartStage = ""
-                  signRequest = false
-                  signStep = "choice"
-                  nodeRaw = n.raw
-                  choices = n.choices
-                  choicePrompt = match first(n.prompts) { case some(t) => t, case none => "" }
-            if stepOf(n.done, n.types, n.asksCode) == "username" || stepOf(n.done, n.types, n.asksCode) == "password":
-              startOver()
-              signError = signInError("credentials", 200)
+            elif step == "otp":
+              lastChoiceLabel = ""
+              showCode(n.raw, n.types)
+            elif step == "choice":
+              offerMethods(n.raw, n.choices, n.prompts)
+            else:
+              signInFailed(200)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
+  action offerMethods(raw: string, methods: string[], prompts: string[]):
+    if methods.length == 0:
+      // A message without an answer slot can mean an unknown account
+      signInFailed(401)
+    else:
+      // Match the label again because Lexus can reorder the list on a new attempt
+      let previous = match first(methods.map((m, i) => m == lastChoiceLabel ? i : -1).filter(i => i >= 0)) { case some(i) => i, case none => -1 }
+      if authAction == "resend" && previous >= 0:
+        send chose = authChoose(authAttempt, previewScenario, raw, previous)
+      else:
+        authAction = ""
+        showStep("choice")
+        nodeRaw = raw
+        choices = methods
+        lastChoiceLabel = ""
+        choicePrompt = match first(prompts) { case some(t) => t, case none => "" }
+  action showCode(raw: string, types: string[]):
+    showStep("otp")
+    nodeRaw = raw
+    nodeTypes = types
+    code = ""
+    signInfo = authAction == "resend" ? "Lexus sent a new code." : ""
+    authAction = ""
   action choose(index: number):
-    if !signingIn && signStep == "choice" && index >= 0 && index < choices.length:
+    if !authBusy && challengeStep == "choice" && index >= 0 && index < choices.length:
       send felt = feel("impact-light")
       signError = ""
-      lastChoice = index
       lastChoiceLabel = choices.filter((m, i) => i == index).join("")
       signControl = "method-actions"
-      signRequest = true
+      authAction = "choice"
       send chose = authChoose(authAttempt, previewScenario, nodeRaw, index)
   action afterChoice:
     match chose:
       some(n):
-        if n.attempt == authAttempt:
+        if n.attempt == authAttempt && challengeActive:
           if n.ok && stepOf(n.done, n.types, n.asksCode) == "otp":
-            signStep = "otp"
-            nodeRaw = n.raw
-            nodeTypes = n.types
-            signError = ""
-            signInfo = (resending ? "Lexus sent a new code." : "")
-            resending = false
-            signRequest = false
+            showCode(n.raw, n.types)
           else:
-            signInFailed(resending ? "resend" : "choice", n.status)
-          restartStage = ""
+            signInFailed(n.status)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
   action verify:
-    if !signingIn && signStep == "otp":
+    if !authBusy && canVerify:
       send felt = feel("impact-light")
       if code.trim() == "":
+        signInfo = ""
         signError = "Enter the code Lexus sent you."
       else:
         blur()
         signError = ""
         signControl = "verify-button"
-        signRequest = true
+        authAction = "otp"
         send verified = authAnswer(authAttempt, previewScenario, nodeRaw, otpCallback(nodeTypes), code.trim())
   action afterCode:
     match verified:
       some(n):
-        if n.attempt == authAttempt:
+        if n.attempt == authAttempt && challengeActive:
           if !n.ok:
-            signInFailed("otp", n.status)
+            signInFailed(n.status)
+          elif n.done:
+            send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
+          elif stepOf(n.done, n.types, n.asksCode) == "otp":
+            showCode(n.raw, n.types)
+            signInfo = "Lexus requested another code. Enter the latest code you received."
           else:
-            if n.done:
-              send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
-            else:
-              if stepOf(n.done, n.types, n.asksCode) == "otp":
-                nodeRaw = n.raw
-                nodeTypes = n.types
-                code = ""
-                signInfo = "Enter the new code Lexus sent you."
-                signRequest = false
-                focus("code")
-              else:
-                startOver()
-                signError = signInError("otp", 200)
+            signInFailed(200)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
   action afterFinish:
     match finished:
       some(f):
-        if f.attempt == authAttempt:
+        if f.attempt == authAttempt && (challengeActive || previewScenario == ""):
           // A Login Flow preview ends on its own panel; the app stays as it was.
           // Keep the code until resetPreview clears it, so the code screen
           // leaves with its field as it was
           if f.ok && previewScenario != "":
             blur()
             previewDone = true
-            signRequest = false
-            signStep = "credentials"
+            authAction = ""
+            challengeStep = "credentials"
+            returnToCredentials()
             password = ""
-          if f.ok && previewScenario == "":
+          elif f.ok:
             sessionNoticeSeen = false
             entering = true
-            signRequest = false
+            authAction = ""
             garageRev = garageRev + 1
             garageAt = time.epochAtZero + performanceNow()
             statusRev = statusRev + 1
             statusAt = time.epochAtZero + performanceNow()
             engineAt = time.epochAtZero + performanceNow()
             primeOnSignIn = true
-          if !f.ok:
+          else:
             startOver()
             signError = signInError("session", f.status)
       none:
-        signError = ""
-        signRequest = false
+        signInFailed(200)
   action setDemoFailing(on: bool):
     demoFailing = on
     send demoFailures = setDemoFailures(on)
@@ -888,14 +840,14 @@ component Lexy:
   action finishEntering:
     if entered:
       entering = false
-      signStep = "credentials"
+      challengeStep = "credentials"
       signControl = ""
       password = ""
       code = ""
       nav = open(nav, "/")
   action afterSignOut:
     leaving = false
-    startOver()
+    resetChallenge()
     // A session that ended before this one was signed in to and out of says nothing now
     sessionNoticeSeen = true
     entering = false
@@ -1114,15 +1066,8 @@ component Lexy:
     if url == "/settings/session":
       sessionLogRev = sessionLogRev + 1
     if url == "/settings/login":
+      resetPreview()
       previewScenario = "success-multi"
-      previewDone = false
-      signStep = "credentials"
-      email = ""
-      password = ""
-      code = ""
-      signError = ""
-      signInfo = ""
-      lastChoice = -1
     nav = push(nav, url)
   action applyUpdate:
     deliveryActivate()
@@ -1132,12 +1077,13 @@ component Lexy:
     requestedMaps = ""
     send mapsChosen = setMapsApp("")
   action resetPreview:
-    startOver()
+    resetChallenge()
     previewDone = false
     email = ""
     password = ""
   action chooseScenario(id: string):
     resetPreview()
+    returnToCredentials()
     previewScenario = id
   action runPreviewAgain:
     resetPreview()
@@ -1160,22 +1106,8 @@ component Lexy:
       nav = select(nav, name)
     if name == "settings":
       mapsRev = mapsRev + 1
-  // Returning to method choice needs a fresh server challenge. Leaving
-  // Login Flow invalidates its attempt without changing the saved session.
   action back:
-    if !onAuthRoute || !signingIn:
-      if onAuthRoute:
-        if onCodeRoute && hasChoiceRoute && email.trim() != "" && (password != "" || (account.demo && previewScenario == "")):
-          restartSignIn("choice")
-          nav = back(nav)
-        else:
-          startOver()
-          nav = go(nav, previewScenario == "" ? "/" : "/settings/login")
-      else:
-        if top(nav).name == "login":
-          resetPreview()
-          previewScenario = ""
-        nav = back(nav)
+    nav = back(nav)
   action followLink(url: string):
     let to = go(nav, url)
     // Turn developer mode on for a developer link instead of going to its
@@ -1237,7 +1169,6 @@ component Lexy:
                           press=back
                           aria-label="Back"
                           testId="auth-back"
-                          disabled=screenBusy(e.name, authRouteStep, authBusy, leftStep)
                           width=44
                           height=44
                         text "Sign In" role="heading" aria-level=2
@@ -1248,10 +1179,10 @@ component Lexy:
                       email=email,
                       password=password,
                       code=code,
-                      error=(signError != "" || sessionNoticeSeen || account.error == "" ? signError : "Lexus no longer accepts the saved session. Sign in again to reconnect your vehicle."),
-                      busy=screenBusy(e.name, authRouteStep, authBusy, leftStep),
+                      error=(authStep(e.name) != challengeStep ? "" : (signError != "" || sessionNoticeSeen || account.error == "" ? signError : "Your saved Lexus session expired. Sign in again to reconnect your vehicle.")),
+                      busy=(authStep(e.name) != authRouteStep || authBusy),
                       spinner=signControl,
-                      info=signInfo,
+                      info=(authStep(e.name) == challengeStep ? signInfo : ""),
                       choices=choices,
                       prompt=choicePrompt,
                       setEmail=setEmail,
@@ -1263,13 +1194,12 @@ component Lexy:
                       resend=resend,
                       tryDemo=tryDemo,
                       getLexusApp=getLexusApp,
-                      nextField=focusPassword,
-                      passwordFocus=passwordFocus,
+                      canVerify=canVerify,
                       embedded=(e.name == "authChoice" || e.name == "authCode"),
                       book=book,
                       banner="",
                       bannerSymbol="",
-                      method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : "")
+                      method=lastChoiceLabel
                     )
                 else:
                   if e.name == "map":
@@ -1284,7 +1214,6 @@ component Lexy:
                           press=back
                           testId="back"
                           aria-label="Back"
-                          disabled=((e.name == "loginChoice" || e.name == "loginCode") && screenBusy(e.name, authRouteStep, authBusy, leftStep))
                           width=44
                           height=44
                       text (e.name == "status" ? statusTitle : routeTitle(e.name)) role="heading"
@@ -1443,13 +1372,13 @@ component Lexy:
                       email=email,
                       password=password,
                       code=code,
-                      error=signError,
-                      busy=screenBusy(e.name, authRouteStep, authBusy, leftStep),
+                      error=(authStep(e.name) == challengeStep ? signError : ""),
+                      busy=(authStep(e.name) != authRouteStep || authBusy),
                       spinner=signControl,
-                      info=signInfo,
+                      info=(authStep(e.name) == challengeStep ? signInfo : ""),
                       choices=choices,
                       prompt=choicePrompt,
-                      method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : ""),
+                      method=lastChoiceLabel,
                       setEmail=setEmail,
                       setPassword=setPassword,
                       setCode=setCode,
@@ -1458,8 +1387,7 @@ component Lexy:
                       verify=verify,
                       resend=resend,
                       getLexusApp=getLexusApp,
-                      passwordFocus=passwordFocus,
-                      nextField=focusPassword
+                      canVerify=canVerify
                     )
                   if e.name == "eas":
                     EasScreen(open=openExternal)
