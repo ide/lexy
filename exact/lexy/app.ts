@@ -22,6 +22,7 @@ export const authAnswer = sessionSource(sources.authAnswer);
 export const authChoose = sessionSource(sources.authChoose);
 export const authFinish = sessionSource(sources.authFinish);
 export const authStart = sessionSource(sources.authStart);
+export const backgroundRefresh = sessionSource(sources.backgroundRefresh);
 export const clearObserved = sessionSource(sources.clearObserved);
 export const climate = sessionSource(sources.climate);
 export const command = sessionSource(sources.command);

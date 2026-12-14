@@ -844,7 +844,7 @@ async function forgetStored(): Promise<void> {
 const SESSION_LOG_LIMIT = 200;
 // The kinds that diagnose the screens, not the session: they keep their own bound, so they never push out a session
 // event
-const DIAGNOSTIC_KINDS = ['vehicle state', 'performance data'];
+const DIAGNOSTIC_KINDS = ['vehicle state', 'performance data', 'background refresh'];
 const DIAGNOSTIC_LIMIT = 100;
 // The kinds that say whether a session is held, as against attempts and refusals;
 // 'sign-in shown' only earlier builds wrote, and their rows still say a sign-out
@@ -1341,9 +1341,47 @@ async function developerMode(): Promise<Result<'developerMode'>> {
   return { on: values.get('developer') === 'on', clearedAt: Number(values.get('observe-cleared') ?? 0) || 0, origin: '', device };
 }
 
+async function backgroundRefresh(store: Store, at: number): Promise<Result<'backgroundRefresh'>> {
+  const s = await session(store, at);
+  if (!s.signedIn || s.demo) {
+    return { ok: true, status: 200, error: '' };
+  }
+  const saved = await savedVehicle(store);
+  let car = saved.garage.car;
+  if (!car.vin) {
+    const discovered = await garage(store, at);
+    car = discovered.car;
+    if (!car.vin) {
+      logSession(at, 'background refresh', discovered.ok ? 'no vehicle on account' : `garage failed (${httpStatus(discovered.status)})`);
+      return { ok: discovered.ok, status: discovered.status, error: discovered.error };
+    }
+  }
+  // Server-cache GETs only — never POST /refresh-status, so the car stays asleep.
+  const hasEngine = car.capabilities.includes('remoteEngineStartStop');
+  const endpoints = hasEngine ? [STATUS_URL, TIRES_URL, CLIMATE_URL, ENGINE_URL] : [STATUS_URL, TIRES_URL, CLIMATE_URL];
+  if (store === sessionStore) {
+    groupReads(account(store), car, endpoints);
+  }
+  const st = await status(store, car, at);
+  const ti = await tires(store, car, at);
+  const cl = await climate(store, car, at);
+  const en = hasEngine ? await engine(store, car, at) : noEngine;
+  const ok = st.ok && st.status === 200 && !st.error;
+  const parts = [
+    ok ? 'status' : `status ${httpStatus(st.status)}`,
+    ti.ok ? 'tires' : 'tires unavailable',
+    cl.ok ? 'climate' : 'climate unavailable',
+    ...(hasEngine ? [en.ok ? 'engine' : 'engine unavailable'] : []),
+  ];
+  logSession(at, 'background refresh', `${ok ? 'updated' : 'failed'}: ${parts.join(', ')}`);
+  await sessionLogTurn;
+  return { ok, status: st.status, error: st.error };
+}
+
 // --- Sources ---------------------------------------------------------------------
 
 export const sources: Sources = {
+  backgroundRefresh: () => backgroundRefresh(requireStore(), Date.now()),
   session: (at) => session(requireStore(), at),
   savedVehicle: () => savedVehicle(requireStore()),
   setDemoFailures: (on) => {

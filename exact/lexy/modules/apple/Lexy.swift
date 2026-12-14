@@ -7,6 +7,10 @@ import Network
 import UIKit
 
 final class LexyModule: ExactModule {
+    override class func didFinishLaunching() {
+        LexyBackgroundRefresh.register()
+    }
+
     override class func location(for url: URL) -> String {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.scheme?.lowercased() == "lexy",
@@ -139,6 +143,7 @@ private final class PageEvents: ExactNativeInstance {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(visible), name: UIApplication.willEnterForegroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(backgroundSynced), name: LexyBackgroundRefresh.didSyncNotification, object: nil)
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 self?.events.message(path.status == .unsatisfied ? "offline" : "online")
@@ -147,8 +152,12 @@ private final class PageEvents: ExactNativeInstance {
         monitor.start(queue: .main)
     }
 
-    @objc private func hidden() { events.message("hidden") }
+    @objc private func hidden() {
+        LexyBackgroundRefresh.schedule()
+        events.message("hidden")
+    }
     @objc private func visible() { events.message("visible") }
+    @objc private func backgroundSynced() { events.message("background-synced") }
 
     override func destroy() {
         NotificationCenter.default.removeObserver(self)

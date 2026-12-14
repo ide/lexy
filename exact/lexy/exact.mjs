@@ -66,7 +66,7 @@ if (!['check', 'build', 'ios', 'device'].includes(command) || args.length) {
 run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
 run(tool('contract'), ['build', 'app.contract', '--target', 'ios', '--errors-only', '-o', 'app.plan']);
 if (command === 'check') {
-  for (const check of ['auth', 'closures', 'data-flow', 'demo', 'independent-reads', 'maps-preference', 'session-log', 'session']) {
+  for (const check of ['auth', 'background-refresh', 'closures', 'data-flow', 'demo', 'independent-reads', 'maps-preference', 'session-log', 'session']) {
     run(process.execPath, [check + '.check.ts']);
   }
   if (process.platform === 'darwin') {
@@ -100,6 +100,9 @@ if (command === 'ios' || command === 'device') {
   set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
+  const bundleId = run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', plist], app, true).trim();
+  set('UIBackgroundModes', '-json', JSON.stringify(['fetch']));
+  set('BGTaskSchedulerPermittedIdentifiers', '-json', JSON.stringify([`${bundleId}.refresh`]));
   // Exact3 builds for iOS 16 on iPhone and iPad; apply the host that app.json names
   const ios = manifest.host?.ios ?? {};
   if (ios.minimumOS) {

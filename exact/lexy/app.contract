@@ -43,7 +43,7 @@ use PerformanceScreen, Observed, ObservedCleared from "./developer.contract"
 use SessionScreen, SessionLog from "./developer.contract"
 use Delivery from "./developer.contract"
 use signInError from "./model.contract"
-use statusFailed, statusWarning from "./model.contract"
+use garageFailed, statusFailed, statusWarning from "./model.contract"
 use specsWarning from "./model.contract"
 use warningTitle from "./model.contract"
 
@@ -85,8 +85,14 @@ component Lexy:
       mapsRev = mapsRev + 1
     if event == "online" || event == "offline":
       connected = event == "online"
+    if event == "background-synced":
+      bgSynced = true
+      refresh bgSaved
   task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
+  // Run the foreground resume check right away instead of waiting for the 5 s tick
+  task resumeRefresh when visibility == "visible" && connected && resumeDue && !restoring && !primeOnSignIn && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed):
+    after(1, tick)
   resource viewport = exactViewport() as shape Viewport
   // UIKit reports both panels even when the inner display is flat. Only an
   // active hinge divides the usable space.
@@ -194,7 +200,9 @@ component Lexy:
   // A refresh the app started on its own (launch, resume): the only kind
   // announced on screen (use-vehicle-auto-refresh.ts useIsAutoRefreshing).
   state refreshSource = ""
-  derive pulling = refreshSource == "pull"
+  derive pullingStatus = refreshSource == "pull-status"
+  derive pullingSpecs = refreshSource == "pull-specs"
+  derive pulling = pullingStatus || pullingSpecs
   derive refreshingVehicle = pending(liveStatus) || pending(liveGarage) || pending(primed) || pending(liveTires) || pending(liveClimate) || pending(liveEngine)
   task refreshSettled when refreshSource != "" && !refreshingVehicle && launchVIN == "":
     after(1, finishRefresh)
@@ -220,6 +228,10 @@ component Lexy:
   // Use the shape’s stand-in when neither the live nor saved answer belongs
   // to this session. In particular, never issue reads with a previous VIN.
   resource blank = savedVehicle() when false as shape SavedVehicle else empty()
+  // Registered for iOS BGAppRefreshTask (invoked by the host carrier, never by the UI).
+  resource bgRefresh = backgroundRefresh() when false as shape Done else empty()
+  state bgSynced = false
+  resource bgSaved = savedVehicle() when bgSynced && account.signedIn as shape SavedVehicle else empty()
   derive garage = current(liveGarage) ? liveGarage : (current(saved) ? saved.garage : blank.garage)
   derive car = garage.car
   derive savedCar = current(saved) && car.vin != "" && car.vin == saved.garage.car.vin
@@ -230,16 +242,17 @@ component Lexy:
   // Key cached reads by VIN: the full car record can exceed 8 KB and changes with
   // profile updates
   resource liveStatus = status(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Status else empty()
-  derive status = current(liveStatus) ? liveStatus : fallback.status
+  derive bgFresh = current(bgSaved) && car.vin != "" && bgSaved.garage.car.vin == car.vin && bgSaved.status.ok && bgSaved.status.fetchedMs > liveStatus.fetchedMs
+  derive status = bgFresh ? bgSaved.status : (current(liveStatus) ? liveStatus : fallback.status)
   resource liveTires = tires(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Tires else empty()
-  derive tires = current(liveTires) ? liveTires : fallback.tires
+  derive tires = bgFresh && bgSaved.tires.ok ? bgSaved.tires : (current(liveTires) ? liveTires : fallback.tires)
   resource liveEngine = engine(car.vin) with car, engineRev, orEpoch(engineAt, time.epochAtZero) when !restoring && car.vin != "" as shape Engine else empty()
-  derive engine = current(liveEngine) ? liveEngine : fallback.engine
+  derive engine = bgFresh && bgSaved.engine.ok ? bgSaved.engine : (current(liveEngine) ? liveEngine : fallback.engine)
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
   resource liveClimate = climate(car.vin) with car, climateRev, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Climate else empty()
-  derive climateRead = current(liveClimate) ? liveClimate : fallback.climate
+  derive climateRead = bgFresh && bgSaved.climate.ok ? bgSaved.climate : (current(liveClimate) ? liveClimate : fallback.climate)
   // Roll back a failed write
   mutation climateSaved as shape Climate then afterClimateSave
   // Show the last change the car accepted until a read asked after the car
@@ -405,6 +418,7 @@ component Lexy:
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
   // The Status and Specs warning conditions, which their banners and the session log share
+  derive garageIssue = garageFailed(garage, launchEpoch)
   derive statusIssue = statusFailed(status, launchEpoch)
   derive statusCondition = statusWarning(shownOnline, shownGarage, status, launchEpoch)
   derive warning = firstLoad && shownOnline ? "" : statusCondition
@@ -495,11 +509,13 @@ component Lexy:
     send primed = prime(car, time.epochAtZero + performanceNow(), true)
 
   action tick:
-    let primeLock = lockPending && !pending(liveStatus) && !pending(sent) && lockPolls == 5
-    let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
-    let resumes = !primeOnSignIn && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
+    let visible = visibility == "visible"
+    let resumedFromEvent = resumeDue
+    let primeLock = visible && lockPending && !pending(liveStatus) && !pending(sent) && lockPolls == 5
+    let primeLaunch = visible && connected && launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
+    let resumes = visible && connected && !primeOnSignIn && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden)) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
     let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
-    let rereads = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
+    let rereads = resumes && (time.epochAtZero + performanceNow() - status.fetchedMs >= 60000 || (statusIssue && status.status != 401))
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
@@ -512,15 +528,15 @@ component Lexy:
       tempSaving = false
     if notice != "" && time.epochAtZero + performanceNow() - noticeAt > 6000:
       notice = ""
-    let timedOut = (lockPending && !pending(liveStatus) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine) && enginePolls >= 4)
-    if lockPending && !pending(liveStatus) && !pending(sent):
+    let timedOut = visible && ((lockPending && !pending(liveStatus) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine) && enginePolls >= 4))
+    if visible && lockPending && !pending(liveStatus) && !pending(sent):
       if lockPolls >= 10:
         lockTarget = ""
       else:
         lockPolls = lockPolls + 1
         statusRev = nextStatusRev
         statusAt = clock
-    if enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine):
+    if visible && enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine):
       if enginePolls >= 4:
         engineTarget = ""
       else:
@@ -537,12 +553,16 @@ component Lexy:
       refreshSource = "background"
       lastPrimeAt = time.epochAtZero + performanceNow()
     // resume-refresh.ts: back from the background, data
-    // under a minute old stays; older is re-read; past fifteen minutes the
-    // car is asked to report first (at most every three minutes).
-    if (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && !account.signedIn:
+    // under a minute old stays (unless the last read failed); older is re-read;
+    // past fifteen minutes the car is asked to report first (at most every three minutes).
+    if visible && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden)) && !account.signedIn:
       resumeDue = false
     if resumes:
       resumeDue = false
+      if garageIssue && garage.status != 401 && !pending(liveGarage):
+        refreshSource = "background"
+        garageRev = garageRev + 1
+        garageAt = time.epochAtZero + performanceNow()
       if primeResume:
         lastPrimeAt = time.epochAtZero + performanceNow()
         refreshSource = "background"
@@ -553,7 +573,7 @@ component Lexy:
           statusAt = time.epochAtZero + performanceNow()
           climateRev = climateRev + 1
     // Back from the background: maps apps may have come or gone.
-    if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible":
+    if visible && !resumedFromEvent && (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden):
       mapsRev = mapsRev + 1
     if primeLock:
       send lockPrimed = prime(car, time.epochAtZero + performanceNow(), false)
@@ -900,6 +920,7 @@ component Lexy:
     tempSaving = false
     climateWritten = none
     lastPrimeAt = 0
+    bgSynced = false
     launchVIN = ""
     refreshSource = ""
     updatingSlow = false
@@ -911,15 +932,15 @@ component Lexy:
   // radio) bounds only the refreshes Lexy starts itself; a pull or the
   // Refresh button is the person asking, and always asks. A pull re-reads
   // the profile too (a name set in the Lexus app shows).
-  action beginPull:
+  action beginPull(source: string):
     if car.vin != "":
       primeOnSignIn = false
     launchVIN = ""
-    refreshSource = "pull"
+    refreshSource = source
     updatingSlow = false
     holdSpinner = false
   action pullRefresh:
-    beginPull()
+    beginPull("pull-status")
     if car.vin != "":
       lastPrimeAt = time.epochAtZero + performanceNow()
       send primed = prime(car, time.epochAtZero + performanceNow(), true)
@@ -938,7 +959,7 @@ component Lexy:
   action forgetClimateWritten:
     climateWritten = none
   action reloadGarage:
-    beginPull()
+    beginPull("pull-specs")
     garageRev = garageRev + 1
     garageAt = clock
 
@@ -1295,7 +1316,7 @@ component Lexy:
                       doorLock=doorLock,
                       hazardsOn=(sameVehicle && hazardsOn),
                       busy=pending(sent),
-                      refreshing=(pulling && refreshingVehicle),
+                      refreshing=(pullingStatus && refreshingVehicle),
                       loading=(firstLoad || (dataState == "live" && !retrying && pending(liveStatus))),
                       retrying=retrying,
                       developer=developer.on,
@@ -1357,7 +1378,7 @@ component Lexy:
                       servicesLoading=pending(liveServices),
                       utcOffset=time.utcOffset,
                       reload=reloadGarage,
-                      refreshing=(pulling && pending(liveGarage)),
+                      refreshing=(pullingSpecs && pending(liveGarage)),
                       loading=specsLoading,
                       retrying=retrying,
                       developer=developer.on,

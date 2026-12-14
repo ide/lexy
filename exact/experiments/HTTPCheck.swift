@@ -66,11 +66,11 @@ enum HTTPCheck {
             let group = UUID().uuidString
             func read(_ path: String, _ correlation: String, _ start: [String], token: String = "original") throws -> Int {
                 let peers: [[String: Any]] = start.map { url in
-                    ["url": url, "headers": [["X-Endpoint", URL(string: url)!.path], ["VIN", "test"], ["X-CorrelationID", UUID().uuidString]]]
+                    ["url": url, "headers": [["x-endpoint", URL(string: url)!.path], ["vin", "test"], ["x-correlationid", UUID().uuidString]]]
                 }
                 let input = try JSONSerialization.data(withJSONObject: [
                     "url": origin + path, "method": "GET", "timeout": 5000,
-                    "headers": [["X-CorrelationID", correlation], ["VIN", "test"], ["Authorization", token], ["X-Endpoint", path]],
+                    "headers": [["x-correlationid", correlation], ["vin", "test"], ["authorization", token], ["x-endpoint", path]],
                     "group": group, "start": peers,
                 ])
                 let data = try LexyHTTP.send(input, configuration: configuration)

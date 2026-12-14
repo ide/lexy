@@ -116,7 +116,14 @@ enum LexyHTTP {
 
         func matches(_ other: URLRequest) -> Bool {
             func headers(_ request: URLRequest) -> [String: String] {
-                (request.allHTTPHeaderFields ?? [:]).filter { $0.key.lowercased() != "x-correlationid" }
+                var normalized: [String: String] = [:]
+                for (key, value) in request.allHTTPHeaderFields ?? [:] {
+                    let lower = key.lowercased()
+                    if lower != "x-correlationid" {
+                        normalized[lower] = value
+                    }
+                }
+                return normalized
             }
             return deadline > .now() && headers(request) == headers(other)
         }
