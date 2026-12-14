@@ -226,6 +226,8 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
         content.text = row.title
         content.secondaryText = row.detail
         if row.kind == .fact {
+            // UIKit collapses an empty subtitle. Reserve one line at the current text size.
+            if (row.detail ?? "").isEmpty { content.secondaryText = "\u{00a0}" }
             content.prefersSideBySideTextAndSecondaryText = false
             content.secondaryTextProperties.numberOfLines = 0
         }
@@ -250,6 +252,7 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
             cell.selectionStyle = .none
         case .fact, .event:
             cell.menu.report = row.kind == .fact ? row.detail ?? "" : [row.title, row.detail].compactMap { $0 }.joined(separator: "\n")
+            cell.menu.press.isEnabled = !cell.menu.report.isEmpty
         case .prompt, .action: break
         }
         if row.id == "clear-maps" { content.textProperties.color = .systemRed }
