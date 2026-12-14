@@ -5,16 +5,42 @@ build:
     - eas/checkout
 
     - run:
-        name: Toolchains (Bun, Rust, Xcode)
-        command: bash exact/ci/ios.sh toolchain
+        name: Compute cache keys
+        id: keys
+        outputs: [tools_key, archive_key, archive_restore_prefix]
+        command: bash exact/ci/ios.sh cache-keys
+
+    - eas/restore_cache:
+        name: Restore Exact3 host tools cache
+        id: restore_tools
+        inputs:
+          key: ${ steps.keys.tools_key }
+          path: exact-cache/tools
+
+    - eas/restore_cache:
+        name: Restore Exact3 iOS archive cache
+        id: restore_archive
+        inputs:
+          key: ${ steps.keys.archive_key }
+          restore_keys: ${ steps.keys.archive_restore_prefix }
+          path: exact-cache/archives
 
     - run:
-        name: Exact3 at the pinned commit
-        command: bash exact/ci/ios.sh deps
+        name: Toolchains and Exact3 dependencies
+        id: prepare
+        outputs: [save_tools]
+        command: bash exact/ci/ios.sh prepare
+
+    - eas/save_cache:
+        name: Save Exact3 host tools cache
+        if: ${ steps.prepare.save_tools == 'true' }
+        inputs:
+          key: ${ steps.keys.tools_key }
+          path: exact-cache/tools
 
     # Fetch the ad hoc credentials for a build an Expo workflow started;
     # `eas build` sends them with the job instead. This reads the app config,
-    # so it follows deps, which installs the Expo app's node_modules.
+    # so it follows prepare, which installs the Expo app's node_modules.
     - eas/resolve_build_config
 
     - run:
@@ -29,10 +55,17 @@ build:
     - run:
         name: Build Lexy.ipa
         id: archive
-        outputs: [ipa, version, build_number]
+        outputs: [ipa, version, build_number, save_archive]
         inputs:
           build_number: ${ eas.job.version.buildNumber }
         command: EXACT_CI_BUILD_NUMBER='${ inputs.build_number }' bash exact/ci/ios.sh archive
+
+    - eas/save_cache:
+        name: Save Exact3 iOS archive cache
+        if: ${ steps.archive.save_archive == 'true' }
+        inputs:
+          key: ${ steps.keys.archive_key }
+          path: exact-cache/archives
 
     - eas/upload_artifact:
         name: Upload Lexy.ipa
