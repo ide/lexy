@@ -98,12 +98,9 @@ component Lexy:
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
-  // Sign Out was pressed and afterSignOut has not yet opened Status: the signed-in screens stay until then, so the
-  // sign-in mounts once, on Status, rather than first on the tab Sign Out was pressed in
-  state leaving = false
-  // Publish the saved readings together. Restoration ends on local hits and
-  // misses alike, before any live reading has to return.
-  derive shell = !entering && (leaving || (account.signedIn && !restoring))
+  // Keep the selected stack until the session changes. Only successful
+  // sign-in selects Status, in the same action that reveals the tabs.
+  derive shell = account.signedIn && !restoring && !entering
   // Hand off to the dashboard once the saved session is ready
   state entering = false
   derive entered = !pending(account)
@@ -219,25 +216,30 @@ component Lexy:
   task restored when restoring && account.status != 0 && !pending(account) && !pending(saved):
     after(1, refreshRestored)
   resource liveGarage = garage(account.signedIn) with garageRev, orEpoch(garageAt, time.epochAtZero) when account.signedIn && !restoring as shape Garage else empty()
-  derive garage = current(saved) && !current(liveGarage) ? saved.garage : liveGarage
+  // Closing a resource gate retires the request but retains its answer.
+  // Use the shape’s stand-in when neither the live nor saved answer belongs
+  // to this session. In particular, never issue reads with a previous VIN.
+  resource blank = savedVehicle() when false as shape SavedVehicle else empty()
+  derive garage = current(liveGarage) ? liveGarage : (current(saved) ? saved.garage : blank.garage)
   derive car = garage.car
   derive savedCar = current(saved) && car.vin != "" && car.vin == saved.garage.car.vin
+  derive fallback = savedCar ? saved : blank
   // Keep the accepted name until a profile read catches up
   state savedName = ""
   derive carName = savedName != "" ? savedName : vehicleName(car.nickName, car.modelName)
   // Key cached reads by VIN: the full car record can exceed 8 KB and changes with
   // profile updates
   resource liveStatus = status(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Status else empty()
-  derive status = savedCar && !current(liveStatus) ? saved.status : liveStatus
+  derive status = current(liveStatus) ? liveStatus : fallback.status
   resource liveTires = tires(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Tires else empty()
-  derive tires = savedCar && !current(liveTires) ? saved.tires : liveTires
+  derive tires = current(liveTires) ? liveTires : fallback.tires
   resource liveEngine = engine(car.vin) with car, engineRev, orEpoch(engineAt, time.epochAtZero) when !restoring && car.vin != "" as shape Engine else empty()
-  derive engine = savedCar && !current(liveEngine) ? saved.engine : liveEngine
+  derive engine = current(liveEngine) ? liveEngine : fallback.engine
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
   resource liveClimate = climate(car.vin) with car, climateRev, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Climate else empty()
-  derive climateRead = savedCar && !current(liveClimate) ? saved.climate : liveClimate
+  derive climateRead = current(liveClimate) ? liveClimate : fallback.climate
   // Roll back a failed write
   mutation climateSaved as shape Climate then afterClimateSave
   // Show the last change the car accepted until a read asked after the car
@@ -312,9 +314,9 @@ component Lexy:
   state closuresOpen = false
   state hazardsOn = false
   resource liveSpec = spec(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Spec else empty()
-  derive spec = savedCar && !current(liveSpec) ? saved.spec : liveSpec
+  derive spec = current(liveSpec) ? liveSpec : fallback.spec
   resource liveServices = services(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Services else empty()
-  derive services = savedCar && !current(liveServices) ? saved.services : liveServices
+  derive services = current(liveServices) ? liveServices : fallback.services
 
   // --- Commands and their reconciliation ------------------------------------------
   // A command's acceptance is not its completion: after a lock or unlock the
@@ -380,7 +382,7 @@ component Lexy:
   // Data State: the override the vehicle screens are shown, Live at launch.
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) when dataState != "live" as shape Garage else empty()
-  derive shownGarage = dataState == "live" ? garage : forcedGarage
+  derive shownGarage = dataState == "live" ? garage : (current(forcedGarage) ? forcedGarage : blank.garage)
   derive shownOnline = (dataState == "offline-cached" || dataState == "offline-empty") ? false : (dataState == "live" || dataState == "loading" ? connected : true)
   derive forcedLoading = dataState == "loading" || dataState == "offline-empty"
   // A retry from the no-vehicle or failed-load state (Try again, Check again
@@ -398,7 +400,7 @@ component Lexy:
   // A sign-in already asks for a new report. If the initial status GET
   // returned 400 with no saved reading, wait for that report before warning.
   derive awaitingReport = primeOnSignIn && connected && !status.ok && status.status == 400
-  derive coldDashboard = !(savedCar && saved.status.ok) && (waitingForDashboard || awaitingReport || refreshSource == "sign-in")
+  derive coldDashboard = !fallback.status.ok && (waitingForDashboard || awaitingReport || refreshSource == "sign-in")
   derive firstLoad = forcedLoading || (dataState == "live" && !retrying && (car.vin == "" ? waitingForGarage : coldDashboard))
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
@@ -483,7 +485,7 @@ component Lexy:
     warningConfirmation = warningConfirmation + 1
   // Wake the vehicle once the first dashboard has settled. A manual pull
   // takes over this request if it arrives first.
-  task signInReport when primeOnSignIn && account.signedIn && !leaving && car.vin != "" && !waitingForDashboard && !refreshingVehicle && !pending(lockPrimed):
+  task signInReport when primeOnSignIn && account.signedIn && !pending(left) && car.vin != "" && !waitingForDashboard && !refreshingVehicle && !pending(lockPrimed):
     after(1, requestSignInReport)
   action requestSignInReport:
     if awaitingReport:
@@ -657,6 +659,7 @@ component Lexy:
     nodeRaw = ""
     nodeTypes = []
     choices = []
+    choicePrompt = ""
     signControl = ""
     authAction = ""
     signInfo = ""
@@ -816,6 +819,7 @@ component Lexy:
             password = ""
           elif f.ok:
             sessionNoticeSeen = false
+            clearVehicle()
             entering = true
             authAction = ""
             garageRev = garageRev + 1
@@ -861,36 +865,46 @@ component Lexy:
       none:
         notifyFailure("Couldn’t save Developer Mode", "Lexy couldn’t update its settings. Reopen Lexy and try again.")
   action signOut:
-    leaving = true
     send left = signOut(time.epochAtZero + performanceNow())
   // Clear credentials after the session hands off to the dashboard
   action finishEntering:
     if entered:
       entering = false
-      challengeStep = "credentials"
-      signControl = ""
+      resetChallenge()
+      email = ""
       password = ""
-      code = ""
       nav = open(nav, "/")
   action afterSignOut:
     launchPhase = "live"
-    leaving = false
     resetChallenge()
     // A session that ended before this one was signed in to and out of says nothing now
     sessionNoticeSeen = true
     entering = false
-    demoFailing = false
-    climateWritten = none
-    launchVIN = ""
     primeOnSignIn = false
+    email = ""
+    password = ""
+    clearVehicle()
+  action clearVehicle:
+    savedName = ""
+    draftName = ""
+    renameError = ""
+    dataState = "live"
+    demoFailing = false
+    notice = ""
+    moreOpen = false
+    closuresOpen = false
+    climateUnwritten = false
+    climateTouched = false
+    defrostHeld = false
+    tempHeld = false
+    tempSaving = false
+    climateWritten = none
+    lastPrimeAt = 0
+    launchVIN = ""
     refreshSource = ""
     updatingSlow = false
     holdSpinner = false
-    email = ""
-    password = ""
     clearCommands()
-    garageRev = garageRev + 1
-    nav = open(nav, "/")
 
   // Status: a pull asks the car to report and then re-reads. Lexy's
   // 3-minute window between asks (refresh-status.ts: the car's battery and
@@ -1321,7 +1335,7 @@ component Lexy:
                     MapSheet(
                       status=status,
                       name=carName,
-                      address=address.line,
+                      address=(current(address) ? address.line : ""),
                       provider=mapsResolved(shownMaps),
                       apps=shownMaps,
                       opening=pending(opened),

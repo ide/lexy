@@ -65,7 +65,7 @@ internal preview builds it also carries the entry points to the developer tools.
   UIKit keeps the arrow aligned with the row as the display changes size.
 - **Name** — pushes `/settings/vehicle-name`.
 - **Sign Out** — clears the stored session and the query cache; the root layout's auth guard then
-  swaps to the sign-in screen. Signing out also resets changes to the demo vehicle.
+  swaps to the sign-in screen. Exact3 on iOS goes directly from Settings to sign-in without showing Status. Signing out also resets changes to the demo vehicle.
 - **Version** — long-press the value and choose "Copy" to copy the whole version string. In Exact on iOS, both version values use the [edit menu](https://developer.apple.com/documentation/uikit/uieditmenuinteraction). The value stays in place while the menu is open.
 - Short Settings pages support vertical rubber-banding. UIKit handles the drag and the return to rest. Only the automatic scroll inset follows the last row on the main Settings screen.
 - **Developer Tools rows** — push `/settings/updates`, `/settings/data-state`, `/settings/login`,

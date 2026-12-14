@@ -71,7 +71,11 @@ sign-in requires an ID token. Signing out also asks Lexus to revoke the refresh 
 session whether or not Lexus answers.
 
 Exact waits for active writes before clearing vehicle data. Late replies cannot
-restore it after sign-out. Personal choices, including the maps app, remain saved.
+restore it after sign-out. Exact3 uses a vehicle only after the current session
+restores it or receives it from discovery. While discovery is pending, a new
+sign-in shows the loading cards. Readings must belong to the current VIN, even
+when two sessions use the same vehicle. Personal choices, including the maps
+app, remain saved.
 
 ## Interactions
 
