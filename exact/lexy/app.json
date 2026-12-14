@@ -24,7 +24,7 @@
   "frame_health": {
     "mode": "core"
   },
-  "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
+  "data": ["screen", "expanded", "pulse", "still", "open", "copyable", "glyph", "ink", "tile", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
     "focus-field": ["ios"],
     "temperature": ["ios"],
@@ -38,6 +38,8 @@
     "chevron": ["ios"],
     "disclosure": ["ios"],
     "reflow": ["ios"],
+    "sheet-fill": ["ios"],
+    "sheet-footer": ["ios"],
     "clipped": ["ios"],
     "list-row": ["ios"],
     "normal-tint": ["ios"],

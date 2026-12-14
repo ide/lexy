@@ -138,6 +138,12 @@ final class Presentation {
                 row?.removeAction(up, for: outside)
                 cell.removeFromSuperview()
             }
+        case "sheet-fill", "sheet-footer":
+            // UIKit owns every intermediate height, including an interrupted detent change.
+            guard old == nil, data["screen"] == nil || data["screen"] == "map" else { return }
+            let mask = view.autoresizingMask
+            view.autoresizingMask = name == "sheet-footer" ? .flexibleTopMargin : .flexibleHeight
+            cleanup[key] = { [weak view] in view?.autoresizingMask = mask }
         case "normal-tint":
             if old == nil {
                 let mode = view.tintAdjustmentMode
@@ -167,6 +173,7 @@ final class Presentation {
                     button.contentHorizontalAlignment = alignment == "leading" ? .leading : .center
                 }
                 if data["ink"] == "accent" {
+                    // Glass applies the title color to template images. Use UIKit’s adjusted tint for the symbol.
                     let symbol = configuration.image
                     var tint = button.tintColor
                     configuration.image = symbol?.withTintColor(button.tintColor, renderingMode: .alwaysOriginal)
@@ -178,17 +185,12 @@ final class Presentation {
                     configuration.imagePadding = 8
                 }
             } else {
-                let colors: [String: UIColor] = [
-                    "-exact-system-green": .systemGreen, "-exact-system-orange": .systemOrange,
-                    "-exact-system-blue": .systemBlue, "-exact-system-red": .systemRed,
-                    "-exact-system-cyan": .systemCyan, "-exact-system-yellow": .systemYellow
-                ]
-                let ink = colors[data["ink"] ?? ""] ?? .label
+                configuration.baseBackgroundColor = data["tile"] == "card" ? .secondarySystemGroupedBackground : .quaternarySystemFill
                 configuration.cornerStyle = .fixed
                 configuration.background.cornerRadius = 18
                 configuration.imagePlacement = .top
                 configuration.contentInsets = .init(top: 4, leading: 4, bottom: 4, trailing: 4)
-                configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in ink }
+                configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in .tintColor }
             }
             button.configuration = configuration
         case "presentation", "body-glide", "reflow":

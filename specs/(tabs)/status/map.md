@@ -49,6 +49,12 @@ not part of this content):
 4. **Footer button**, full width above the safe-area inset: **Open in \<app\>**
    once a provider is resolved, otherwise the neutral **Open in Maps**.
 
+In Exact3 on iOS, the interactive map takes up the space between the address
+and the footer throughout a sheet drag. Reversing the drag or interrupting
+a detent animation keeps the footer above the bottom safe area. UIKit
+[resizes the map and moves the footer](https://developer.apple.com/documentation/uikit/uiview/autoresizingmask-swift.property)
+with the sheet.
+
 ## States
 
 - **No vehicle** — a centered "Location unavailable". Defensive only: the sheet

@@ -60,8 +60,9 @@ internal preview builds it also carries the entry points to the developer tools.
 ## Interactions
 
 - **Maps App** — presents the chooser when several supported apps are installed, saving the pick;
-  presents an explanatory alert when none are. The chooser is attached to the row that was tapped
-  rather than fired from a call.
+  presents an explanatory alert when none are. In Exact3 on iOS the chooser is a UIKit
+  action sheet [anchored to the tapped row](https://developer.apple.com/documentation/uikit/uipopoverpresentationcontroller/sourcerect).
+  UIKit keeps the arrow aligned with the row as the display changes size.
 - **Name** — pushes `/settings/vehicle-name`.
 - **Sign Out** — clears the stored session and the query cache; the root layout's auth guard then
   swaps to the sign-in screen.

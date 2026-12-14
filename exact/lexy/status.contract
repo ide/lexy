@@ -68,12 +68,11 @@ component CommandButton:
     iconSize: number
     entry: number
   view:
-    // Availability blocks new requests without changing the card or the semantic icon colour
-    column flex=1 min-width="5.5rem" hatch="normal-tint":
+    column flex=1 min-width="5.5rem":
       if waiting:
         box class=CommandTile background-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill")
       else:
-        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-ink=tint data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=(glass ? "-exact-secondary-grouped-background" : "-exact-quaternary-fill") class=CommandTile padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-tile=(glass ? "card" : "inset") data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="filled" accent-color=tint class=CommandTile padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
           text label font-size="0.765rem" font-weight=600 color="-exact-label"
 
 component CommandConfirmation:

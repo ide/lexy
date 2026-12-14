@@ -266,7 +266,9 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert)
             } else {
-                let alert = UIAlertController(title: "Open location in", message: nil, preferredStyle: .alert)
+                guard let cell = cellForRow(at: index) else { return }
+                let alert = UIAlertController(title: "Open location in", message: nil, preferredStyle: .actionSheet)
+                alert.popoverPresentationController?.sourceView = cell
                 for provider in providers {
                     alert.addAction(UIAlertAction(title: provider.title, style: .default) { [weak self] _ in self?.send?(provider.id) })
                 }

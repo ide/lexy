@@ -222,6 +222,7 @@ private final class MapView: ExactNativeInstance {
     }
 
     override var view: ExactNativeView { map }
+    override var containerAutoresizingMask: UIView.AutoresizingMask { .flexibleHeight }
     override func setProps(_ props: [String: String]) throws { apply(props) }
 
     private func fadeIn() {
