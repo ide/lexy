@@ -25,7 +25,7 @@ use Address from "./model.contract"
 use MapsApp from "./model.contract"
 use DeveloperMode from "./model.contract"
 use Page from "./model.contract"
-use Viewport, foldOf from "./model.contract"
+use Viewport from "./model.contract"
 use mapsResolved from "./model.contract"
 use webDirections from "./model.contract"
 use Opened from "./model.contract"
@@ -91,9 +91,13 @@ component Lexy:
   task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
   resource viewport = exactViewport() as shape Viewport
-  derive fold = foldOf(viewport)
-  derive book = fold == "across" && viewport.devicePosture == "folded"
-  derive wide = viewport.width >= 700 || fold == "across"
+  // UIKit reports both panels even when the inner display is flat. Only an
+  // active hinge divides the usable space.
+  derive book = viewport.devicePosture == "folded" && viewport.horizontalViewportSegments == 2
+  derive tabletop = viewport.devicePosture == "folded" && viewport.verticalViewportSegments == 2
+  derive wide = viewport.width >= 700 || viewport.horizontalViewportSegments == 2
+  derive expandedTools = wide && !tabletop
+  derive compactForm = viewport.height < 600 || tabletop
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
@@ -1217,7 +1221,7 @@ component Lexy:
                           height=44
                         text "Sign In" role="heading" aria-level=2
                     LockScreen(
-                      compact=(viewport.height < 600),
+                      compact=compactForm,
                       developer=developer.on,
                       step=authStep(e.name),
                       email=email,
@@ -1241,7 +1245,7 @@ component Lexy:
                       nextField=focusPassword,
                       passwordFocus=passwordFocus,
                       embedded=(e.name == "authChoice" || e.name == "authCode"),
-                      fold=fold,
+                      book=book,
                       banner="",
                       bannerSymbol="",
                       method=(lastChoice >= 0 ? choices.filter((m, i) => i == lastChoice).join("") : "")
@@ -1385,13 +1389,13 @@ component Lexy:
                       chooseMaps=chooseMaps,
                       signOut=signOut,
                       signingOut=pending(left),
-                      fold=fold,
+                      book=book,
                       entry=e.id
                     )
                   if e.name == "updates":
                     UpdatesScreen(
-                      wide=wide,
-                      fold=fold,
+                      expanded=expandedTools,
+                      book=book,
                       delivery=delivery,
                       version=appVersion(),
                       apply=applyUpdate
@@ -1406,8 +1410,8 @@ component Lexy:
                     )
                   if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
                     LoginPreviewScreen(
-                      fold=fold,
-                      compact=(viewport.height < 600),
+                      book=book,
+                      compact=(tabletop || viewport.height < 700),
                       scenario=previewScenario,
                       done=previewDone,
                       runAgain=runPreviewAgain,
@@ -1438,14 +1442,15 @@ component Lexy:
                   if e.name == "performance":
                     PerformanceScreen(
                       copy=copyDiagnostics,
-                      wide=wide,
-                      fold=fold,
+                      expanded=expandedTools,
+                      book=book,
                       observed=observed,
                       loading=pending(observed),
                       utcOffset=time.utcOffset
                     )
                   if e.name == "session":
                     SessionScreen(
+                      book=book,
                       copy=copyDiagnostics,
                       log=sessionLog,
                       loading=pending(sessionLog),
@@ -1455,6 +1460,7 @@ component Lexy:
                     )
                   if e.name == "rename":
                     RenameScreen(
+                      book=book,
                       name=draftName,
                       saved=carName,
                       saving=pending(renamed),

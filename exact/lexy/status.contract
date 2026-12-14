@@ -1,7 +1,7 @@
 // The Status tab (src/screens/status-screen.ios.tsx and src/features/vehicle):
 // the car over its parked map, fuel, remote controls, remote-start climate,
 // doors and windows, odometer, tires, and when it last synced.
-use SafeScroll, VehicleGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
+use SafeScroll, PanelGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
 use Garage from "./model.contract"
 use Status from "./model.contract"
 use Tires from "./model.contract"
@@ -652,7 +652,7 @@ component StatusScreen:
               text notice class=SmallBold color="-exact-system-blue" flex=1
           if firstLoad || car.vin != "":
             // Above the banners, which it covers as they come and go
-            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=VehicleGrid align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
+            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
               if firstLoad:
                 column class=Card testId="skeleton-hero" height=265 padding=16 box-sizing="border-box" justify-content="flex-end" align-items="flex-end" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book):
                   box width=148 height=48 border-radius=24 background-color="-exact-tertiary-fill"

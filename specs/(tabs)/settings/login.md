@@ -60,7 +60,7 @@ The scenarios:
 
 ## Platform notes
 
-- Exact's content fills the width on a wide display, as a UIKit inset-grouped list does. It starts in the trailing segment on a book fold and below the hinge on a laptop fold.
+- Login Flow uses the same [sign-in layout](../../sign-in.md) as the live flow. Below 700 points of height or on a tabletop, the scenario badge takes the place of the hero illustration so the fields and submit action fit above the software keyboard. The result and Run Again stay together on the trailing panel in book mode.
 
 - Exact presents OTP as a pushed screen with UIKit’s Back button. Back returns to credentials without clearing them; leaving the preview discards its form.
 

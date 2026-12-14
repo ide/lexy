@@ -31,6 +31,17 @@ axe screenshot --udid "$UDID" --output "$directory/settings.png"
 xcrun swift ../experiments/SettingsCorners.swift "$directory/settings.json" "$directory/settings.png"
 ```
 
+Exercise Vehicle Name, the signed-out screen and the Login Flow preview with the software keyboard visible. Type a draft name before folding. In each form capture the same edit with AXe when flat, in book mode, folded and on a tabletop. Include a direct flat-to-folded transition. After the keyboard settles, Save, Sign In and Verify must be fully visible. Use synthetic data and keep the captures local.
+
+Run the check from `exact/lexy` with `name`, `login` (credentials) or `code` (verification). The first command below captures one posture. Repeat it for the other three with the corresponding file names.
+
+```sh
+axe describe-ui --udid "$UDID" > "$directory/flat.json"
+node ../experiments/DuoForms.mjs name "$directory/flat.json" "$directory/book.json" "$directory/folded.json" "$directory/tabletop.json"
+```
+
+Sign out of the demo and relaunch while signed out. Check that the credentials appear both times. In Login Flow, try Network Failure on a tabletop. When the keyboard dismisses, Sign In and the error should stay above the hinge.
+
 On the folded Duo, swipe horizontally on each tab. The title and cards should stay aligned. Open More controls and Doors & Windows, unfold the phone, fold it again and repeat the swipes. Verify that Last Parked still pans, that the map action clears the bottom edge and that the side controls remain accessible. Switch appearance with the app open and check the other tabs too.
 
 UIKit supplies the content margins and vertical insets. Keep native alerts outside scroll views. The host includes the unwrapped text of hidden dialogs in the scrollable area, which can make a vertical page scroll sideways.

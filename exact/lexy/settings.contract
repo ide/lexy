@@ -1,7 +1,7 @@
 use accent, FittedAction from "./model.contract"
 // Settings, developer tools, and the vehicle-name form
 use SafeScroll from "./model.contract"
-use Car, trailingSegmentInset, lowerSegmentStart from "./model.contract"
+use Car, trailingSegmentStart from "./model.contract"
 use Card from "./model.contract"
 use vehicleName from "./model.contract"
 use mapsName from "./model.contract"
@@ -22,15 +22,13 @@ component SettingsColumn:
     column testId=id box-sizing="border-box" padding-top=16 padding-bottom=16 gap=24:
       children
 
-// Fill the width on a wide display, and keep a form clear of the hinge on a
-// fold, as the sign-in form is: trailing on a book fold, lower on a laptop fold
 component FormColumn:
   props:
-    fold: string
+    book: bool
     id: string
   slot
   view:
-    column testId=id box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold) padding-top=(fold == "down" ? lowerSegmentStart() : "16px") padding-bottom=16 gap=24:
+    column testId=id box-sizing="border-box" width=(book ? "auto" : "100%") margin-left=trailingSegmentStart(book) padding-top=16 padding-bottom=16 gap=24:
       children
 
 component SectionHeader:
@@ -206,7 +204,7 @@ component SettingsScreen:
     chooseMaps: action
     signOut: action
     signingOut: bool
-    fold: string
+    book: bool
     entry: number
   view:
     scroll id="screen-scroll" testId="settings-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" class=SafeScroll hatch="vertical":
@@ -248,7 +246,7 @@ component SettingsScreen:
             // destructive red together, so UIKit fades both as it highlights.
             // Start the label at the leading edge on a book fold, where a
             // centred label crosses the hinge
-            button commandfor=`sign-out-confirmation-${entry}` command="show-modal" disabled=signingOut destructive=true testId="sign-out" appearance="auto" buttonStyle="plain" hatch="small" data-glyph="rectangle.portrait.and.arrow.right" data-points=17 height=52 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align=(fold == "across" ? "start" : "center") gap=8:
+            button commandfor=`sign-out-confirmation-${entry}` command="show-modal" disabled=signingOut destructive=true testId="sign-out" appearance="auto" buttonStyle="plain" hatch="small" data-glyph="rectangle.portrait.and.arrow.right" data-points=17 height=52 data-alignment=(book ? "leading" : "center"):
               text "Sign Out" font-size=17 font-weight=600
           if demo:
             SectionFooter(words="Signed in to the demo Lexus.")
@@ -291,6 +289,7 @@ component SettingsScreen:
 
 component RenameScreen:
   props:
+    book: bool
     name: string
     saved: string
     saving: bool
@@ -301,7 +300,7 @@ component RenameScreen:
   derive changed = name.trim() != "" && name.trim() != saved
   view:
     scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
-      SettingsColumn(id="rename-column"):
+      FormColumn(book=book, id="rename-column"):
         // section.tsx: the footer 8 under its field, 16 to what follows.
         column gap=8:
           row class=Card min-height=44 padding-left=16 padding-right=8 align-items="center":

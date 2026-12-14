@@ -107,7 +107,7 @@ Tools section, so only in development and preview builds.
 
 ## Platform notes
 
-- When unfolded, Exact’s Updates screen puts Running and Stream on the left and Actions on the right. Each pane scrolls independently beneath the native heading and bottom bars. On iOS 27, UIKit keeps the safe area unchanged as the navigation bar minimizes, so scrolling one pane does not move the other’s content. UIKit insets each pane’s content once. Closed and laptop views use one column.
+- On wide displays, Updates places Running and Stream on the leading side and Actions on the trailing side of one scrolling grid. The columns share a 16-point gutter when flat and follow UIKit’s panel bounds in book mode. Narrow and tabletop layouts stack the sections.
 
 - Exact's single-column content fills the width and keeps its place on a laptop fold, as the other settings and diagnostic pages do, rather than moving below the hinge.
 - Exact shows Check for Update and Apply Downloaded Update as the rows of one card, each its symbol (`arrow.triangle.2.circlepath`, `arrow.down.circle.fill`) before its label, with a separator between them. They are cells of a list, so a press greys the whole row as a UIKit cell's does, not only the label. Their labels do not change; Apply stays disabled, its symbol and label in the tertiary label colour, until an update has downloaded.

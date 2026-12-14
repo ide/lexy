@@ -1,5 +1,5 @@
 use accent, FittedAction from "./model.contract"
-use SafeScroll from "./model.contract"
+use SafeScroll, PanelGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
 // Settings → Developer Tools, as the Expo app has them
 // (src/screens/settings-screen.ios.tsx DEV_ITEMS): this build's updates, the
 // data states forced on demand, the sign-in flow walked against a mock, and
@@ -139,16 +139,15 @@ component ChoiceRow:
 // running, what it shipped with, and whether a newer bundle waits.
 component UpdatesScreen:
   props:
-    wide: bool
-    fold: string
+    expanded: bool
+    book: bool
     delivery: Delivery
     version: string
     apply: action
-  derive expanded = fold == "across" || (wide && fold != "down")
   view:
     scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll hatch="vertical" flex=1 min-height=0 width="100%" overflow-x="hidden":
-      column testId="updates-panes" display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=24 padding-top=16 padding-bottom=16 align-items="start":
-        column testId="updates-details" grid-column=(expanded ? "1" : "1 / span 2") gap=24:
+      column testId="updates-panes" class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
+        column testId="updates-details" grid-column=(expanded ? "1" : "1 / span 2") grid-row="1" width=leadingSegmentWidth(book) box-sizing="border-box" gap=24:
           column:
             SectionHeader(title="Running")
             SettingsGroup():
@@ -191,7 +190,7 @@ component UpdatesScreen:
                 font-weight=600
                 color="-exact-system-orange"
               text delivery.sunset font-size=13 line-height="15px" color="-exact-secondary-label"
-        column testId="updates-actions" grid-column=(expanded ? "2" : "1 / span 2") grid-row=(expanded ? "1" : "2"):
+        column testId="updates-actions" grid-column=(expanded && !book ? "2" : "1 / span 2") grid-row=(expanded ? "1" : "2") margin-left=trailingSegmentStart(book):
           column:
             SectionHeader(title="Actions")
             SettingsGroup():
@@ -311,7 +310,7 @@ component LoginScenarioChooser:
 
 component LoginPreviewScreen:
   props:
-    fold: string
+    book: bool
     compact: bool
     scenario: string
     done: bool
@@ -365,13 +364,13 @@ component LoginPreviewScreen:
         passwordFocus=passwordFocus,
         method=method,
         embedded=true,
-        fold=fold,
+        book=book,
         banner=scenarioTitle(scenario),
         bannerSymbol=scenarioSymbol(scenario)
       )
     if done && step == "credentials":
       scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll hatch="vertical":
-        FormColumn(fold=fold, id="preview-result-column"):
+        FormColumn(book=book, id="preview-result-column"):
           column testId="preview-done" align-items="center" gap=12 padding=16:
             image "symbol:icon.checkmark.seal.fill" font-size=56 width=62 height=60 object-fit="contain" color="-exact-system-green"
             text "You’re Signed In" role="heading" aria-level=2 text-align="center"
@@ -516,8 +515,8 @@ fn performanceSections(sections: PerformanceSection[]) -> PerformanceSection[] =
 component PerformanceScreen:
   props:
     copy: action
-    wide: bool
-    fold: string
+    expanded: bool
+    book: bool
     observed: Observed
     loading: bool
     utcOffset: number
@@ -526,7 +525,6 @@ component PerformanceScreen:
     selectedReport = report
   action copyMetric:
     copy(selectedReport)
-  derive expanded = fold == "across" || (wide && fold != "down")
   derive navigation = observed.metrics.filter(m => m.session == observed.session && m.category == "navigation")
   derive launches = PerformanceSection(key="launch", heading=(observed.launch == observed.session ? "This Launch" : "Last Launch"), rows=observed.latest.map(m => performanceMetric(m, `perf-launch-${m.name}`, true, utcOffset)), footer="")
   derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer="Time from process start to the first display link callback after mounting. Only samples from the past seven days are shown.")
@@ -536,8 +534,8 @@ component PerformanceScreen:
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view:
     scroll id="screen-scroll" testId="performance-panes" class=SafeScroll hatch="vertical" overflow-x="hidden" flex=1 min-height=0 width="100%":
-      column display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)" gap=16 padding-top=16 padding-bottom=16 align-items="start":
-        column grid-column=(expanded ? "1" : "1 / span 2"):
+      column class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
+        column grid-column=(expanded ? "1" : "1 / span 2") grid-row="1" width=leadingSegmentWidth(book) box-sizing="border-box":
           PerformanceList(
             sections=(expanded ? leading : leading.concat(trailing)),
             message=message,
@@ -546,7 +544,7 @@ component PerformanceScreen:
             aimMetric=aimMetric
           )
         if expanded:
-          column grid-column="2" grid-row="1":
+          column grid-column=(book ? "1 / span 2" : "2") grid-row="1" margin-left=trailingSegmentStart(book):
             PerformanceList(
               sections=trailing,
               message="",
@@ -626,6 +624,7 @@ fn sessionLogText(log: SessionLog, utcOffset: number) -> string = log.events.map
 // hands on all of it.
 component SessionScreen:
   props:
+    book: bool
     copy: action
     log: SessionLog
     loading: bool
@@ -670,8 +669,7 @@ component SessionScreen:
           if log.events.length > 0:
             column gap=20:
               SettingsGroup():
-                button press=copyLog testId="copy-session-log" text-align="left" padding=16 display="flex":
-                  image "symbol:icon.doc.on.clipboard"
+                button press=copyLog testId="copy-session-log" appearance="auto" buttonStyle="plain" hatch="small" data-glyph="doc.on.clipboard" data-points=17 data-alignment=(book ? "leading" : "center") height=52:
                   text "Copy Log" font-size=17 color=accent()
               SettingsGroup():
                 for e, i in log.events key=`${e.at}-${i}`:

@@ -149,9 +149,11 @@ final class Presentation {
                   let glyph = data["glyph"] else { return }
             if old == nil {
                 let original = configuration
+                let alignment = button.contentHorizontalAlignment
                 let handler = button.configurationUpdateHandler
                 cleanup[key] = { [weak button] in
                     button?.configurationUpdateHandler = handler
+                    button?.contentHorizontalAlignment = alignment
                     button?.configuration = original
                 }
             }
@@ -160,6 +162,10 @@ final class Presentation {
             configuration.imagePadding = 6
             if name == "small" {
                 configuration.buttonSize = .small
+                // Move the symbol and title together inside the full-width hit target
+                if let alignment = data["alignment"] {
+                    button.contentHorizontalAlignment = alignment == "leading" ? .leading : .center
+                }
                 if data["ink"] == "accent" {
                     let symbol = configuration.image
                     var tint = button.tintColor

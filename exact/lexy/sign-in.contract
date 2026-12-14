@@ -1,5 +1,5 @@
 // Lexus sign-in: credentials, delivery method, and verification code
-use SafeScroll, trailingSegmentInset, lowerSegmentStart, accent, FittedAction from "./model.contract"
+use SafeScroll, trailingSegmentStart, accent, FittedAction from "./model.contract"
 
 // sign-in-copy.ts classifyDeliveryMethod: a method label's channel.
 fn channel(method: string) -> string = (method.includes("mail") || method.includes("Mail") || method.includes("E-mail")) ? "email" : ((method.includes("SMS") || method.includes("sms") || method.includes("Text") || method.includes("text") || method.includes("hone") || method.includes("obile") || method.includes("all")) ? "sms" : "unknown")
@@ -98,7 +98,7 @@ component LockScreen:
     // A native navigation title already labels this form
     embedded: bool
     compact: bool
-    fold: string
+    book: bool
     // The preview scenario, or "" for the real sign-in flow
     banner: string
     bannerSymbol: string
@@ -106,10 +106,9 @@ component LockScreen:
   derive spinnerAt = busy ? spinner : ""
   view:
     scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" width="100%" height="100%" class=SafeScroll hatch="vertical":
-      // Fill the width on a wide display, and keep the form in one segment on a
-      // fold: trailing on a book fold, lower on a laptop fold
-      column testId="sign-in-column" box-sizing="border-box" width=(fold == "across" ? "auto" : "100%") margin-left=trailingSegmentInset(fold)
-        padding-top=(fold == "down" ? lowerSegmentStart() : (embedded ? "24px" : "calc(env(safe-area-inset-top) + 64px)"))
+      // Keep the fields above the keyboard when it occupies the lower panel
+      column testId="sign-in-column" box-sizing="border-box" width=(book ? "auto" : "100%") margin-left=trailingSegmentStart(book)
+        padding-top=(embedded ? "16px" : (compact ? "calc(env(safe-area-inset-top) + 16px)" : "calc(env(safe-area-inset-top) + 64px)"))
         padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)")
         gap=(compact ? 16 : 24)
         if banner != "":
@@ -118,12 +117,17 @@ component LockScreen:
             text `Preview · ${banner}` font-size=13 line-height="15px" font-weight=600 color="-exact-secondary-label"
         // Hero: the step's symbol, title and what to do.
         column align-items="center" gap=8:
-          if step == "credentials":
-            LexyMark(size=76)
-          if step != "credentials":
-            image `symbol:sf/${heroSymbol(step, method)}` font-size=44 width=54 height=48 object-fit="contain"
-              color=accent()
-              margin-bottom=4
+          // Keep room for feedback above the tabletop hinge even after keyboard dismissal
+          if compact:
+            if !embedded:
+              LexyMark(size=32)
+          else:
+            if step == "credentials":
+              LexyMark(size=76)
+            if step != "credentials":
+              image `symbol:sf/${heroSymbol(step, method)}` font-size=44 width=54 height=48 object-fit="contain"
+                color=accent()
+                margin-bottom=4
           text heroTitle(step, method) testId="sign-in-title" font-weight=400
             role="heading"
             aria-level=(embedded ? 2 : 1)
