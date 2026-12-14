@@ -213,6 +213,10 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
         var content = row.kind == .fact ? UIListContentConfiguration.valueCell() : .subtitleCell()
         content.text = row.title
         content.secondaryText = row.detail
+        if row.kind == .fact {
+            content.prefersSideBySideTextAndSecondaryText = false
+            content.secondaryTextProperties.numberOfLines = 0
+        }
         content.image = row.symbol.flatMap { UIImage(systemName: $0) }
         content.imageProperties.tintColor = .tintColor
         content.secondaryTextProperties.color = .secondaryLabel

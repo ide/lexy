@@ -75,6 +75,8 @@ pull-refresh.
 
 ## Platform notes
 
+- Exact3 iOS uses the primary label color for an active subscription. The written status carries the meaning in either appearance.
+
 - Exact keeps cached subscriptions visible while refreshing. A successful empty list is a known result. Only a missing result needs placeholders during a read.
 
 - When Exact keeps a session that Lexus refused, as Status's Platform notes describe, and the refused read is the vehicle list, Specs shows Status's "Lexus didn’t accept your sign-in" banner, with its Sign Out and confirmation, or, with nothing cached, the full-screen "Vehicle data unavailable" state with the same cause. The banner stays while Lexy reads the vehicle list again, and leaves once that read succeeds.

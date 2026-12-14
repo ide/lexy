@@ -179,16 +179,18 @@ private final class MapDelegate: NSObject, MKMapViewDelegate {
     }
 }
 
-/// A map that sets its camera again once it has a size: a camera set at no
-/// size frames the wrong region until the next render.
+// Apply a new location at the first nonempty layout. MapKit owns the camera
+// through later resizes, including interactive sheet and fold transitions.
 private final class SizedMap: MKMapView {
-    var cameraAtSize: MKMapCamera?
-    private var sized = CGSize.zero
+    var pendingCamera: MKMapCamera? {
+        didSet { if pendingCamera != nil { setNeedsLayout() } }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.size != sized, !bounds.isEmpty else { return }
-        sized = bounds.size
-        if let c = cameraAtSize { setCamera(c, animated: false) }
+        guard !bounds.isEmpty, let camera = pendingCamera else { return }
+        pendingCamera = nil
+        setCamera(camera, animated: false)
     }
 }
 
@@ -196,6 +198,7 @@ private final class MapView: ExactNativeInstance {
     private let map = SizedMap(frame: .zero)
     private let delegate = MapDelegate()
     private let pin = MKPointAnnotation()
+    private var requestedZoom: Double?
     private var shown = false
     private let opacity: CGFloat
 
@@ -230,11 +233,12 @@ private final class MapView: ExactNativeInstance {
     private func apply(_ props: [String: String]) {
         let centre = CLLocationCoordinate2D(latitude: Double(props["latitude"] ?? "") ?? 0, longitude: Double(props["longitude"] ?? "") ?? 0)
         let zoom = Double(props["map-zoom"] ?? "") ?? 16
-        // A web-map zoom level as a camera distance: zoom 16 is a few blocks.
-        let distance = 40_000_000 / pow(2, zoom) * 1.6
-        let camera = MKMapCamera(lookingAtCenter: centre, fromDistance: distance, pitch: 0, heading: 0)
-        map.cameraAtSize = camera
-        map.setCamera(camera, animated: false)
+        if requestedZoom != zoom || pin.coordinate.latitude != centre.latitude || pin.coordinate.longitude != centre.longitude {
+            requestedZoom = zoom
+            pin.coordinate = centre
+            let distance = 40_000_000 / pow(2, zoom) * 1.6
+            map.pendingCamera = MKMapCamera(lookingAtCenter: centre, fromDistance: distance, pitch: 0, heading: 0)
+        }
         map.pointOfInterestFilter = props["places"] == "false" ? .excludingAll : .includingAll
         let interactive = props["interactive"] != "false"
         map.isScrollEnabled = interactive; map.isZoomEnabled = interactive
@@ -243,7 +247,6 @@ private final class MapView: ExactNativeInstance {
         map.showsCompass = false
         // Still touchable when still: MapKit's Legal link must open.
         map.isUserInteractionEnabled = true
-        pin.coordinate = centre
         pin.title = props["marker-title"].flatMap { $0.isEmpty ? nil : $0 }
         if props["pin"] != "false" { if map.annotations.isEmpty { map.addAnnotation(pin) } } else { map.removeAnnotations(map.annotations) }
     }

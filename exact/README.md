@@ -26,6 +26,12 @@ UIKit draws the launch background. The compiled Exact3 plan and bytecode contain
 
 To check tab transitions, record the light-mode demo in portrait on an iPhone 18 Pro with `xcrun simctl io "$UDID" recordVideo tabs.mp4`. Start on Status, visit Specs, Settings, Status, Settings, Specs, Status, then Settings. Stop recording and run `node ../experiments/TabFrames.mjs tabs.mp4` with ffmpeg installed. The check looks for frames with no dark pixels between the bars. Watch the video as well to check for stale content or incorrect tab selection.
 
+To check control availability, use only the stopped, locked demo vehicle. Capture the Status accessibility tree with climate off and on. With the same scroll position throughout the command, capture Unlock during submission, after acceptance while “Unlocking” is still visible, and after “Unlocked” appears. Repeat for Start through the switch to Stop. The check reads the eight captures and sends no commands.
+
+```sh
+node ../experiments/StatusControls.mjs off.json on.json unlock-sending.json unlock-waiting.json unlocked.json start-sending.json start-waiting.json started.json
+```
+
 To check Status geometry, use the stopped demo vehicle in light mode. Select Loading in Developer Tools → Data State and return to the top of Status for the screenshot. Switch back to Live and return to the same position for the accessibility tree. Repeat on the phone and across Duo postures, including both rotation directions. The loading controls are inert, so the check compares their rendered edges with the live controls’ accessibility frames.
 
 ```sh

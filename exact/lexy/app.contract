@@ -364,6 +364,10 @@ component Lexy:
   derive engineRunning = engine.status == "1"
   derive engineSettled = sameVehicle && engine.ok && engine.fetchedMs >= engineBaseline && (engineTarget == "running" ? engineRunning : engine.status == "0")
   derive enginePending = sameVehicle && engineIntent != "" && (engineIntent != engineTarget || !engineSettled)
+  derive canLock = !pending(sent) && !(lockPending && lockIntent == "locked")
+  derive canUnlock = !pending(sent) && !(lockPending && lockIntent == "unlocked")
+  derive canStart = !pending(sent) && !enginePending && !engineRunning
+  derive canStop = !pending(sent) && !enginePending && engineRunning
   task lockConfirmed when lockTarget != "" && lockSettled && !pending(sent):
     after(1, finishLock)
   task engineConfirmed when engineTarget != "" && engineSettled && !pending(sent):
@@ -989,7 +993,14 @@ component Lexy:
       clearCommands()
     confirmingVIN = car.vin
   action run(command: string):
-    if !pending(sent) && account.signedIn && car.vin != "" && confirmingVIN == car.vin:
+    // Recheck the action if a report arrived while the confirmation was open
+    let available = (
+      command == "door-lock" ? canLock :
+      command == "door-unlock" ? canUnlock :
+      command == "engine-start" ? canStart :
+      command == "engine-stop" ? canStop : !pending(sent)
+    )
+    if available && account.signedIn && car.vin != "" && confirmingVIN == car.vin:
       dispatchCommand(command)
     confirmingVIN = ""
   action dispatchCommand(command: string):
@@ -1299,7 +1310,10 @@ component Lexy:
                       tires=tires,
                       climate=climate,
                       engineRunning=engineRunning,
-                      offerStop=(engineTarget == "" ? engineRunning : engineTarget == "running"),
+                      canLock=canLock,
+                      canUnlock=canUnlock,
+                      canStart=canStart,
+                      canStop=canStop,
                       enginePending=enginePending,
                       engineTarget=engineIntent,
                       lockPending=lockPending,
@@ -1322,11 +1336,11 @@ component Lexy:
                       utcOffset=time.utcOffset,
                       climateLoading=(pending(climateRead) && car.vin != ""),
                       climateWriting=(climateUnwritten || pending(climateSaved)),
-                      temperature=(tempHeld ? tempDraft : climate.temperature),
+                      temperature=shownTemperature,
                       dragTemperature=dragTemperature,
-                      climateWanted=(climateTouched ? climateWanted : climate.on),
-                      frontDefrost=(defrostHeld ? defrostFront : climate.frontEnabled),
-                      rearDefrost=(defrostHeld ? defrostRear : climate.rearEnabled),
+                      climateWanted=shownClimateOn,
+                      frontDefrost=shownFront,
+                      rearDefrost=shownRear,
                       reload=pullRefresh,
                       prepare=prepareCommand,
                       run=run,

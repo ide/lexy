@@ -23,7 +23,7 @@ use SignOutButton from "./settings.contract"
 fn specValue(spec: Spec, name: string, fallback: string) -> string = match first(spec.items.filter(i => i.name == name && i.value != "")) { case some(i) => i.value, case none => fallback }
 
 style ServiceRow:
-  justify-content="space-between" align-items="center" gap=16 padding-top=16 padding-bottom=16 border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
+  justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16 border-bottom-width=0.5 border-bottom-style="solid" border-color="-exact-separator"
 
 style SubscriptionAction:
   min-height=61 padding=0 display="flex" align-items="center"
@@ -42,14 +42,14 @@ component InfoRow:
     last: bool
     waiting: bool
   view:
-    row justify-content="space-between" align-items="center" gap=16 padding-top=16 padding-bottom=16 border-bottom-width=(last ? 0 : 0.5) border-bottom-style="solid" border-color="-exact-separator" testId=`row-${label}`:
+    row justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16 border-bottom-width=(last ? 0 : 0.5) border-bottom-style="solid" border-color="-exact-separator" testId=`row-${label}`:
       text label class=Small color="-exact-secondary-label"
       if waiting:
         SpecBar(width=100)
       else:
         text (value != "" ? value : "—") class=Small
           color="-exact-label"
-          text-align="right"
+          min-width=0 max-width="100%"
           flex-shrink=1
           font-variant-numeric="tabular-nums"
           hatch="selection" data-copyable=(value != "")
@@ -59,7 +59,7 @@ component Capability:
     symbol: string
     label: string
   view:
-    row flex-grow=1 flex-basis="40%" gap=8 align-items="center":
+    row flex-grow=1 flex-basis="8rem" gap=8 align-items="center":
       image `symbol:sf/${symbol}` font-size=20 hatch="normal-tint"
         color=accent()
         object-fit="scale-down"
@@ -262,7 +262,7 @@ component SpecsScreen:
                               text (s.endMs > 0 ? `${s.bucket == "trial" ? "Trial expires" : "Expires"} ${formatDate(s.endMs, utcOffset, "month-year")}` : (s.bucket == "trial" ? "Trial" : "")) class=Small
                                 color="-exact-secondary-label"
                             text s.status class=SmallBold
-                              color=(s.status == "Active" ? "-exact-system-green" : "-exact-secondary-label")
+                              color=(s.status == "Active" ? "-exact-label" : "-exact-secondary-label")
                     if waitingForServices:
                       row class=SubscriptionAction justify-content="center":
                         SpecBar(width=200)

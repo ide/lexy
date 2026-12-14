@@ -328,7 +328,7 @@ telling.
 
 - **Changing vehicles.** A confirmation applies only to the VIN that opened it. When discovery replaces a cached vehicle, Lexy discards that vehicle’s pending targets, late command results, and remembered hazard state.
 - **Confirming a command.** A medium impact haptic fires immediately, the whole
-  control row, including every button in More controls, disables while the command request is in flight, and the command is POSTed. The buttons become available when that request finishes, while confirmation from the vehicle can still be pending.
+  control row, including every button in More controls, disables while the command request is in flight, and the command is POSTed. The request ending releases the shared submission lock. Exact3 also checks whether the requested change is still awaiting a report, as described below.
   Acceptance (not completion) gives a success haptic; failure gives an error
   haptic and a "Command failed" alert carrying the underlying message. There is
   **no success alert** — the section title's pending state is the feedback.
@@ -391,7 +391,7 @@ stateDiagram-v2
     Sending --> Ready : Acceptance, update the affected target
 ```
 
-For each reportable target, the button becomes available again as soon as submission ends. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
+After submission, Exact3 keeps the pending door action disabled and allows a separately confirmed reversal. The engine button continues to show the action for the last reported state and remains disabled until confirmation or timeout. Unrelated commands become available once the request finishes. Exact3 rechecks availability when the driver confirms. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
 
 ```mermaid
 stateDiagram-v2
@@ -405,6 +405,9 @@ stateDiagram-v2
 Readings fetched before acceptance cannot confirm a command. For a reversal or an already matching door reading, the vehicle report must advance as well. An unknown engine state proves neither running nor stopped. Commands without a corresponding reading end at submission and give no success haptic.
 
 ## Platform notes
+
+- Exact3 iOS pairs each low tire reading with the word “Low” and uses the system label color for warning text. The orange symbol and background still identify the warning.
+- Each Exact3 freshness line has its own full-width tap target. The two actions open separate time alerts.
 
 - A command confirmation applies only to the vehicle displayed when the driver tapped the control. If discovery changes the selected VIN, the driver must start a new confirmation. A manual refresh supersedes a queued launch wake-up. An automatic wake-up for a stale saved reading applies only to that same VIN.
 

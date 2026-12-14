@@ -99,7 +99,7 @@ If that write fails, it reports the failure when the app returns from Maps.
 
 ## Platform notes
 
-- UIKit presents and dismisses Last Parked with its standard page sheet transition. The interactive map moves with the sheet. Only the dashboard thumbnail fades in when tiles are ready.
+- UIKit presents and dismisses Last Parked with its standard page sheet transition. The interactive map moves with the sheet. After a pan or zoom, resizing the sheet preserves the chosen region. A new parking location recenters the map. Only the dashboard thumbnail fades in when tiles are ready.
 
 - Exact3 keeps the sheet open when the selected maps app fails to open. It presents the failure on the sheet so the driver can dismiss the message and try again.
 

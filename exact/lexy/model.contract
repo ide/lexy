@@ -469,12 +469,14 @@ style Card:
 style FittedAction:
   min-height=44 padding-left=18 padding-right=18
   display="flex" flex-direction="row" align-items="center" justify-content="center"
+// The host supplies the preferred body size as one rem. Scale the line boxes
+// with the text so placeholders and loaded rows use the same metrics.
 style SectionTitle:
-  font-size=17 font-weight=600 line-height="22px" color="-exact-secondary-label" margin-left=16
+  font-size="1rem" font-weight=600 line-height=1.294 color="-exact-secondary-label" margin-left=16
 style Small:
-  font-size=14 line-height="16px" font-weight=500
+  font-size="0.8235rem" line-height=1.1428 font-weight=500
 style SmallBold:
-  font-size=14 line-height="16px" font-weight=700
+  font-size="0.8235rem" line-height=1.1428 font-weight=700
 // status-banner.tsx: a tinted row of a symbol and words (the tint's wash is
 // the node's own background-color).
 style Banner:
