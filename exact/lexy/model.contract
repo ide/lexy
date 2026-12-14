@@ -139,7 +139,7 @@ type Status = {
 // A read failed in this launch, which began at `since` (0 until it has): a launch first shows the answers the last one
 // kept, and a failure among them may no longer hold. A read in flight leaves the failure it would replace standing.
 fn garageFailed(garage: Garage, since: number) -> bool = since > 0 && garage.askedMs >= since && !garage.ok
-fn statusFailed(status: Status, since: number) -> bool = since > 0 && status.askedMs >= since && status.error != ""
+fn statusFailed(status: Status, since: number) -> bool = since > 0 && status.askedMs >= since && (status.status >= 400 || status.error != "")
 
 // The warning Status shows, which the session log names too. Show the "session" warning, which offers Sign Out, ahead
 // of any other failure when a read fails with 401: Lexus refused the session, and the person is still signed in

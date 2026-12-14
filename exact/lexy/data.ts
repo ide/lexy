@@ -987,7 +987,7 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
   } catch (e) {
     const last = await storedReading(car.vin, 'status');
     const { status: code, error } = failure(e);
-    return last ? { ...last, status: code, error: error || 'Couldn’t refresh', askedMs: at } : { ...noStatus, ...failure(e), askedMs: at, fetchedMs: at };
+    return { ...(last ?? { ...noStatus, fetchedMs: at }), status: code, error, askedMs: at };
   }
 }
 

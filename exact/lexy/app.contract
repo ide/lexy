@@ -7,7 +7,7 @@ use SpecsScreen from "./specs.contract"
 use SettingsScreen from "./settings.contract"
 use MapSheet from "./map.contract"
 use RenameScreen from "./settings.contract"
-use Time, accent, renameFailure, routeTitle from "./model.contract"
+use Time, accent, can, renameFailure, routeTitle from "./model.contract"
 use Account from "./model.contract"
 use AuthNode from "./model.contract"
 use AuthDone from "./model.contract"
@@ -43,7 +43,7 @@ use PerformanceScreen, Observed, ObservedCleared from "./developer.contract"
 use SessionScreen, SessionLog from "./developer.contract"
 use Delivery from "./developer.contract"
 use signInError from "./model.contract"
-use statusWarning from "./model.contract"
+use statusFailed, statusWarning from "./model.contract"
 use specsWarning from "./model.contract"
 use warningTitle from "./model.contract"
 
@@ -197,7 +197,7 @@ component Lexy:
   // announced on screen (use-vehicle-auto-refresh.ts useIsAutoRefreshing).
   state refreshSource = ""
   derive pulling = refreshSource == "pull"
-  derive refreshingVehicle = pending(liveStatus) || pending(liveGarage) || pending(primed)
+  derive refreshingVehicle = pending(liveStatus) || pending(liveGarage) || pending(primed) || pending(liveTires) || pending(liveClimate) || pending(liveEngine)
   task refreshSettled when refreshSource != "" && !refreshingVehicle && launchVIN == "":
     after(1, finishRefresh)
   // Keep both deadlines independent of the queue that runs vehicle requests
@@ -232,8 +232,6 @@ component Lexy:
   derive tires = savedCar && !current(liveTires) ? saved.tires : liveTires
   resource liveEngine = engine(car.vin) with car, engineRev, orEpoch(engineAt, time.epochAtZero) when !restoring && car.vin != "" as shape Engine else empty()
   derive engine = savedCar && !current(liveEngine) ? saved.engine : liveEngine
-  resource liveSpec = spec(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Spec else empty()
-  derive spec = savedCar && !current(liveSpec) ? saved.spec : liveSpec
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
@@ -312,6 +310,8 @@ component Lexy:
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
+  resource liveSpec = spec(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Spec else empty()
+  derive spec = savedCar && !current(liveSpec) ? saved.spec : liveSpec
   resource liveServices = services(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Services else empty()
   derive services = savedCar && !current(liveServices) ? saved.services : liveServices
 
@@ -385,33 +385,43 @@ component Lexy:
   // A retry from the no-vehicle or failed-load state (Try again, Check again
   // or a pull): the state stays with its button disabled, not the skeleton
   derive retrying = pulling && pending(liveGarage) && shownGarage.car.vin == ""
-  derive statusLoading = dataState == "live" ? (restoring || pending(liveGarage) || pending(liveStatus) || !account.signedIn) : forcedLoading
+  // An answer belongs to this VIN even during a refresh. A failed source also
+  // settles its slot, so an unavailable reading cannot hold the skeleton open.
+  derive waitingForGarage = !current(liveGarage) && !failed(liveGarage)
+  derive waitingForDashboard = (
+    (!current(liveStatus) && !failed(liveStatus)) ||
+    (!current(liveTires) && !failed(liveTires)) ||
+    (!current(liveClimate) && !failed(liveClimate)) ||
+    (can(car.capabilities, "remoteEngineStartStop") && !current(liveEngine) && !failed(liveEngine))
+  )
+  // A sign-in already asks for a new report. If the initial status GET
+  // returned 400 with no saved reading, wait for that report before warning.
+  derive awaitingReport = primeOnSignIn && connected && !status.ok && status.status == 400
+  derive coldDashboard = !(savedCar && saved.status.ok) && (waitingForDashboard || awaitingReport || refreshSource == "sign-in")
+  derive firstLoad = forcedLoading || (dataState == "live" && !retrying && (car.vin == "" ? waitingForGarage : coldDashboard))
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
   // The Status and Specs warning conditions, which their banners and the session log share
-  derive warning = statusWarning(shownOnline, shownGarage, status, launchEpoch)
+  derive statusIssue = statusFailed(status, launchEpoch)
+  derive statusCondition = statusWarning(shownOnline, shownGarage, status, launchEpoch)
+  derive warning = firstLoad && shownOnline ? "" : statusCondition
   derive specsLoading = !retrying && (dataState == "live" ? (restoring || pending(liveGarage) || !account.signedIn) : forcedLoading)
   derive specsWarned = specsWarning(shownOnline, shownGarage, launchEpoch)
   derive warningCandidate = top(nav).name == "status" ? warning : (top(nav).name == "specs" ? specsWarned : "")
   state warningConfirmation = 0
-  // Show a refresh failure or a session refusal after one visible second on this visit, counted again when the kind
-  // changes; offline transitions wait only during foreground grace
+  // Give a failure over saved content or a session refusal one visible second to clear
   task warningSettled when visibility == "visible" && (warningCandidate == "garage-error" || warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`:
     after(1000, confirmWarning)
   // Log the vehicle state while Status or Specs has a warning condition, at each change of what the screen shows, its
   // visibility, connectivity or the reads' state, and once when the condition clears: a warning can leave before its
   // text is read, and a tab switch or a read while nothing warns explains nothing
-  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${visibility}|${shownOnline}|${pending(liveGarage)}|${pending(liveStatus)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
+  derive vehicleState = statusCondition == "" && specsWarned == "" ? "" : `${warningCandidate}|${visibility}|${shownOnline}|${pending(liveGarage)}|${pending(liveStatus)}|${garage.ok}|${garage.status}|${status.status}|${statusIssue}`
   state lastVehicleState = ""
   mutation vehicleLogged as shape Done
   task vehicleStateChanged when account.signedIn && vehicleState != lastVehicleState:
     after(1, recordVehicleState)
-  // The status answers with no car too (no VIN): that answer is not the car's.
-  derive statusAnswered = status.ok || status.status != 0 || status.error != ""
-  // Keep the skeleton until both the vehicle and its status arrive
-  derive firstLoad = statusLoading && !retrying && (shownGarage.car.vin == "" || !statusAnswered)
   // Reserve UIKit's large-title space with a blank title while loading
-  derive statusTitle = firstLoad && shownGarage.car.vin == "" ? "​" : (shownGarage.car.vin == "" ? "My Vehicle" : (savedName != "" ? savedName : vehicleName(shownGarage.car.nickName, shownGarage.car.modelName)))
+  derive statusTitle = firstLoad ? "​" : (shownGarage.car.vin == "" ? "My Vehicle" : (savedName != "" ? savedName : vehicleName(shownGarage.car.nickName, shownGarage.car.modelName)))
   // Status's navigation bar shows a spinner beside the car's name
   // while the app is refreshing on its own and it has run a while. Nothing
   // otherwise (a pull shows its own spinner; a web page's load is the fetch the
@@ -467,16 +477,26 @@ component Lexy:
 
   action recordVehicleState:
     lastVehicleState = vehicleState
-    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
+    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, statusIssue, status.fetchedMs, time.epochAtZero + performanceNow())
   action confirmWarning:
     warningConfirmation = warningConfirmation + 1
+  // Wake the vehicle once the first dashboard has settled. A manual pull
+  // takes over this request if it arrives first.
+  task signInReport when primeOnSignIn && account.signedIn && !leaving && car.vin != "" && !waitingForDashboard && !refreshingVehicle && !pending(lockPrimed):
+    after(1, requestSignInReport)
+  action requestSignInReport:
+    if awaitingReport:
+      refreshSource = "sign-in"
+    primeOnSignIn = false
+    lastPrimeAt = time.epochAtZero + performanceNow()
+    send primed = prime(car, time.epochAtZero + performanceNow(), true)
+
   action tick:
     let primeLock = lockPending && !pending(liveStatus) && !pending(sent) && lockPolls == 5
     let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
-    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
+    let resumes = !primeOnSignIn && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
     let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
     let rereads = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
-    let primeSignIn = primeOnSignIn && car.vin != "" && statusAnswered && !pending(liveStatus) && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed)
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
@@ -532,12 +552,9 @@ component Lexy:
     // Back from the background: maps apps may have come or gone.
     if lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible":
       mapsRev = mapsRev + 1
-    if primeSignIn:
-      primeOnSignIn = false
-      lastPrimeAt = time.epochAtZero + performanceNow()
     if primeLock:
       send lockPrimed = prime(car, time.epochAtZero + performanceNow(), false)
-    if primeLaunch || primeResume || primeSignIn:
+    if primeLaunch || primeResume:
       send primed = prime(car, time.epochAtZero + performanceNow(), true)
     clock = time.epochAtZero + performanceNow()
     // Seen hidden at this tick: the next tick that sees the page again is
@@ -879,6 +896,8 @@ component Lexy:
   // Refresh button is the person asking, and always asks. A pull re-reads
   // the profile too (a name set in the Lexus app shows).
   action beginPull:
+    if car.vin != "":
+      primeOnSignIn = false
     launchVIN = ""
     refreshSource = "pull"
     updatingSlow = false
@@ -1261,7 +1280,7 @@ component Lexy:
                       hazardsOn=(sameVehicle && hazardsOn),
                       busy=pending(sent),
                       refreshing=(pulling && refreshingVehicle),
-                      loading=(statusLoading && !retrying),
+                      loading=(firstLoad || (dataState == "live" && !retrying && pending(liveStatus))),
                       retrying=retrying,
                       developer=developer.on,
                       still=viewport.prefersReducedMotion,

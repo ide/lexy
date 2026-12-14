@@ -32,6 +32,15 @@ for (const malformed of [{ message: 'Temporarily unavailable' }, { payload: {} }
 }
 
 const car = garage.car;
+// A bodyless refusal still needs a visible error after the first dashboard settles
+statusCode = 400;
+body = {};
+const refused = await answer('status', [car.vin, car, 0, at], store, storage, null);
+assert.equal(refused.ok, false);
+assert.equal(refused.status, 400);
+assert.equal(refused.error, '', 'Do not attribute an invented message to Lexus');
+assert.equal((await answer('savedVehicle', [], store, storage, null)).status.ok, false);
+statusCode = 200;
 const telemetry = { fugage: { value: 62 }, rage: { value: 214 }, odo: { value: 12482 } };
 body = { payload: { status: {
   occurrenceDate: '2026-10-01T10:00:00Z', vehicleStatus: [], latitude: 37, longitude: -122, telemetry,

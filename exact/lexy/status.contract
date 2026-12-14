@@ -529,7 +529,6 @@ component StatusScreen:
     developer: bool
     // Reduce Motion: banners fade without moving, and nothing glides
     still: bool
-    // Until both the car and its status are in: the skeleton, not the cards.
     firstLoad: bool
     notice: string
     checkedAt: number
@@ -602,13 +601,10 @@ component StatusScreen:
   derive singleSymbol = match first(openRows) { case some(s) => (isCorner(s) ? (partOf(s) == "door" ? "lock.open.fill" : (s.category.includes("Passenger") ? "car.window.left" : "car.window.right")) : (s.section.includes("Moon") ? "moon.fill" : (s.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill"))), case none => "lock.open.fill" }
   derive verdictSymbol = lockPending ? (lockTarget == "locked" ? "lock.fill" : "lock.open.fill") : (issues == 0 ? (allLocked ? "checkmark.shield.fill" : "checkmark.circle.fill") : (issues == 1 ? singleSymbol : (openRows.length == 0 ? "lock.open.fill" : "exclamationmark.triangle.fill")))
   derive fuel = firstLoad ? 0 : round(status.fuel)
-  // Not read yet is not empty: until the first reading, the fuel card
-  // shows its shape and no number (loading and 0 % are different facts).
-  // Missing telemetry cannot redact independent readings for the same vehicle
-  derive noVehicle = firstLoad && car.vin == ""
-  derive noReadings = noVehicle || (firstLoad && !climate.ok && !engineKnown && !tires.ok)
+  // Keep the same four slots until the first set of pressures settles
+  derive pressures = firstLoad ? ["flTirePressure", "frTirePressure", "rlTirePressure", "rrTirePressure"].map(p => Tire(position=p, value=0, low=false)) : tires.tires
   derive climateEnabled = climate.ok && climateWanted
-  derive awaitingClimate = noVehicle || (!climate.ok && (firstLoad || climateLoading))
+  derive awaitingClimate = firstLoad || (!climate.ok && climateLoading)
   derive fuelKnown = !firstLoad && status.ok
   derive electric = car.fuelType == "E"
   derive unit = distanceUnit(status.rangeUnit)
@@ -618,7 +614,7 @@ component StatusScreen:
   derive extrasText = extras.length == 0 ? "" : (extras.length == 1 ? capitalized(extras.join("")) : `${extras.filter((n, i) => i < extras.length - 1).map((n, i) => i == 0 ? capitalized(n) : n).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.filter((n, i) => i == extras.length - 1).join("")}`)
   derive canEngine = can(capabilities, "remoteEngineStartStop")
   derive showEngine = canEngine && (engineKnown || enginePending)
-  derive awaitingEngine = noVehicle ? (canEngine || capabilities.length == 0) : (canEngine && (engineLoading || firstLoad) && !showEngine)
+  derive awaitingEngine = firstLoad ? (canEngine || capabilities.length == 0) : (canEngine && engineLoading && !showEngine)
   view:
     scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" data-screen="status":
       column box-sizing="border-box" min-height="100%":
@@ -641,7 +637,7 @@ component StatusScreen:
           // use-vehicle-screen.tsx: "Couldn't refresh" over data already shown.
           if warningsVisible && warning == "garage-error":
             WarningBanner(
-              immediate=false,
+              immediate=!status.ok,
               confirmation=warningConfirmation,
               id="garage-error",
               still=still,
@@ -699,7 +695,7 @@ component StatusScreen:
               text notice class=SmallBold color="-exact-system-blue" flex=1
           if firstLoad || car.vin != "":
             // Above the banners, which it covers as they come and go
-            column testId=(noReadings ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=noReadings align-items=(wide ? "start" : "stretch") data-pulse=(noReadings && online ? "pending" : ""):
+            column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=firstLoad align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
               // Hero card (hero-card.ios.tsx): the car over its parked map.
               column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                 if !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
@@ -718,7 +714,7 @@ component StatusScreen:
                 // hero-card.ios.tsx: the render at 110% width (700×631), centred and
                 // clipped to a 185pt frame, which trims its empty margins.
                 row position="relative" width="100%" height=185 overflow="hidden" align-items="center" justify-content="center" pointer-events="none":
-                  if car.image != "":
+                  if !firstLoad && car.image != "":
                     image car.image aria-label=car.description hatch="vehicle-image" data-still=still
                       width="min(110%, 440px)"
                       max-width=(wide ? "372px" : "none")
@@ -760,7 +756,7 @@ component StatusScreen:
                         class=SmallBold height="1lh"
                         border-radius=6
                         background-color="-exact-tertiary-fill"
-                        hatch="presentation" data-pulse=(!noReadings && online ? "pending" : "")
+                        hatch="presentation" data-pulse=(!firstLoad && online ? "pending" : "")
                     if !loading:
                       text "Unavailable" testId="fuel-unavailable"
                         class=SmallBold
@@ -938,6 +934,8 @@ component StatusScreen:
                           accent-color="auto"
                     text "Settings for when you start your vehicle remotely." class=Small
                       color="-exact-secondary-label"
+                  if !awaitingClimate && !climate.ok:
+                    text "Climate settings unavailable. Pull down to try again." class=Small color="-exact-secondary-label" testId="climate-unavailable"
                   if awaitingClimate || climate.ok:
                     column gap=16:
                       // Hidden when the settings carry no range.
@@ -1074,7 +1072,7 @@ component StatusScreen:
                               )
                   // closures-summary.ios.tsx StaleNote: some readings weren't in the
                   // latest snapshot (windows after a drive), so say how old.
-                  if status.closuresStaleMs > 0:
+                  if !firstLoad && status.closuresStaleMs > 0:
                     row testId="closures-stale" justify-content="center" align-items="center" gap=4:
                       image "symbol:icon.clock.arrow.circlepath" font-size=12
                         color="-exact-secondary-label"
@@ -1122,17 +1120,17 @@ component StatusScreen:
                         if status.ok:
                           text odoUnit class=Small color="-exact-secondary-label"
               // Tire pressure (tire-pressure-card.tsx)
-              if tires.ok && tires.tires.length > 0:
+              if firstLoad || (tires.ok && pressures.length > 0):
                 column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   text "Tire Pressure" class=SectionTitle hatch="headline" margin-top=4
                   // Full width like the other cards; the readings keep together at its leading edge
                   column class=Card padding=16:
-                    row gap=32 flex-wrap="wrap" opacity=(noVehicle ? 0 : 1):
+                    row gap=32 flex-wrap="wrap" opacity=(firstLoad ? 0 : 1):
                       column gap=16:
-                        for t in tires.tires.filter(t => t.position == "flTirePressure" || t.position == "rlTirePressure") key=t.position:
+                        for t in pressures.filter(t => t.position == "flTirePressure" || t.position == "rlTirePressure") key=t.position:
                           TireReading(tire=t, unit=tires.unit)
                       column gap=16:
-                        for t in tires.tires.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
+                        for t in pressures.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
                           TireReading(tire=t, unit=tires.unit)
           if car.vin != "" && !firstLoad:
             // Both sentences start at the cards' text edge. Each button
