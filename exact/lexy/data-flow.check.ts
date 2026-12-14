@@ -13,7 +13,8 @@ const realm = lexusRealm(async (): Promise<Response> => {
 globalThis.fetch = realm.fetch as typeof fetch;
 const { answer } = await import('./check-sources');
 const store = memoryStore();
-const { storage, database } = memoryStorage();
+let queries = 0;
+const { storage, database } = memoryStorage({ afterQuery(): void { queries++; } });
 const at = 1_790_900_000_000;
 await signIn(answer, store, storage);
 
@@ -54,6 +55,8 @@ for (const malformed of [{ payload: {} }, { payload: { status: {} } }, {
 body = { payload: { settingsOn: true, temperature: 72, temperatureUnit: 'F', minTemp: 60, maxTemp: 85, tempInterval: 1, acOperations: [] } };
 const climate = await answer('climate', [car.vin, car, 0, at], store, storage, null);
 assert.equal(climate.ok, true);
+assert.equal(climate.on, true);
+assert.equal(climate.temperature, 72);
 for (const malformed of [{ message: 'Temporarily unavailable' }, { payload: {} }, { payload: { settingsOn: 'on', temperature: 60 } }]) {
   body = malformed;
   assert.deepEqual(await answer('climate', [car.vin, car, 1, at + 1], store, storage, null), climate);
@@ -62,10 +65,17 @@ assert.equal((await answer('climate', ['VIN2', { ...car, vin: 'VIN2' }, 0, at], 
 
 const beforeRestore = requests;
 assert.equal((await answer('garage', [false, 0, at], store, storage, null)).car.vin, '');
-assert.deepEqual((await answer('garage', [true, 0, -1], store, storage, null)).car, car);
-assert.deepEqual(await answer('status', [car.vin, car, 0, -1], store, storage, null), status);
-assert.deepEqual(await answer('climate', [car.vin, car, 0, -1], store, storage, null), climate);
-assert.equal((await answer('status', ['VIN2', { ...car, vin: 'VIN2' }, 0, -1], store, storage, null)).ok, false);
+const beforeQueries = queries;
+const restored = await answer('savedVehicle', [], store, storage, null);
+assert.equal(queries - beforeQueries, 1, 'one database snapshot supplies the dashboard');
+assert.deepEqual(restored.garage.car, car);
+assert.deepEqual(restored.status, status);
+assert.deepEqual(restored.climate, climate);
+assert.equal(restored.engine.ok, false);
+const signedOut = await answer('savedVehicle', [], memoryStore(), storage, null);
+assert.equal(signedOut.garage.car.vin, '');
+assert.equal(signedOut.status.ok, false);
+assert.equal(signedOut.climate.ok, false);
 // A prior build wrote unversioned JSON. An optional field can be absent, but
 // invalid telemetry must go through the same miss path as an absent row.
 const savedCar = database.query<{ car: string }, []>('SELECT car FROM cars').get()!;
@@ -75,26 +85,48 @@ assert.equal(JSON.parse(savedStatus.answer).cacheVersion, 1);
 const putCar = database.prepare('UPDATE cars SET car = ?');
 const putStatus = database.prepare("UPDATE readings SET answer = ? WHERE kind = 'status'");
 putCar.run(JSON.stringify({ vin: car.vin, nickName: car.nickName }));
-const partial = await answer('garage', [true, 0, -1], store, storage, null);
+const partial = (await answer('savedVehicle', [], store, storage, null)).garage;
 assert.equal(partial.car.nickName, car.nickName);
 assert.deepEqual(partial.car.capabilities, []);
 putStatus.run(JSON.stringify({ ...status, sections: undefined, closuresStaleMs: undefined, latitude: undefined, longitude: undefined }));
-const compatible = await answer('status', [car.vin, car, 0, -1], store, storage, null);
+const compatible = (await answer('savedVehicle', [], store, storage, null)).status;
 assert.equal(compatible.fuel, status.fuel);
 assert.deepEqual(compatible.sections, []);
 for (const value of ['{', JSON.stringify({ ...status, cacheVersion: 2 }), JSON.stringify({ ...status, fuel: null })]) {
   putStatus.run(value);
-  const miss = await answer('status', [car.vin, car, 0, -1], store, storage, null);
-  assert.equal(miss.ok, false);
-  assert.deepEqual(await answer('climate', [car.vin, car, 0, -1], store, storage, null), climate);
+  const miss = await answer('savedVehicle', [], store, storage, null);
+  assert.equal(miss.status.ok, false);
+  assert.deepEqual(miss.climate, climate);
 }
 putStatus.run(savedStatus.answer);
 for (const value of [{ ...car, cacheVersion: 2 }, { ...car, vin: 'VIN2' }]) {
   putCar.run(JSON.stringify(value));
-  assert.equal((await answer('garage', [true, 0, -1], store, storage, null)).car.vin, '');
+  const rejected = await answer('savedVehicle', [], store, storage, null);
+  assert.equal(rejected.garage.car.vin, '');
+  assert.equal(rejected.status.ok, false);
+  assert.equal(rejected.climate.ok, false);
 }
 putCar.run(savedCar.car);
+database.run("INSERT INTO cars SELECT account, 'VIN2', 1, ? FROM cars", [JSON.stringify({ ...car, vin: 'VIN2' })]);
+database.run("INSERT INTO readings VALUES ('VIN2', 'engine', ?)", [JSON.stringify({ ok: true, status: '1' })]);
+database.run("INSERT INTO cars VALUES ('other-account', 'VIN2', -1, ?)", [JSON.stringify({ ...car, vin: 'VIN2' })]);
+const multi = await answer('savedVehicle', [], store, storage, null);
+assert.equal(multi.garage.carCount, 2);
+assert.equal(multi.garage.car.vin, car.vin);
+assert.equal(multi.engine.ok, false, 'the second vehicle cannot supply a missing reading');
+assert.deepEqual(multi.status, status);
+database.run("UPDATE readings SET answer = '{' WHERE kind = 'climate' AND vin = 'VIN1'");
+const corrupt = await answer('savedVehicle', [], store, storage, null);
+assert.deepEqual(corrupt.status, status);
+assert.equal(corrupt.climate.ok, false);
 assert.equal(requests, beforeRestore, 'launch restores the saved VIN and readings before any network request');
+
+body = {};
+const off = await answer('setClimate', [car, climate.raw, false, 68, false, false, at + 2], store, storage, null);
+assert.equal(off.ok, true);
+assert.equal(off.on, false);
+assert.equal(off.temperature, 68);
+assert.deepEqual((await answer('savedVehicle', [], store, storage, null)).climate, off);
 
 statusCode = 503;
 body = { message: 'Temporarily unavailable' };

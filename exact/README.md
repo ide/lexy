@@ -22,7 +22,9 @@ The checks build the Contract plan and TypeScript bytecode and exercise sign-in,
 
 On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
 
-UIKit draws the launch background. The compiled Exact3 plan and bytecode contain no personal dashboard snapshot. Lexy restores the local session, selects the account’s car and reads each cached answer by VIN and kind. Keep `cacheVersion` stable for additive fields. The reader accepts unversioned rows with the required fields and ignores unknown versions or invalid answers until a refresh replaces them. SQLite’s `user_version` tracks the database schema separately.
+UIKit draws the launch background. The compiled Exact3 plan and bytecode contain no personal dashboard snapshot. Lexy restores the local session and reads the account’s cars and primary vehicle’s readings in one SQLite statement. Each live answer replaces its saved counterpart independently. Once the first refresh settles, the launch snapshot no longer supplies values. Keep `cacheVersion` stable for additive fields. The reader accepts unversioned rows with the required fields and ignores unknown versions or invalid answers until a refresh replaces them. SQLite’s `user_version` tracks the database schema separately.
+
+Record a relaunch of the demo with the Duo unfolded. Step through the first dashboard frames. The saved engine, climate switch, temperature and both defrost buttons should appear together, even during refresh. Repeat with climate off and a different setpoint. Relaunch folded after caching the car unfolded. The image uses Exact’s encoded HTTP cache and the layout of the new window. A late image fades in once. Folding again should keep the current image visible.
 
 To check tab transitions, record the light-mode demo in portrait on an iPhone 18 Pro with `xcrun simctl io "$UDID" recordVideo tabs.mp4`. Start on Status, visit Specs, Settings, Status, Settings, Specs, Status, then Settings. Stop recording and run `node ../experiments/TabFrames.mjs tabs.mp4` with ffmpeg installed. The check looks for frames with no dark pixels between the bars. Watch the video as well to check for stale content or incorrect tab selection.
 
@@ -151,8 +153,8 @@ snapshots, maps preferences, and concurrent reads. Screen specs live in
   authenticated request is sent with the access token the session holds; when
   the gateway refuses it, the read waits for the refresh in flight or starts
   one.
-- A failed or malformed response preserves the last valid vehicle, telemetry
-  and climate settings. A valid empty vehicle list is a separate result.
+- A failed or malformed response preserves the last valid vehicle, telemetry,
+  engine state and climate settings. A valid empty vehicle list is a separate result.
 - Every refresh reads the climate settings with the status: a sign-in, a
   launch, a return to the app and a pull. A refresh that asks the car to
   report reads them once it has asked. The polls that confirm a lock read

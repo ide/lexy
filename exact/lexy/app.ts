@@ -38,6 +38,7 @@ export const observed = sessionSource(sources.observed);
 export const openMaps = sessionSource(sources.openMaps);
 export const prime = sessionSource(sources.prime);
 export const rename = sessionSource(sources.rename);
+export const savedVehicle = sessionSource(sources.savedVehicle);
 export const services = sessionSource(sources.services);
 export const session = sessionSource(sources.session);
 export const sessionLog = sessionSource(sources.sessionLog);

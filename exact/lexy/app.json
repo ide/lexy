@@ -28,6 +28,7 @@
   "hatches": {
     "focus-field": ["ios"],
     "temperature": ["ios"],
+    "vehicle-image": ["ios"],
     "headline": ["ios"],
     "field-group": ["ios"],
     "vertical": ["ios"],

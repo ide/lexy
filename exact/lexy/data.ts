@@ -499,16 +499,9 @@ function decodeCar(v: unknown): Car {
 // switcher) crosses as a field, blank when there is none.
 const noCar = decodeCar({});
 
-// A negative request time identifies the launch pass, which reads SQLite only.
-const restoreTime = -1;
-
 async function garage(store: Store, at: number): Promise<Result<'garage'>> {
   const owner = account(store);
   if (!owner) return { ok: false, status: 401, error: 'Signed out', car: noCar, carCount: 0, askedMs: at };
-  if (at === restoreTime) {
-    const kept = await storedGarage(owner);
-    return { ok: !!kept, status: kept ? 200 : 0, error: '', car: kept?.car ?? noCar, carCount: kept?.carCount ?? 0, askedMs: 0 };
-  }
   const current = beginRead(`garage:${owner}`);
   try {
     const body = await authorized(store, at, DISCOVERY_URL, reading(businessHeaders(owner), true));
@@ -710,13 +703,48 @@ async function saveCars(owner: string, cars: Car[], current: Read): Promise<void
 // The primary car (the first; Lexy has no switcher) and how many there are.
 async function storedGarage(owner: string): Promise<{ car: Car; carCount: number } | null> {
   const rows = await withDb(db => db.query('SELECT vin, car FROM cars WHERE account = ? ORDER BY position', [owner])).catch(() => null);
-  if (!rows?.rows.length) return null;
-  const [vin, value] = rows.rows[0];
+  return rows ? decodeGarage(rows.rows) : null;
+}
+
+function decodeGarage(cars: SQLValue[][]): { car: Car; carCount: number } | null {
+  if (!cars.length) return null;
+  const [vin, value] = cars[0];
   const saved = decodeCache(String(value));
   if (!saved || typeof vin !== 'string' || !vin || saved.vin !== vin) return null;
   const car = decodeCar({ ...saved, displayModelDescription: saved.description });
   car.capabilities = arr(saved.capabilities).map(str);
-  return { car, carCount: rows.rows.length };
+  return { car, carCount: cars.length };
+}
+
+// One SQLite statement gives the garage and its primary VIN’s readings the
+// same point in time. Keep the car payload out of each reading row.
+async function savedVehicle(store: Store): Promise<Result<'savedVehicle'>> {
+  const owner = account(store);
+  const result = owner ? await withDb(db => db.query(
+    `SELECT vin, car, position, NULL AS kind, NULL AS answer FROM cars WHERE account = ?
+     UNION ALL
+     SELECT vin, NULL, NULL, kind, answer FROM readings
+     WHERE vin = (SELECT vin FROM cars WHERE account = ? ORDER BY position LIMIT 1)
+     ORDER BY position`, [owner, owner],
+  )).catch(() => null) : null;
+  const rows = result?.rows ?? [];
+  const kept = decodeGarage(rows.filter(row => row[1] !== null));
+  const car = kept?.car ?? noCar;
+  const answers = new Map<string, SQLValue>();
+  for (const [vin, , , kind, answer] of rows) {
+    if (vin === car.vin && typeof kind === 'string') {
+      answers.set(kind, answer);
+    }
+  }
+  return {
+    garage: { ok: !!kept, status: kept ? 200 : 0, error: '', car, carCount: kept?.carCount ?? 0, askedMs: 0 },
+    status: savedReading('status', answers.get('status')) ?? noStatus,
+    tires: savedReading('tires', answers.get('tires')) ?? noTires,
+    engine: savedReading('engine', answers.get('engine')) ?? noEngine,
+    spec: savedReading('spec', answers.get('spec')) ?? noSpec,
+    services: savedReading('services', answers.get('services')) ?? noServices,
+    climate: savedReading('climate', answers.get('climate')) ?? noClimate,
+  };
 }
 
 async function saveReading<T extends object>(vin: string, kind: Reading, answer: T, since: number, current?: Read): Promise<T> {
@@ -725,10 +753,14 @@ async function saveReading<T extends object>(vin: string, kind: Reading, answer:
 }
 
 async function storedReading<K extends Reading>(vin: string, kind: K): Promise<Result<K> | null> {
+  const rows = await withDb(db => db.query('SELECT answer FROM readings WHERE vin = ? AND kind = ?', [vin, kind])).catch(() => null);
+  return savedReading(kind, rows?.rows[0]?.[0]);
+}
+
+function savedReading<K extends Reading>(kind: K, answer: SQLValue | undefined): Result<K> | null {
+  if (typeof answer !== 'string') return null;
   try {
-    const rows = await withDb(db => db.query('SELECT answer FROM readings WHERE vin = ? AND kind = ?', [vin, kind]));
-    if (!rows.rows.length) return null;
-    const saved = decodeCache(String(rows.rows[0][0]));
+    const saved = decodeCache(answer);
     return saved?.ok === true ? decodeReading(kind, saved) as Result<K> | null : null;
   } catch {
     return null;
@@ -755,8 +787,7 @@ function decodeReading(kind: Reading, saved: Json): Result<Reading> | null {
     case 'climate':
       return decodeClimate(rec(JSON.parse(str(saved.raw))));
     case 'engine':
-      if (!str(saved.status)) return null;
-      return { ok: true, status: str(saved.status), startedMs: num(saved.startedMs), timer: num(saved.timer), fetchedMs: num(saved.fetchedMs) };
+      return decodeEngine(saved, num(saved.startedMs), num(saved.fetchedMs));
     case 'tires': {
       const tires = arr(saved.tires).map(rec).filter(t => str(t.position) && Number.isFinite(t.value))
         .map(t => ({ position: str(t.position), value: num(t.value), low: t.low === true }));
@@ -898,13 +929,11 @@ function fromUtf8(bytes: Uint8Array): string {
   return text;
 }
 
+const noStatus: Result<'status'> = { ok: false, status: 0, error: '', occurredMs: 0, fetchedMs: 0, fuel: 0, range: 0, rangeUnit: '', odometer: 0, odometerUnit: '', caution: 0, latitude: 0, longitude: 0, tripA: 0, tripB: 0, sections: [], closuresStaleMs: 0, askedMs: 0 };
+
 async function status(store: Store, car: Car, at: number): Promise<Result<'status'>> {
   const since = generation;
-  const empty = { occurredMs: 0, fetchedMs: at, fuel: 0, range: 0, rangeUnit: '', odometer: 0, odometerUnit: '', caution: 0, latitude: 0, longitude: 0, tripA: 0, tripB: 0, sections: [], closuresStaleMs: 0, askedMs: at };
-  if (!car.vin) return { ok: false, status: 0, error: '', ...empty };
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'status') ?? { ...empty, ok: false, status: 0, error: '', fetchedMs: 0, askedMs: 0 };
-  }
+  if (!car.vin) return noStatus;
   try {
     const body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
     const st = rec(rec(body.payload).status);
@@ -949,7 +978,7 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
   } catch (e) {
     const last = await storedReading(car.vin, 'status');
     const { status: code, error } = failure(e);
-    return last ? { ...last, status: code, error: error || 'Couldn’t refresh', askedMs: at } : { ...failure(e), ...empty };
+    return last ? { ...last, status: code, error: error || 'Couldn’t refresh', askedMs: at } : { ...noStatus, ...failure(e), askedMs: at, fetchedMs: at };
   }
 }
 
@@ -1020,13 +1049,11 @@ async function payload(store: Store, car: Car, at: number, url: string, independ
   return rec((await authorized(store, at, url, reading(vehicleHeaders(account(store), car), independent))).payload);
 }
 
+const noTires: Result<'tires'> = { ok: false, status: '', unit: '', tires: [] };
+
 async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'>> {
-  const empty: Result<'tires'> = { ok: false, status: '', unit: '', tires: [] };
-  if (!car.vin) return empty;
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'tires') ?? empty;
-  }
-  return keepingLast('tires', car.vin, empty, async () => {
+  if (!car.vin) return noTires;
+  return keepingLast('tires', car.vin, noTires, async () => {
     const p = await payload(store, car, at, TIRES_URL, true);
     const tire = (position: string, reading: unknown): { position: string; value: number; low: boolean } => ({
       position, value: num(rec(reading).value), low: rec(reading).displayLowTirePressureWarning === true,
@@ -1040,25 +1067,31 @@ async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'
   });
 }
 
-async function engine(store: Store, car: Car, at: number): Promise<Result<'engine'>> {
-  const empty: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer: 0, fetchedMs: 0 };
-  if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return empty;
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'engine') ?? empty;
+// Lexus also reports "2" for a non-running engine. A missing or unrecognized
+// status cannot replace the last reading or confirm a stop.
+function decodeEngine(payload: Json, startedMs: number, fetchedMs: number): Result<'engine'> {
+  const status = str(payload.status);
+  if (status !== '0' && status !== '1' && status !== '2') {
+    throw new Error('Lexus returned an unknown engine status. Try refreshing the vehicle.');
   }
-  return keepingLast('engine', car.vin, empty, async () => {
+  return { ok: true, status, startedMs, timer: num(payload.timer), fetchedMs };
+}
+
+const noEngine: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer: 0, fetchedMs: 0 };
+
+async function engine(store: Store, car: Car, at: number): Promise<Result<'engine'>> {
+  if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return noEngine;
+  return keepingLast('engine', car.vin, noEngine, async () => {
     const p = await payload(store, car, at, ENGINE_URL, true);
-    return { ok: true, status: str(p.status), startedMs: epochMs(p.date), timer: num(p.timer), fetchedMs: at };
+    return decodeEngine(p, epochMs(p.date), at);
   });
 }
 
+const noSpec: Result<'spec'> = { ok: false, items: [] };
+
 async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>> {
-  const empty: Result<'spec'> = { ok: false, items: [] };
-  if (!car.vin) return empty;
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'spec') ?? empty;
-  }
-  return keepingLast('spec', car.vin, empty, async () => {
+  if (!car.vin) return noSpec;
+  return keepingLast('spec', car.vin, noSpec, async () => {
     const p = await payload(store, car, at, SPEC_URL, true);
     const items = [p.vehicleSpecifications, p.additionalDetails].flatMap(section =>
       arr(rec(section).dataItems).map(rec).map(i => ({ name: str(i.dataName), value: str(i.dataValue) })),
@@ -1067,13 +1100,11 @@ async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>>
   });
 }
 
+const noServices: Result<'services'> = { ok: false, items: [] };
+
 async function services(store: Store, car: Car, at: number): Promise<Result<'services'>> {
-  const empty: Result<'services'> = { ok: false, items: [] };
-  if (!car.vin || !car.region || !car.asiCode || !car.hwType) return empty;
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'services') ?? empty;
-  }
-  return keepingLast('services', car.vin, empty, async () => {
+  if (!car.vin || !car.region || !car.asiCode || !car.hwType) return noServices;
+  return keepingLast('services', car.vin, noServices, async () => {
     const headers = {
       ...businessHeaders(account(store)),
       VIN: car.vin,
@@ -1175,9 +1206,6 @@ function decodeClimate(body: Json): Climate {
 // the newest read whichever reply lands first
 async function climate(store: Store, car: Car, at: number): Promise<Climate> {
   if (!car.vin) return noClimate;
-  if (at === restoreTime) {
-    return await storedReading(car.vin, 'climate') ?? noClimate;
-  }
   return keepingLast('climate', car.vin, noClimate, async () => decodeClimate(await authorized(store, at, CLIMATE_URL, reading(vehicleHeaders(account(store), car), true))));
 }
 
@@ -1284,6 +1312,7 @@ async function developerMode(): Promise<Result<'developerMode'>> {
 
 export const sources: Sources = {
   session: (at) => session(requireStore(), at),
+  savedVehicle: () => savedVehicle(requireStore()),
   setDemoFailures: (on) => {
     demoServer.failing = on === true;
     return { ok: true, status: 200, error: '' };

@@ -115,12 +115,25 @@ const engine = answer('engine', [car.vin, engineCar, 0, at], store, storage, nul
 const engineRequest = await nextRequest();
 lane(engineRequest, true, '/engine-status');
 respond(engineRequest, { status: '0', date: '', timer: 0 });
-assert.equal((await engine).fetchedMs, at);
+const stopped = await engine;
+assert.equal(stopped.fetchedMs, at);
+assert.deepEqual((await answer('savedVehicle', [], store, storage, null)).engine, stopped);
+
+const started = answer('engine', [car.vin, engineCar, 1, at + 1], store, storage, null);
+respond(await nextRequest(), { status: '1', timer: 20 });
+const running = await started;
+assert.equal(running.status, '1');
+for (const malformed of [{}, { status: '' }, { status: 'unavailable' }]) {
+  const refresh = answer('engine', [car.vin, engineCar, 2, at + 2], store, storage, null);
+  respond(await nextRequest(), malformed);
+  assert.deepEqual(await refresh, running, 'an unknown response cannot turn a running engine into a stopped one');
+  assert.deepEqual((await answer('savedVehicle', [], store, storage, null)).engine, running);
+}
 
 // Older installations have no engine request timestamp in their saved reading
 const legacy = { ok: true, status: '0', startedMs: 0, timer: 0 };
 database.query('UPDATE readings SET answer = ? WHERE kind = ? AND vin = ?').run(JSON.stringify(legacy), 'engine', car.vin);
-const restoredEngine = await answer('engine', [car.vin, engineCar, 0, -1], store, storage, null);
+const restoredEngine = (await answer('savedVehicle', [], store, storage, null)).engine;
 assert.deepEqual(restoredEngine, { ...legacy, fetchedMs: 0 });
 const failedEngine = answer('engine', [car.vin, engineCar, 1, at + 1], store, storage, null);
 (await nextRequest()).reply(new Response('{}', { status: 503 }));

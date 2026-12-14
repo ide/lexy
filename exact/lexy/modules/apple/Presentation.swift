@@ -81,6 +81,18 @@ final class Presentation {
                 rows.gesture.view?.removeGestureRecognizer(rows.gesture)
                 for (edge, style) in zip(edges, styles) { edge.style = style }
             }
+        case "vehicle-image":
+            guard let image = view as? SceneImageView, data != old else { return }
+            // Only fade an image that arrives after the dashboard appears
+            if data["still"] == "true" {
+                image.firstImageAnimation = nil
+            } else {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                image.firstImageAnimation = fade
+            }
+            cleanup[key] = { [weak image] in image?.firstImageAnimation = nil }
         case "temperature":
             guard old == nil, let slider = view as? UISlider else { return }
             // A cancelled drag ends at the last input, just like lifting a finger.

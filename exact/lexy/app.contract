@@ -12,7 +12,7 @@ use Account from "./model.contract"
 use AuthNode from "./model.contract"
 use AuthDone from "./model.contract"
 use Done from "./model.contract"
-use Garage from "./model.contract"
+use Garage, SavedVehicle from "./model.contract"
 use Status from "./model.contract"
 use Tires from "./model.contract"
 use Engine from "./model.contract"
@@ -101,9 +101,9 @@ component Lexy:
   // Sign Out was pressed and afterSignOut has not yet opened Status: the signed-in screens stay until then, so the
   // sign-in mounts once, on Status, rather than first on the tab Sign Out was pressed in
   state leaving = false
-  // Mount the saved dashboard as soon as the signed-in vehicle and its
-  // status agree. Secondary readings can finish restoring in their own cards.
-  derive shell = !entering && (leaving || (account.signedIn && (!restoring || (car.vin != "" && status.ok))))
+  // Publish the saved readings together. Restoration ends on local hits and
+  // misses alike, before any live reading has to return.
+  derive shell = !entering && (leaving || (account.signedIn && !restoring))
   // Hand off to the dashboard once the saved session is ready
   state entering = false
   derive entered = !pending(account)
@@ -197,7 +197,7 @@ component Lexy:
   // announced on screen (use-vehicle-auto-refresh.ts useIsAutoRefreshing).
   state refreshSource = ""
   derive pulling = refreshSource == "pull"
-  derive refreshingVehicle = pending(status) || pending(garage) || pending(primed)
+  derive refreshingVehicle = pending(liveStatus) || pending(liveGarage) || pending(primed)
   task refreshSettled when refreshSource != "" && !refreshingVehicle && launchVIN == "":
     after(1, finishRefresh)
   // Keep both deadlines independent of the queue that runs vehicle requests
@@ -210,28 +210,35 @@ component Lexy:
     after(2000, releaseRefresh)
   task refreshFinished when updatingSlow && !updating && !holdSpinner:
     after(1, hideRefresh)
-  // Read the signed-in owner’s saved garage and its VIN’s readings before
-  // starting live requests. The same resource keys keep those answers visible.
-  state restoring = true
-  task restored when restoring && account.status != 0 && !pending(account) && !readingVehicle:
+  // Resolve the local snapshot once. Each live resource takes over on its
+  // first answer for this VIN and stays current through subsequent refreshes.
+  state launchPhase = "restore"
+  derive restoring = launchPhase == "restore"
+  resource saved = savedVehicle() when launchPhase != "live" && account.signedIn as shape SavedVehicle else empty()
+  task restored when restoring && account.status != 0 && !pending(account) && !pending(saved):
     after(1, refreshRestored)
-  // Ask for the garage only after sign-in and for readings only after selecting a VIN.
-  // Keep refresh inputs in `with` so cached answers retain stable identities
-  resource garage = garage(account.signedIn) with garageRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when account.signedIn as shape Garage else empty()
+  resource liveGarage = garage(account.signedIn) with garageRev, orEpoch(garageAt, time.epochAtZero) when account.signedIn && !restoring as shape Garage else empty()
+  derive garage = current(saved) && !current(liveGarage) ? saved.garage : liveGarage
   derive car = garage.car
+  derive savedCar = current(saved) && car.vin != "" && car.vin == saved.garage.car.vin
   // Keep the accepted name until a profile read catches up
   state savedName = ""
   derive carName = savedName != "" ? savedName : vehicleName(car.nickName, car.modelName)
   // Key cached reads by VIN: the full car record can exceed 8 KB and changes with
   // profile updates
-  resource status = status(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) when car.vin != "" as shape Status else empty()
-  resource tires = tires(car.vin) with car, statusRev, (restoring ? -1 : orEpoch(statusAt, time.epochAtZero)) when car.vin != "" as shape Tires else empty()
-  resource engine = engine(car.vin) with car, engineRev, (restoring ? -1 : orEpoch(engineAt, time.epochAtZero)) when car.vin != "" as shape Engine else empty()
-  resource spec = spec(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Spec else empty()
+  resource liveStatus = status(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Status else empty()
+  derive status = savedCar && !current(liveStatus) ? saved.status : liveStatus
+  resource liveTires = tires(car.vin) with car, statusRev, orEpoch(statusAt, time.epochAtZero) when !restoring && car.vin != "" as shape Tires else empty()
+  derive tires = savedCar && !current(liveTires) ? saved.tires : liveTires
+  resource liveEngine = engine(car.vin) with car, engineRev, orEpoch(engineAt, time.epochAtZero) when !restoring && car.vin != "" as shape Engine else empty()
+  derive engine = savedCar && !current(liveEngine) ? saved.engine : liveEngine
+  resource liveSpec = spec(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Spec else empty()
+  derive spec = savedCar && !current(liveSpec) ? saved.spec : liveSpec
   // Bump with the status on every refresh (vehicle-refresh.ts) but not on the
   // lock's polls (`statusRev`), which confirm only the lock
   state climateRev = 0
-  resource climateRead = climate(car.vin) with car, climateRev, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Climate else empty()
+  resource liveClimate = climate(car.vin) with car, climateRev, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Climate else empty()
+  derive climateRead = savedCar && !current(liveClimate) ? saved.climate : liveClimate
   // Roll back a failed write
   mutation climateSaved as shape Climate then afterClimateSave
   // Show the last change the car accepted until a read asked after the car
@@ -241,7 +248,7 @@ component Lexy:
   state climateWritten = none
   state climateWrittenRev = 0
   derive climate = match climateWritten { case some(c) => c, case none => climateRead }
-  task climateCaughtUp when match climateWritten { case some(c) => climateRev != climateWrittenRev && !(climateUnwritten || pending(climateSaved) || pending(climateRead)), case none => false }
+  task climateCaughtUp when match climateWritten { case some(c) => climateRev != climateWrittenRev && !(climateUnwritten || pending(climateSaved) || pending(liveClimate)), case none => false }
     after(1, forgetClimateWritten)
   // climate-card.ios.tsx: a rejected change rolls back (the re-read) and
   // says so.
@@ -305,7 +312,8 @@ component Lexy:
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
-  resource services = services(car.vin) with car, (restoring ? -1 : orEpoch(garageAt, time.epochAtZero)) when car.vin != "" as shape Services else empty()
+  resource liveServices = services(car.vin) with car, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Services else empty()
+  derive services = savedCar && !current(liveServices) ? saved.services : liveServices
 
   // --- Commands and their reconciliation ------------------------------------------
   // A command's acceptance is not its completion: after a lock or unlock the
@@ -376,13 +384,13 @@ component Lexy:
   derive forcedLoading = dataState == "loading" || dataState == "offline-empty"
   // A retry from the no-vehicle or failed-load state (Try again, Check again
   // or a pull): the state stays with its button disabled, not the skeleton
-  derive retrying = pulling && pending(garage) && shownGarage.car.vin == ""
-  derive statusLoading = dataState == "live" ? (restoring || pending(garage) || pending(status) || !account.signedIn) : forcedLoading
+  derive retrying = pulling && pending(liveGarage) && shownGarage.car.vin == ""
+  derive statusLoading = dataState == "live" ? (restoring || pending(liveGarage) || pending(liveStatus) || !account.signedIn) : forcedLoading
   // This launch's `time.epochAtZero`, at or after which its reads are asked; 0 until it starts
   state launchEpoch = 0
   // The Status and Specs warning conditions, which their banners and the session log share
   derive warning = statusWarning(shownOnline, shownGarage, status, launchEpoch)
-  derive specsLoading = !retrying && (dataState == "live" ? (restoring || pending(garage) || !account.signedIn) : forcedLoading)
+  derive specsLoading = !retrying && (dataState == "live" ? (restoring || pending(liveGarage) || !account.signedIn) : forcedLoading)
   derive specsWarned = specsWarning(shownOnline, shownGarage, launchEpoch)
   derive warningCandidate = top(nav).name == "status" ? warning : (top(nav).name == "specs" ? specsWarned : "")
   state warningConfirmation = 0
@@ -393,7 +401,7 @@ component Lexy:
   // Log the vehicle state while Status or Specs has a warning condition, at each change of what the screen shows, its
   // visibility, connectivity or the reads' state, and once when the condition clears: a warning can leave before its
   // text is read, and a tab switch or a read while nothing warns explains nothing
-  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${visibility}|${shownOnline}|${pending(garage)}|${pending(status)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
+  derive vehicleState = warning == "" && specsWarned == "" ? "" : `${warningCandidate}|${visibility}|${shownOnline}|${pending(liveGarage)}|${pending(liveStatus)}|${garage.ok}|${garage.status}|${status.status}|${status.error != ""}`
   state lastVehicleState = ""
   mutation vehicleLogged as shape Done
   task vehicleStateChanged when account.signedIn && vehicleState != lastVehicleState:
@@ -422,11 +430,12 @@ component Lexy:
   mutation renamed as shape Done then afterRename
 
   // Any authorized call can end the session. Read Keychain once the batch settles.
-  derive readingVehicle = pending(garage) || pending(status) || pending(tires) || pending(engine) || pending(spec) || pending(services) || pending(climateRead)
+  derive readingVehicle = pending(liveGarage) || pending(liveStatus) || pending(liveTires) || pending(liveEngine) || pending(liveSpec) || pending(liveServices) || pending(liveClimate)
   derive writingVehicle = pending(sent) || pending(primed) || pending(lockPrimed) || pending(renamed) || pending(climateSaved)
   task checkSession when !restoring && account.signedIn && !readingVehicle && !writingVehicle:
     after(1, readSession)
   action readSession:
+    launchPhase = "live"
     refresh account
 
   action start:
@@ -437,7 +446,7 @@ component Lexy:
     lastTick = time.epochAtZero + performanceNow()
     launchEpoch = time.epochAtZero
   action refreshRestored:
-    restoring = false
+    launchPhase = account.signedIn ? "refresh" : "live"
     refreshSource = account.signedIn && car.vin != "" && status.ok ? "background" : ""
     // resume-refresh.ts at launch: a kept status past fifteen minutes old
     // asks the car to report (the launch's own re-read covers the rest).
@@ -458,37 +467,37 @@ component Lexy:
 
   action recordVehicleState:
     lastVehicleState = vehicleState
-    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(garage), pending(status), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
+    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, status.error != "", status.fetchedMs, time.epochAtZero + performanceNow())
   action confirmWarning:
     warningConfirmation = warningConfirmation + 1
   action tick:
-    let primeLock = lockPending && !pending(status) && !pending(sent) && lockPolls == 5
-    let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(garage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
-    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(status) && !pending(primed) && !pending(lockPrimed)
+    let primeLock = lockPending && !pending(liveStatus) && !pending(sent) && lockPolls == 5
+    let primeLaunch = launchVIN != "" && launchVIN == car.vin && account.signedIn && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed) && lastPrimeAt == 0
+    let resumes = (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden && visibility == "visible")) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
     let primeResume = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 900000 && time.epochAtZero + performanceNow() - lastPrimeAt > 180000
     let rereads = resumes && time.epochAtZero + performanceNow() - status.fetchedMs >= 60000
-    let primeSignIn = primeOnSignIn && car.vin != "" && statusAnswered && !pending(status) && !pending(garage) && !pending(primed) && !pending(lockPrimed)
+    let primeSignIn = primeOnSignIn && car.vin != "" && statusAnswered && !pending(liveStatus) && !pending(liveGarage) && !pending(primed) && !pending(lockPrimed)
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
-    if climateTouched && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
+    if climateTouched && !(climateUnwritten || pending(climateSaved) || pending(liveClimate)):
       climateTouched = false
-    if defrostHeld && !(climateUnwritten || pending(climateSaved) || pending(climateRead)):
+    if defrostHeld && !(climateUnwritten || pending(climateSaved) || pending(liveClimate)):
       defrostHeld = false
-    if tempHeld && !(climateUnwritten || pending(climateSaved) || pending(climateRead)) && (tempSaving || climate.temperature == tempDraft):
+    if tempHeld && !(climateUnwritten || pending(climateSaved) || pending(liveClimate)) && (tempSaving || climate.temperature == tempDraft):
       tempHeld = false
       tempSaving = false
     if notice != "" && time.epochAtZero + performanceNow() - noticeAt > 6000:
       notice = ""
-    let timedOut = (lockPending && !pending(status) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(engine) && enginePolls >= 4)
-    if lockPending && !pending(status) && !pending(sent):
+    let timedOut = (lockPending && !pending(liveStatus) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine) && enginePolls >= 4)
+    if lockPending && !pending(liveStatus) && !pending(sent):
       if lockPolls >= 10:
         lockTarget = ""
       else:
         lockPolls = lockPolls + 1
         statusRev = nextStatusRev
         statusAt = clock
-    if enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(engine):
+    if enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine):
       if enginePolls >= 4:
         engineTarget = ""
       else:
@@ -846,6 +855,7 @@ component Lexy:
       code = ""
       nav = open(nav, "/")
   action afterSignOut:
+    launchPhase = "live"
     leaving = false
     resetChallenge()
     // A session that ended before this one was signed in to and out of says nothing now
@@ -1256,14 +1266,13 @@ component Lexy:
                       developer=developer.on,
                       still=viewport.prefersReducedMotion,
                       firstLoad=firstLoad,
-                      showMap=(!restoring),
                       notice=notice,
                       checkedAt=status.fetchedMs,
                       moreOpen=moreOpen,
                       closuresOpen=closuresOpen,
                       online=shownOnline,
                       utcOffset=time.utcOffset,
-                      climateLoading=(pending(climateRead) && car.vin != ""),
+                      climateLoading=(pending(liveClimate) && car.vin != ""),
                       climateWriting=(climateUnwritten || pending(climateSaved)),
                       temperature=shownTemperature,
                       dragTemperature=dragTemperature,
@@ -1282,6 +1291,7 @@ component Lexy:
                       setTemperature=setTemperature,
                       toggleDefrost=toggleDefrost,
                       engineKnown=engine.ok,
+                      engineLoading=pending(liveEngine),
                       signOut=signOut,
                       signingOut=pending(left),
                       entry=e.id
@@ -1308,11 +1318,11 @@ component Lexy:
                       garage=shownGarage,
                       spec=spec,
                       services=services,
-                      specLoading=pending(spec),
-                      servicesLoading=pending(services),
+                      specLoading=pending(liveSpec),
+                      servicesLoading=pending(liveServices),
                       utcOffset=time.utcOffset,
                       reload=reloadGarage,
-                      refreshing=(pulling && pending(garage)),
+                      refreshing=(pulling && pending(liveGarage)),
                       loading=specsLoading,
                       retrying=retrying,
                       developer=developer.on,

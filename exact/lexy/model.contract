@@ -223,6 +223,17 @@ type Climate = {
   rearEnabled: bool,
 }
 
+// One local snapshot of the signed-in account’s primary vehicle
+type SavedVehicle = {
+  garage: Garage,
+  status: Status,
+  tires: Tires,
+  engine: Engine,
+  spec: Spec,
+  services: Services,
+  climate: Climate,
+}
+
 type Address = {
   line: string,
 }
