@@ -1055,15 +1055,19 @@ async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'
   if (!car.vin) return noTires;
   return keepingLast('tires', car.vin, noTires, async () => {
     const p = await payload(store, car, at, TIRES_URL, true);
-    const tire = (position: string, reading: unknown): { position: string; value: number; low: boolean } => ({
-      position, value: num(rec(reading).value), low: rec(reading).displayLowTirePressureWarning === true,
-    });
-    return {
-      ok: !!p.tirePressureStatus,
-      status: str(p.tirePressureStatus),
-      unit: str(rec(p.flTirePressure).unit),
-      tires: [tire('flTirePressure', p.flTirePressure), tire('frTirePressure', p.frTirePressure), tire('rlTirePressure', p.rlTirePressure), tire('rrTirePressure', p.rrTirePressure)],
-    };
+    const pressures = [
+      ['flTirePressure', p.flTirePressure], ['frTirePressure', p.frTirePressure],
+      ['rlTirePressure', p.rlTirePressure], ['rrTirePressure', p.rrTirePressure],
+    ] as const;
+    const reported = pressures.filter(([, value]) => hasReading(rec(value).value));
+    const tires = reported.map(([position, value]) => ({
+      position, value: num(rec(value).value), low: rec(value).displayLowTirePressureWarning === true,
+    }));
+    const status = str(p.tirePressureStatus);
+    if (!status || !tires.length) {
+      throw new Error('Lexus returned incomplete tire pressures. Try refreshing the vehicle.');
+    }
+    return { ok: true, status, unit: str(rec(reported[0][1]).unit), tires };
   });
 }
 
@@ -1181,7 +1185,8 @@ const noClimate: Climate = { ok: false, raw: '', on: false, temperature: 0, unit
 // (use-climate-settings.ts)
 function decodeClimate(body: Json): Climate {
   const p = rec(body.payload ?? body);
-  if (typeof p.settingsOn !== 'boolean') {
+  const hasRange = num(p.maxTemp) > num(p.minTemp);
+  if (typeof p.settingsOn !== 'boolean' || (hasRange && !hasReading(p.temperature))) {
     throw new Error('Lexus returned incomplete climate settings. Try again.');
   }
   const defrost = arr(p.acOperations).map(rec).find(o => o.categoryName === 'defrost' && o.available === true);
@@ -1210,6 +1215,7 @@ async function climate(store: Store, car: Car, at: number): Promise<Climate> {
 }
 
 async function setClimate(store: Store, car: Car, raw: string, on: boolean, temperature: number, front: boolean, rear: boolean, at: number): Promise<Climate> {
+  const since = generation;
   try {
     const p = rec(JSON.parse(raw));
     p.settingsOn = on;
@@ -1219,9 +1225,12 @@ async function setClimate(store: Store, car: Car, raw: string, on: boolean, temp
       acParameters: arr(o.acParameters).map(rec).map(x => x.name === 'frontDefrost' ? { ...x, enabled: front } : x.name === 'rearDefrost' ? { ...x, enabled: rear } : x),
     });
     await authorized(store, at, CLIMATE_URL, { method: 'PUT', headers: vehicleHeaders(account(store), car), body: JSON.stringify(p) });
-    // Accepted is saved: the settings answer as written, with no read-back,
-    // and are kept as the last reading (a relaunch shows them).
-    return await saveReading(car.vin, 'climate', decodeClimate(p), generation);
+    if (since !== generation) {
+      return noClimate;
+    }
+    // A read already in flight may still report the settings from before this change
+    latestReads.delete(`climate:${car.vin}`);
+    return await saveReading(car.vin, 'climate', decodeClimate(p), since);
   } catch {
     return noClimate;
   }

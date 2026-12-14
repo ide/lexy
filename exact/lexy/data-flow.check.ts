@@ -57,7 +57,13 @@ const climate = await answer('climate', [car.vin, car, 0, at], store, storage, n
 assert.equal(climate.ok, true);
 assert.equal(climate.on, true);
 assert.equal(climate.temperature, 72);
-for (const malformed of [{ message: 'Temporarily unavailable' }, { payload: {} }, { payload: { settingsOn: 'on', temperature: 60 } }]) {
+for (const malformed of [
+  { message: 'Temporarily unavailable' },
+  { payload: {} },
+  { payload: { settingsOn: 'on', temperature: 60 } },
+  { payload: { settingsOn: false, minTemp: 60, maxTemp: 85 } },
+  { payload: { settingsOn: true, minTemp: 60, maxTemp: 85, temperature: 'bad' } },
+]) {
   body = malformed;
   assert.deepEqual(await answer('climate', [car.vin, car, 1, at + 1], store, storage, null), climate);
 }

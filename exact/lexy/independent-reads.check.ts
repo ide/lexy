@@ -1,7 +1,7 @@
 // bun exact/lexy/independent-reads.check.ts
 import { strict as assert } from 'node:assert';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import type { NativeModule, SQLCommand } from './app.contract.d.ts';
+import type { NativeModule, Result, SQLCommand } from './app.contract.d.ts';
 import { lexusRealm, memoryStorage, memoryStore, signIn as signInto } from './check-support';
 
 type Request = { url: string; init: RequestInit; reply: (response: Response) => void };
@@ -87,6 +87,13 @@ respond(oldTires, tires(30));
 assert.equal((await older).tires[0].value, 30);
 assert.equal(savedPressure(), 35);
 
+for (const incomplete of [{}, { tirePressureStatus: 'normal' }, { flTirePressure: { value: 30 } }]) {
+  const refresh = answer('tires', [car.vin, car, 3, at + 2], store, storage, null);
+  respond(await nextRequest(), incomplete);
+  assert.deepEqual((await refresh).tires, [{ position: 'flTirePressure', value: 35, low: false }]);
+  assert.equal(savedPressure(), 35);
+}
+
 // Reads for different cars must not invalidate each other's saved answers
 const otherCar = { ...car, vin: 'VIN2' };
 const firstCar = answer('tires', [car.vin, car, 3, at + 2], store, storage, null);
@@ -145,7 +152,23 @@ const settings = answer('climate', [car.vin, car, 0, at], store, storage, null);
 const settingsRequest = await nextRequest();
 lane(settingsRequest, true, '/climate-settings');
 respond(settingsRequest, { settingsOn: true, temperature: 72, temperatureUnit: 'F', minTemp: 60, maxTemp: 85, tempInterval: 1, acOperations: [] });
-assert.equal((await settings).ok, true);
+const climate = await settings;
+assert.equal(climate.ok, true);
+
+// A read started before the car accepted a change can finish after the write
+const staleClimate = answer('climate', [car.vin, car, 1, at + 1], store, storage, null);
+const slowRead = await nextRequest();
+const changeClimate = async (): Promise<Result<'setClimate'>> =>
+  answer('setClimate', [car, climate.raw, false, 68, false, false, at + 2], store, storage, null);
+const change = changeClimate();
+const update = await nextRequest();
+lane(update, false, '/climate-settings', 'PUT');
+respond(update, {});
+const accepted = await change;
+assert.equal(accepted.ok, true);
+respond(slowRead, JSON.parse(climate.raw));
+await staleClimate;
+assert.deepEqual((await answer('savedVehicle', [], store, storage, null)).climate, accepted);
 
 const feedback: string[] = [];
 const native: NativeModule = {
@@ -249,6 +272,8 @@ assert.equal((await queuedTires).tires[0].value, 33);
 assert.equal((await failedTires).tires[0].value, 34);
 assert.equal(savedPressure(), 34);
 
+const lateChange = changeClimate();
+const lateClimateRequest = await nextRequest();
 const signOutGate = pauseGarageWrite();
 const readDuringSignOut = answer('garage', [true, 6, at + 5], store, storage, null);
 respond(await nextRequest(), cars('Signing out'));
@@ -257,6 +282,8 @@ const signOut = answer('signOut', [at + 5], store, storage, null);
 await nextTurn();
 signOutGate.released.resolve();
 await Promise.all([readDuringSignOut, signOut]);
+respond(lateClimateRequest, {});
+assert.equal((await lateChange).ok, false);
 assert.equal(savedName(), null);
 assert.equal(database.query<{ count: bigint }, []>('SELECT COUNT(*) AS count FROM readings').get()?.count, 0n);
 assert.equal(await signedIn(), false);
