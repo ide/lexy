@@ -10,3 +10,10 @@ export const answer: Answer = (name, args, store, storage, module) => {
   installServices(store, storage, module);
   return sources[name](...args);
 };
+
+type SessionHistory = Omit<Result<'sessionLog'>, 'records'> & { events: { at: number; kind: string; detail: string }[] };
+
+export async function readLog(args: Args<'sessionLog'>, store: Store, storage: Storage): Promise<SessionHistory> {
+  const { records, ...summary } = await answer('sessionLog', args, store, storage, null);
+  return { ...summary, events: JSON.parse(records) };
+}

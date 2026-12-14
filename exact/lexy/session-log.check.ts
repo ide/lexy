@@ -15,12 +15,12 @@ const gate = gateway();
 const realm = lexusRealm(gate.answer);
 globalThis.fetch = realm.fetch as typeof fetch;
 
-const { answer } = await import('./check-sources.ts');
+const { answer, readLog } = await import('./check-sources.ts');
 const { storage, database } = memoryStorage();
 const store = memoryStore();
 const now = 1_790_900_000_000;
 type Log = { ok: boolean; signedInAt: number; refreshes: number; lastRefreshAt: number; events: { at: number; kind: string; detail: string }[] };
-const log = (): Promise<Log> => answer('sessionLog', [300, 1], store, storage, null) as Promise<Log>;
+const log = (): Promise<Log> => readLog([300, 1], store, storage);
 const DIAGNOSTICS = ['vehicle state', 'performance data'];
 const sessionEvents = (l: Log): string[] => l.events.filter(e => !DIAGNOSTICS.includes(e.kind)).map(e => `${e.at} ${e.kind}: ${e.detail}`);
 const kinds = (l: Log): string[] => l.events.map(e => e.kind);
@@ -35,7 +35,7 @@ const logged = async (n: number, kind?: string, detail?: string): Promise<Log> =
   throw new Error(`the session log never held ${kind ?? `${n} events`}: ${kinds(await log()).slice(0, 12).join(', ')}`);
 };
 const session = async (): Promise<boolean> => (await answer('session', [now], store, storage, null)).signedIn;
-const garage = (rev: number): Promise<unknown> => answer('garage', [true, rev, now], store, storage, null);
+const garage = async (rev: number): Promise<unknown> => answer('garage', [true, rev, now], store, storage, null);
 
 // 1. A launch with nothing saved logs a lost session once.
 assert.equal(await session(), false);

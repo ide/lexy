@@ -298,7 +298,7 @@ final class Presentation {
 }
 
 @MainActor
-private final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
+final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
     var report = ""
     lazy var interaction = UIEditMenuInteraction(delegate: self)
     lazy var press = UILongPressGestureRecognizer(target: self, action: #selector(show))

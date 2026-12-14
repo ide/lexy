@@ -858,7 +858,7 @@ function logEvent(event: OAuthEvent): void {
 }
 
 async function sessionLog(limit: number): Promise<Result<'sessionLog'>> {
-  const empty = { ok: false, signedInAt: 0, refreshes: 0, lastRefreshAt: 0, events: [] };
+  const empty = { ok: false, signedInAt: 0, refreshes: 0, lastRefreshAt: 0, records: '[]' };
   if (limit <= 0) return empty;
   try {
     // Read after the events already logged have landed
@@ -874,7 +874,7 @@ async function sessionLog(limit: number): Promise<Result<'sessionLog'>> {
       signedInAt: events.find(e => e.kind === 'signed in')?.at ?? 0,
       refreshes: refreshes.length,
       lastRefreshAt: refreshes[0]?.at ?? 0,
-      events,
+      records: JSON.stringify(events),
     };
   } catch {
     return empty;

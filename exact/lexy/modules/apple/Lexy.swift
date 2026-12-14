@@ -9,7 +9,7 @@ import UIKit
 final class LexyModule: ExactModule {
     override class func location(for url: URL) -> String {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = parts.scheme?.lowercased(), ["lexy", "lexy-exact3"].contains(scheme),
+              parts.scheme?.lowercased() == "lexy",
               parts.user == nil, parts.password == nil, parts.port == nil,
               parts.path.isEmpty || parts.path == "/" else { return super.location(for: url) }
         let enabled = parts.queryItems?.contains { $0.name == "developer" && ($0.value == "1" || $0.value == "on") } == true
@@ -39,6 +39,7 @@ final class LexyModule: ExactModule {
     override class var views: [String: ExactNativeFactory] {
         [
             "lexy-page": ExactNativeFactory(for: LexyModule.self) { _, _, events in PageEvents(events: events) },
+            "lexy-list": ExactNativeFactory(for: LexyModule.self) { _, props, events in SettingsList(props: props, events: events) },
             "lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) },
             "lexy-mark": ExactNativeFactory(for: LexyModule.self) { _, _, events in LexyMark(events: events) },
         ]

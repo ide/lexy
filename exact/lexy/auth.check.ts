@@ -46,7 +46,7 @@ globalThis.fetch = (async (url: string | URL | Request, init: RequestInit = {}):
   assert.equal(init.exactTimeout, token ? 60_000 : 15000, 'identity exchanges bound headers and body');
   return instead(String(url), init) ?? realm.fetch(url, init);
 }) as typeof fetch;
-const { answer } = await import('./check-sources');
+const { answer, readLog } = await import('./check-sources');
 
 const started = await answer('authStart', [1, ''], store, storage, null);
 assert(started.ok && started.attempt === 1);
@@ -133,7 +133,7 @@ instead = (): null => null;
 assert.equal(store.get('lexy.lexus'), saved);
 // The Login Flow preview's tree: a name, a password, a code. It signs in on a store of its own, so it keeps no
 // session and logs nothing.
-const logged = async (): Promise<number> => ((await answer('sessionLog', [200, 1], store, storage, null)) as { events: unknown[] }).events.length;
+const logged = async (): Promise<number> => (await readLog([200, 1], store, storage)).events.length;
 const loggedBefore = await logged();
 const step = (n: { raw: string }, type: string, value: string) => answer('authAnswer', [7, 'success-single', n.raw, type, value], store, storage, null);
 const previewed = await step(await step(await step(await answer('authStart', [7, 'success-single'], store, storage, null), 'NameCallback', 'driver@example.com'), 'PasswordCallback', 'pw'), 'TextInputCallback', '123456');

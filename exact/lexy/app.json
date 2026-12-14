@@ -48,6 +48,7 @@
     "body-glide": ["ios"]
   },
   "modules": [
+    "lexy-list",
     "lexy-map",
     "lexy-mark",
     "lexy-page"

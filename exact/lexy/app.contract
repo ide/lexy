@@ -59,7 +59,7 @@ routes nav:
     authCode "/sign-in/code"
     map "/map" modal detents="large,medium"
   tab specs "/specs"
-  // LexyModule maps `lexy-exact3://developer` to the same query as the web link
+  // LexyModule maps `lexy://developer` to the same query as the web link
   tab settings "/settings":
     rename "/settings/name"
     updates "/settings/updates"
@@ -1215,7 +1215,7 @@ component Lexy:
         for t in nav.tabs key=t.name:
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
             for e in t.stack key=e.id:
-              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? (restoring ? "" : "sign-in-scroll") : (e.name == "map" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+              column navigationKey=`${e.id}` data-screen=e.name navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? (restoring ? "" : "sign-in-scroll") : (e.name == "map" || e.name == "settings" || e.name == "dataState" || e.name == "eas" || e.name == "session" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
                 if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
@@ -1385,7 +1385,6 @@ component Lexy:
                   if e.name == "settings":
                     SettingsScreen(
                       developer=developer.on,
-                      developerOrigin=developer.origin,
                       developerPlace=developerPlace,
                       setDeveloper=setDeveloper,
                       openDevTool=openDevTool,
@@ -1401,8 +1400,7 @@ component Lexy:
                       chooseMaps=chooseMaps,
                       signOut=signOut,
                       signingOut=pending(left),
-                      book=book,
-                      entry=e.id
+                      book=book
                     )
                   if e.name == "updates":
                     UpdatesScreen(

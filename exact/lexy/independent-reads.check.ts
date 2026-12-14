@@ -13,7 +13,7 @@ const realm = lexusRealm((url: string, init: RequestInit): Promise<Response> => 
   requested?.();
 }));
 globalThis.fetch = realm.fetch as typeof fetch;
-const { answer } = await import('./check-sources');
+const { answer, readLog } = await import('./check-sources');
 
 async function nextRequest(): Promise<Request> {
   if (pending.length === 0) {
@@ -257,10 +257,10 @@ await late;
 assert.equal(savedName(), null);
 // A sign-in after the sign-outs logs the time it happened, once the package has made its token's print
 await signIn();
-let logged = await answer('sessionLog', [200, 0], store, storage, null);
+let logged = await readLog([200, 0], store, storage);
 for (let i = 0; i < 100 && logged.events[0]?.kind !== 'signed in'; i++) {
   await new Promise(done => setTimeout(done, 10));
-  logged = await answer('sessionLog', [200, 0], store, storage, null);
+  logged = await readLog([200, 0], store, storage);
 }
 assert(logged.events[0]?.kind === 'signed in' && Number.isFinite(logged.events[0].at) && logged.events[0].at > 0, JSON.stringify(logged.events.slice(0, 2)));
 assert.equal(pending.length, 0);

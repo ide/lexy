@@ -20,9 +20,11 @@ bun exact.mjs device
 
 The checks build the Contract plan and TypeScript bytecode and exercise sign-in, cookie isolation and HTTP handling with synthetic responses. On macOS, `bun exact.mjs check` also opens the same database through a system directory and its alias, then checks that SQLite refuses a symlink at the database file. Both builds use the core product so the simulator exercises the same compiled links and color resolution as the device. The simulator build prints a signed bundle path. The device build prints an unsigned bundle path. Both builds compile the app icon and the light and dark launch colors. The local archive step signs the bundle with the Lexy ad hoc provisioning profile.
 
-On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy-exact3://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
+On a dedicated simulator, install the simulator bundle with `xcrun simctl install <UDID> <bundle>`. Launch with `xcrun simctl launch <UDID> org.exact.skeleton.lexy-core.release`, then run `xcrun simctl openurl <UDID> lexy://developer` and select “Try Demo”. Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status and release after overscrolling. The footer should settle above the bottom edge and show relative times.
 
 UIKit draws the launch background. The compiled Exact3 plan and bytecode contain no personal dashboard snapshot. Lexy restores the local session, selects the account’s car and reads each cached answer by VIN and kind. Keep `cacheVersion` stable for additive fields. The reader accepts unversioned rows with the required fields and ignores unknown versions or invalid answers until a refresh replaces them. SQLite’s `user_version` tracks the database schema separately.
+
+To check tab transitions, record the light-mode demo in portrait on an iPhone 18 Pro with `xcrun simctl io "$UDID" recordVideo tabs.mp4`. Start on Status, visit Specs, Settings, Status, Settings, Specs, Status, then Settings. Stop recording and run `node ../experiments/TabFrames.mjs tabs.mp4` with ffmpeg installed. The check looks for frames with no dark pixels between the bars. Watch the video as well to check for stale content or incorrect tab selection.
 
 To check Status geometry, use the stopped demo vehicle in light mode. Select Loading in Developer Tools → Data State and return to the top of Status for the screenshot. Switch back to Live and return to the same position for the accessibility tree. Repeat on the phone and across Duo postures, including both rotation directions. The loading controls are inert, so the check compares their rendered edges with the live controls’ accessibility frames.
 
@@ -41,6 +43,12 @@ directory=$(mktemp -d)
 axe describe-ui --udid "$UDID" > "$directory/settings.json"
 axe screenshot --udid "$UDID" --output "$directory/settings.png"
 xcrun swift ../experiments/SettingsCorners.swift "$directory/settings.json" "$directory/settings.png"
+```
+
+To compare pressed separators on iPhone, capture the Data State row in Settings and a middle row of a plain UIKit `UITableView(style: .insetGrouped)` on the same runtime. Use matching appearances and left-to-right portrait layouts. Both rows need visible inset separators above and below. Save each capture as `<prefix>.json` (AXe), `<prefix>.png` (at rest) and `<prefix>-held.png` (during the press, without scrolling). Compare both light and dark appearances. The reference row’s accessibility identifier is the second argument after `--highlight`.
+
+```sh
+xcrun swift ../experiments/SettingsCorners.swift --highlight "$directory/uikit" "$referenceRowID" "$directory/lexy"
 ```
 
 Exercise Vehicle Name, the signed-out screen and the Login Flow preview with the software keyboard visible. Type a draft name before folding. In each form capture the same edit with AXe when flat, in book mode, folded and on a tabletop. Include a direct flat-to-folded transition. After the keyboard settles, Save, Sign In and Verify must be fully visible. Use synthetic data and keep the captures local.

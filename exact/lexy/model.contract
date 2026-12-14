@@ -228,7 +228,7 @@ type Address = {
 }
 
 // Whether this device (on the web, this browser) shows Developer Tools and
-// Try Demo: on after a `lexy-exact3://developer` link, off from Developer Tools' own
+// Try Demo: on after a `lexy://developer` link, off from Developer Tools' own
 // switch.
 type DeveloperMode = {
   on: bool,
