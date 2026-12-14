@@ -47,12 +47,15 @@ if (relaunch) {
 }
 
 // 1. The demo's sign-in: any email and password, under the demo's own key.
-await answer('useDemo', [true], store, storage, null);
-const started = await answer('authStart', [1, ''], store, storage, null);
-const named = await answer('authAnswer', [1, '', started.raw, 'NameCallback', 'driver@example.com'], store, storage, null);
-const passed = await answer('authAnswer', [1, '', named.raw, 'PasswordCallback', 'any password'], store, storage, null);
-const finished = await answer('authFinish', [1, '', at], store, storage, null);
-assert(finished.ok, finished.error);
+async function signIn(attempt: number, time: number): Promise<void> {
+  await answer('useDemo', [true], store, storage, null);
+  const started = await answer('authStart', [attempt, ''], store, storage, null);
+  const named = await answer('authAnswer', [attempt, '', started.raw, 'NameCallback', 'driver@example.com'], store, storage, null);
+  const passed = await answer('authAnswer', [attempt, '', named.raw, 'PasswordCallback', 'any password'], store, storage, null);
+  const finished = await answer('authFinish', [attempt, '', time], store, storage, null);
+  assert(finished.ok, finished.error);
+}
+await signIn(1, at);
 const session = await answer('session', [at], store, storage, null);
 assert.deepEqual([session.signedIn, session.demo], [true, true]);
 assert.equal(session.expiresAt, at + 3600_000, 'the token reply\'s Date is the demo car\'s clock');
@@ -98,10 +101,28 @@ assert.equal(relaunched.exitCode, 0, relaunched.stderr.toString());
 console.log('4 a relaunch reads with the kept access token until it expires, then refreshes it once');
 
 // 5. Sign-out forgets the demo's session and leaves demo mode, and nothing the demo did left the app.
+const changed = await answer('rename', [first.car, 'Previous name', at + 3_750_000], store, storage, null);
+assert.equal(changed.ok, true);
+const renamed = await answer('garage', [true, 2, at + 3_751_000], store, storage, null);
+assert.equal(renamed.car.nickName, 'Previous name');
+await answer('status', [first.car.vin, first.car, 1, at + 3_752_000], store, storage, null);
+assert.equal((await answer('savedVehicle', [], store, storage, null)).status.ok, true);
 await answer('signOut', [at + 3_800_000], store, storage, null);
 const out = await answer('session', [at + 3_800_000], store, storage, null);
 assert.deepEqual([out.signedIn, out.demo], [false, false]);
 assert.equal(store.get('lexy.demo.session'), null);
+for (const table of ['cars', 'readings', 'closures']) {
+  assert.equal(database.query(`SELECT 1 FROM ${table} LIMIT 1`).get(), null, table);
+}
+
+// The next sign-in has the same demo account and VIN. Neither the stored
+// snapshot nor the simulated vehicle may supply the previous name.
+await signIn(2, at + 3_801_000);
+const empty = await answer('savedVehicle', [], store, storage, null);
+assert.equal(empty.garage.car.vin, '');
+assert.equal(empty.status.ok, false);
+const next = await answer('garage', [true, 3, at + 3_802_000], store, storage, null);
+assert.equal(next.car.nickName, first.car.nickName);
 assert.deepEqual(sent, [], 'no source request left the app');
 console.log('5 sign-out forgets the demo session and leaves demo mode, and no source request left the app');
 

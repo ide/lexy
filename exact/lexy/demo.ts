@@ -35,7 +35,8 @@ type Car = {
   reportedAt: number;
 };
 
-export const car: Car = { locked: true, trunkOpen: false, engineSince: 0, nickName: 'Demo Vehicle', pending: [], reportedAt: 0 };
+const newCar = (): Car => ({ locked: true, trunkOpen: false, engineSince: 0, nickName: 'Demo Vehicle', pending: [], reportedAt: 0 });
+export const car = newCar();
 
 function settle(at: number) {
   const due = car.pending.filter(p => p.at + ACT_AFTER_MS <= at);
@@ -228,13 +229,13 @@ const spec = {
   },
 };
 
-const climate = {
+const newClimate = (): Record<string, unknown> => ({
   settingsOn: true, temperature: 72, temperatureUnit: 'F', minTemp: 65, maxTemp: 85, tempInterval: 1,
   acOperations: [{ categoryName: 'defrost', categoryDisplayName: 'Defrost', available: true, acParameters: [
     { name: 'frontDefrost', displayName: 'Front Defrost', iconUrl: null, available: true, enabled: false },
     { name: 'rearDefrost', displayName: 'Rear Defrost', iconUrl: null, available: true, enabled: false },
   ] }],
-} as Record<string, unknown>;
+});
 
 const subscriptions = {
   payload: {
@@ -253,7 +254,16 @@ export type Wait = (ms: number) => Promise<void>;
 // error paths and the state it restores can be tried. Reads still answer.
 // `tokens`: the origin of demo-tokens.ts, which a launch at
 // `/settings?developer=on&demoTokens=<origin>` names; "" answers refreshes here.
-export const demoServer = { readAt: -1, paths: [] as string[], failing: false, tokens: '', climate, spent: [] as string[] };
+export const demoServer = { readAt: -1, paths: [] as string[], failing: false, tokens: '', climate: newClimate(), spent: [] as string[] };
+
+export function resetDemoVehicle(): void {
+  Object.assign(car, newCar());
+  demoServer.climate = newClimate();
+  demoServer.failing = false;
+  demoServer.readAt = -1;
+  demoServer.paths = [];
+}
+
 const failure = () => reply(500, { message: 'The demo server is simulating an error.' });
 
 // Lexus rotates refresh tokens (docs/authentication.md): a refresh spends the

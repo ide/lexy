@@ -167,6 +167,7 @@ component Lexy:
   // A single action spans a chain of requests. Each mutation stops reporting
   // pending before its completion handler starts the next request.
   state authAction = ""
+  derive demoCredentials = account.demo && previewScenario == "" && password == ""
   derive canVerify = nodeRaw != "" && challengeStep == "otp"
   // A sign-out still landing counts: the package forgets the session before its revocation lands, and a sign-in
   // begun meanwhile would be reset by afterSignOut
@@ -604,7 +605,7 @@ component Lexy:
       restartSignIn("resend")
   action restartSignIn(stage: string):
     if challengeStep == "otp":
-      if email.trim() == "" || (password == "" && !(account.demo && previewScenario == "")):
+      if !demoCredentials && (email.trim() == "" || password == ""):
         startOver()
         signError = "Enter your email and password again to request a new code."
       else:
@@ -677,10 +678,10 @@ component Lexy:
       signControl = ""
       authAction = "credentials"
       send demo = useDemo(true)
-  // The demo's password goes straight to the tree, never into the field,
-  // so iOS doesn't offer to save a made-up one.
+  // Send demo credentials directly to the challenge. They must never
+  // appear in the fields or become candidates for Password AutoFill.
   action afterDemo:
-    email = "driver@example.com"
+    email = ""
     password = ""
     send started = authStart(authAttempt, previewScenario)
   action signInFailed(status: number):
@@ -697,7 +698,7 @@ component Lexy:
       some(n):
         if n.attempt == authAttempt && challengeActive:
           if n.ok && stepOf(n.done, n.types, n.asksCode) == "username":
-            send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", email.trim())
+            send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", (demoCredentials ? "driver@example.com" : email.trim()))
           else:
             signInFailed(n.status)
       none:
@@ -707,7 +708,7 @@ component Lexy:
       some(n):
         if n.attempt == authAttempt && challengeActive:
           if n.ok && stepOf(n.done, n.types, n.asksCode) == "password":
-            send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (password == "" && account.demo && previewScenario == "" ? "demo" : password))
+            send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (demoCredentials ? "demo" : password))
           else:
             signInFailed(n.ok && any(n.types, "TextOutputCallback") ? 401 : n.status)
       none:
@@ -878,6 +879,7 @@ component Lexy:
     // A session that ended before this one was signed in to and out of says nothing now
     sessionNoticeSeen = true
     entering = false
+    demoFailing = false
     climateWritten = none
     launchVIN = ""
     primeOnSignIn = false

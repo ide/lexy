@@ -3,7 +3,7 @@
 import { oauth, restoreRetries, retryState, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import { requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
-import { car as demoCar, demoFetch, demoServer, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
+import { car as demoCar, demoFetch, demoServer, resetDemoVehicle, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 
 declare const process: { env: { NODE_ENV: string } };
 
@@ -824,7 +824,8 @@ async function choose(key: string, value: string) {
   await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', [key, value]));
 }
 
-async function forgetStored() {
+async function forgetStored(): Promise<void> {
+  resetDemoVehicle();
   snapshot = undefined;
   generation++;
   latestReads.clear();
