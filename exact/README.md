@@ -34,6 +34,8 @@ To check control availability, use only the stopped, locked demo vehicle. Captur
 node ../experiments/StatusControls.mjs off.json on.json unlock-sending.json unlock-waiting.json unlocked.json start-sending.json start-waiting.json started.json
 ```
 
+To check synchronization, start the demo engine and confirm Lock while “Starting” is still visible. “Locking” should join the same rhythm within 200 ms. As each command settles, only its own label should return to full opacity. Repeat while switching tabs, then with Reduce Motion enabled. Both pending words should remain legible and still with Reduce Motion on.
+
 To check command colors on an unfolded Duo, keep the entire demo control grid visible. Capture the idle accessibility tree, then open the Unlock confirmation. Record from the confirmation through the “Unlocked” reading with the scroll position fixed. Repeat for Lock and Start. The frame check distinguishes a tinted symbol from a tint covering the tile.
 
 ```sh

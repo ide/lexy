@@ -5,7 +5,7 @@ final class Presentation {
     private var states: [ObjectIdentifier: [String: String]] = [:]
     private var cleanup: [ObjectIdentifier: () -> Void] = [:]
     private let failures = FailureQueue()
-    private let start = CACurrentMediaTime()
+    private let activity = ActivityPulse()
     private let context: ExactModuleContext
     private var dates: [ObjectIdentifier: RelativeText] = [:]
 
@@ -252,7 +252,9 @@ final class Presentation {
             }
             button.configuration = configuration
         case "presentation", "body-glide", "reflow":
-            if data["pulse"] != old?["pulse"] { pulse(view.layer, data["pulse"] ?? "") }
+            let pulse = data["pulse"] ?? ""
+            let minimum: Float? = pulse.isEmpty ? nil : (pulse == "climateWriting" ? 0.6 : 0.4)
+            activity.set(view.layer, minimum: minimum)
         case "banner":
             guard old == nil else { return }
             let fade = CABasicAnimation(keyPath: "opacity")
@@ -298,21 +300,6 @@ final class Presentation {
         layer.add(animation, forKey: key)
     }
 
-    private func pulse(_ layer: CALayer, _ name: String) {
-        layer.removeAnimation(forKey: "lexy.pulse")
-        guard !name.isEmpty else { return }
-        let climate = name == "climateWriting"
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = climate ? 1 : 0.4
-        fade.toValue = climate ? 0.6 : 1
-        fade.duration = climate ? 0.9 : 0.8
-        fade.autoreverses = true
-        fade.repeatCount = .infinity
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        if !climate { fade.beginTime = layer.convertTime(start, from: nil) }
-        layer.add(fade, forKey: "lexy.pulse")
-    }
-
     func frame(_ name: String, _ view: UIView, _ previous: CGRect) {
         guard previous.width > 0, previous.width == view.frame.width,
               !UIAccessibility.isReduceMotionEnabled else { return }
@@ -340,7 +327,9 @@ final class Presentation {
 
     func end(_ name: String, _ view: UIView) {
         let key = ObjectIdentifier(view)
-        states[key] = nil
+        if let pulse = states.removeValue(forKey: key)?["pulse"], !pulse.isEmpty {
+            activity.remove(view.layer)
+        }
         dates[key] = nil
         cleanup.removeValue(forKey: key)?()
         if name == "route-clock" { failures.clear() }

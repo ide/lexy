@@ -760,7 +760,7 @@ component StatusScreen:
                         class=SmallBold height="1lh"
                         border-radius=6
                         background-color="-exact-tertiary-fill"
-                        hatch="presentation" data-pulse="pending"
+                        hatch="presentation" data-pulse=(!noReadings && online ? "pending" : "")
                     if !loading:
                       text "Unavailable" testId="fuel-unavailable"
                         class=SmallBold
