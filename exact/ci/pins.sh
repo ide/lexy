@@ -1,3 +1,3 @@
 EXACT_REPO=https://github.com/expo/exact3
-EXACT_COMMIT=b7ceeadd39a54fc942fc6be20c42987abf2f7ba1
+EXACT_COMMIT=38c89a91afe19c73a979a8a0068d615d1243ffbb
 BUN_VERSION=1.4.2

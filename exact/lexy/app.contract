@@ -92,6 +92,7 @@ component Lexy:
     after(1000, allowOffline)
   resource viewport = exactViewport() as shape Viewport
   derive fold = foldOf(viewport)
+  derive book = fold == "across" && viewport.devicePosture == "folded"
   derive wide = viewport.width >= 700 || fold == "across"
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
@@ -1316,7 +1317,7 @@ component Lexy:
                       openMap=openMap,
                       toggleMore=toggleMore,
                       wide=wide,
-                      fold=fold,
+                      book=book,
                       toggleClosures=toggleClosures,
                       setClimateOn=setClimateOn,
                       setTemperature=setTemperature,
@@ -1360,7 +1361,7 @@ component Lexy:
                       online=shownOnline,
                       manage=manageSubscriptions,
                       wide=wide,
-                      fold=fold,
+                      book=book,
                       signOut=signOut,
                       signingOut=pending(left),
                       entry=e.id

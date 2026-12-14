@@ -18,6 +18,7 @@ type Viewport = {
   displayMode: string,
   prefersReducedMotion: bool,
   width: number,
+  devicePosture: string,
   horizontalViewportSegments: number,
   verticalViewportSegments: number,
 }
@@ -25,9 +26,11 @@ type Viewport = {
 // Distinguish side-by-side segments ("across") from stacked segments ("down")
 fn foldOf(v: Viewport) -> string = v.horizontalViewportSegments == 2 ? "across" : (v.verticalViewportSegments == 2 ? "down" : "")
 
-// Span both tracks for the trailing pane on a book fold so its margin is
-// relative to the content edge. Keep both panes 16 points clear of the hinge.
-fn leadingSegmentWidth(fold: string) -> string = fold == "across" ? "calc(env(viewport-segment-width 0 0) - env(-exact-layout-margins-inset-left) - 16px)" : "auto"
+// UIKit includes both hinge margins in the division. Segment coordinates start at
+// the window edge, while the grid starts at SafeScroll's leading margin.
+fn leadingSegmentWidth(book: bool) -> string = book ? "calc(env(viewport-segment-width 0 0) - env(-exact-layout-margins-inset-left))" : "auto"
+fn trailingSegmentStart(book: bool) -> string = book ? "calc(env(viewport-segment-left 1 0) - env(-exact-layout-margins-inset-left))" : "0px"
+
 // Place a box at a SafeScroll's content edge on the trailing segment of a book
 // fold, or start it on the lower segment of a laptop fold, 16 points clear of
 // the hinge
@@ -464,6 +467,10 @@ style SafeScroll:
   box-sizing="border-box"
   padding-left="env(-exact-layout-margins-inset-left)"
   padding-right="env(-exact-layout-margins-inset-right)"
+
+style VehicleGrid:
+  display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)"
+  gap=16
 
 // Card rounds the background. Groups with full-width row backgrounds also
 // clip their contents to the group's bounds.

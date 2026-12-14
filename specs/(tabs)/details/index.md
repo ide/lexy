@@ -85,9 +85,9 @@ pull-refresh.
 
 - Exact draws the capability icons in the accent's red as a colour of their own, which stays red behind a sheet or an alert: they say what the car can do and are not controls.
 
-- Exact renders the vehicle rows during first load, with neutral bars in place of values. Loading uses the same row and pane layout as the loaded screen. Specification values and connected services also show placeholders while their first requests are pending; cached values stay visible during refreshes. Offline placeholders remain still.
+- While the first requests are pending, Exact reserves one line of the value’s text style in each vehicle row. Connected Services reserves three two-line rows and space for the subscription button. The card fits the actual service count and any wrapped text when data arrives. Cached values stay visible during refreshes. Offline placeholders remain still.
 
-- The Exact app uses two columns on wide displays: vehicle details first, capabilities and connected services second. A book fold places each column in its own segment, clear of the hinge.
+- On wide displays, Exact puts vehicle details in the leading column and capabilities and connected services in the trailing column. The columns scroll together within UIKit’s layout margins. On a flat display they share the width equally, with the same spacing between columns as between rows. In book mode each column fills its panel up to the edge of UIKit’s reserved hinge area, which includes the inner margins. On the inner display the columns animate between flat and book layouts unless Reduce Motion is on.
 
 - While its Try again or Check again is out, Exact keeps the full-screen failed-load or no-vehicle state on screen with the button disabled until the answer lands, rather than swapping in the loading layout for the length of the request.
 
