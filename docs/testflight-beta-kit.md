@@ -6,12 +6,12 @@ Copy-paste materials for App Store Connect (**TestFlight → Test Information**,
 
 ## 1. TestFlight → Test Information
 
-### Subtitle (29 / 30 chars)
-- `Fast App for Toyota and Lexus`
+### Subtitle / Tagline
+- **App Store Subtitle (30 / 30 chars):** `Fast App for Your Toyota/Lexus`
 
 ### Beta App Description (public TestFlight page)
 
-> Lexy is a fast, native iOS companion for checking your Toyota or Lexus vehicle’s status and sending remote commands using your existing Connected Services account.
+> Fast app for your Toyota and Lexus — check your vehicle’s status and send remote commands using your existing Connected Services account.
 >
 > **What you can do in this beta:**
 > - View fuel level, driving range, odometer, tire pressures, and door/window/moonroof/trunk/hood status at a glance
