@@ -19,6 +19,9 @@
     "exact": {
       "autoIncrement": true,
       "distribution": "internal",
+      "env": {
+        "EXACT_BUILD": "1"
+      },
       "ios": {
         "config": "exact.yml",
         "enterpriseProvisioning": "adhoc",
@@ -29,6 +32,9 @@
     "exact-store": {
       "autoIncrement": true,
       "distribution": "store",
+      "env": {
+        "EXACT_BUILD": "1"
+      },
       "ios": {
         "config": "exact.yml",
         "image": "macos-tahoe-26.6-xcode-27.1",
