@@ -51,7 +51,7 @@ Copy-paste materials for App Store Connect (**TestFlight → Test Information**,
 ### Sign-In Required
 - **Checked (Yes)**
 - **Username:** `demo@example.com`
-- **Password:** `lexy-demo-review`
+- **Password:** `demo`
 
 ### Review Notes (paste into App Store Connect)
 
@@ -60,7 +60,7 @@ Copy-paste materials for App Store Connect (**TestFlight → Test Information**,
 > **Demo Account Instructions (no Lexus vehicle or 2FA required):**
 > 1. On the Sign In screen, enter:
 >    - Email: `demo@example.com`
->    - Password: `lexy-demo-review`
+>    - Password: `demo`
 > 2. Tap **Sign In**. This signs into a built-in simulated 2026 Lexus IS 350 F SPORT (no real Lexus servers are contacted, no 2FA code is required, and no developer tools are shown).
 > 3. **Features to test in the demo account:**
 >    - **Status tab:** Vehicle card, fuel/range/odometer, Doors & Closures expandable list, Tire Pressure, Remote Controls (Lock, Unlock, Start/Stop Engine, Trunk, Horn, Lights, Hazards — commands settle after ~3 seconds), Remote Climate & Defrost controls, and **Last Parked** map sheet (tap to open interactive map and directions hand-off).

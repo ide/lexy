@@ -87,7 +87,7 @@ const nodes = {
 };
 
 const REVIEW_DEMO_EMAIL = 'demo@example.com';
-const REVIEW_DEMO_PASSWORD = 'lexy-demo-review';
+const REVIEW_DEMO_PASSWORD = 'demo';
 
 function authenticate(posted: Record<string, any>): Response {
   const answer = posted.callbacks?.[0]?.input?.[0]?.value;

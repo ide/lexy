@@ -136,7 +136,7 @@ assert.equal(revBad.ok, false);
 assert.equal(revBad.status, 401);
 const revStart2 = await answer('authStart', [4, ''], store, storage, null);
 const revName2 = await answer('authAnswer', [4, '', revStart2.raw, 'NameCallback', 'DEMO@EXAMPLE.COM'], store, storage, null);
-const revOk = await answer('authAnswer', [4, '', revName2.raw, 'PasswordCallback', 'lexy-demo-review'], store, storage, null);
+const revOk = await answer('authAnswer', [4, '', revName2.raw, 'PasswordCallback', 'demo'], store, storage, null);
 assert.equal(revOk.ok, true);
 assert.equal(revOk.done, true);
 const revDone = await answer('authFinish', [4, '', at + 3_860_000], store, storage, null);
