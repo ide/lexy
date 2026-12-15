@@ -220,6 +220,10 @@ prepare() {
   if has_cached_tools; then
     save_tools=$(install_exact_tools)
     wait "$rust_pid" || rust_status=$?
+    if [ "$rust_status" -eq 0 ] && [ ! -d "${CARGO_HOME:-$HOME/.cargo}/git/checkouts" ]; then
+      log "Fetching Cargo dependencies for iOS core"
+      (cd "$EXACT" && cargo fetch --locked --target aarch64-apple-ios >&2) || rust_status=$?
+    fi
     wait "$pnpm_pid" || pnpm_status=$?
   else
     wait "$rust_pid" || rust_status=$?
