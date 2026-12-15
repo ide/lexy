@@ -2,13 +2,13 @@
 
 **Effective date:** December 15, 2026
 
-Lexy is an independent iOS client for checking your vehicle’s status and sending remote commands using your existing Lexus Connected Services account.
+Lexy is an independent iOS client for checking your vehicle’s status and sending remote commands using your existing Toyota or Lexus Connected Services account.
 
 ## 1. Account Credentials & Vehicle Data
 
-- **Direct sign-in:** Your email, password, and two-factor verification code are sent directly from your iPhone to Lexus Connected Services. Lexy never stores your password or verification code and never transmits them to any third-party server.
+- **Direct sign-in:** Your email, password, and two-factor verification code are sent directly from your iPhone to Toyota / Lexus Connected Services. Lexy never stores your password or verification code and never transmits them to any third-party server.
 - **On-device storage:** Session tokens are stored in the iOS Keychain. Cached vehicle readings (fuel/range, odometer, door/window/lock state, tire pressure, climate settings, specifications, subscriptions, and last parked location) are stored locally in an on-device SQLite database so the app opens quickly and works offline. Signing out deletes your session tokens and cached vehicle data from the device.
-- **No vehicle data on our servers:** Lexy does not operate a relay server for your Lexus account and does not collect or store your live vehicle location, VIN, or personal account details.
+- **No vehicle data on our servers:** Lexy does not operate a relay server for your Toyota or Lexus account and does not collect or store your live vehicle location, VIN, or personal account details.
 
 ## 2. Diagnostics & User Feedback
 
@@ -25,7 +25,7 @@ To help diagnose compatibility issues across different vehicle models, trims, mo
 ## 3. No Tracking or Advertising
 
 - Lexy does not display ads, does not include third-party advertising or analytics SDKs, and does not track you across apps or websites (`NSPrivacyTracking = false`).
-- Diagnostics are not linked to your name, email address, or Lexus account.
+- Diagnostics are not linked to your name, email address, or Toyota / Lexus account.
 
 ## 4. Deleting Your Data
 
