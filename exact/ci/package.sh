@@ -8,13 +8,19 @@ id=$3
 version=$4
 build=$5
 ipa=$6
-app="$stage/Payload/Lexy.app"
+product_name="Lexy"
+app="$stage/Payload/${product_name}.app"
 mkdir -p "$stage/Payload"
 ditto "$bundle" "$app"
 plist="$app/Info.plist"
+current_exec=$(plutil -extract CFBundleExecutable raw "$plist")
+if [ "$current_exec" != "$product_name" ] && [ -f "$app/$current_exec" ]; then
+  mv "$app/$current_exec" "$app/$product_name"
+fi
+plutil -replace CFBundleExecutable -string "$product_name" "$plist"
 plutil -replace CFBundleIdentifier -string "$id" "$plist"
 plutil -replace BGTaskSchedulerPermittedIdentifiers -json "[\"$id.refresh\"]" "$plist"
-plutil -replace CFBundleName -string Lexy "$plist"
+plutil -replace CFBundleName -string "$product_name" "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$build" "$plist"
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$plist"
