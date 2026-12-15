@@ -6,7 +6,8 @@ Copy-paste materials for App Store Connect (**TestFlight → Test Information**,
 
 ## 1. TestFlight → Test Information
 
-### Subtitle / Tagline
+### App Name & Subtitle
+- **App Name (26 / 30 chars):** `Lexy for Your Toyota/Lexus`
 - **App Store Subtitle (30 / 30 chars):** `Fast App for Your Toyota/Lexus`
 
 ### Beta App Description (public TestFlight page)
