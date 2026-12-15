@@ -33,7 +33,7 @@ build:
 
     - eas/save_cache:
         name: Save Exact3 host tools cache
-        if: ${ steps.prepare.save_tools == 'true' }
+        if: ${ steps.prepare.outputs.save_tools == 'true' }
         inputs:
           key: ${ steps.keys.tools_key }
           path: exact-cache/tools
@@ -62,7 +62,7 @@ build:
 
     - eas/save_cache:
         name: Save Exact3 iOS archive cache
-        if: ${ steps.archive.save_archive == 'true' }
+        if: ${ steps.archive.outputs.save_archive == 'true' }
         inputs:
           key: ${ steps.keys.archive_key }
           path: exact-cache/archives
