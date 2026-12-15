@@ -86,11 +86,23 @@ const nodes = {
   },
 };
 
+const REVIEW_DEMO_EMAIL = 'demo@example.com';
+const REVIEW_DEMO_PASSWORD = 'lexy-demo-review';
+
 function authenticate(posted: Record<string, any>): Response {
   const answer = posted.callbacks?.[0]?.input?.[0]?.value;
   switch (posted.authId) {
     case 'demo-username':
-      return reply(200, nodes.password);
+      return reply(
+        200,
+        String(answer ?? '').trim().toLowerCase() === REVIEW_DEMO_EMAIL
+          ? { ...nodes.password, authId: 'demo-review-password' }
+          : nodes.password,
+      );
+    case 'demo-review-password':
+      return answer === REVIEW_DEMO_PASSWORD
+        ? reply(200, { tokenId: 'demo-sso-token' })
+        : reply(401, { message: 'The email or password you entered is incorrect.' });
     case 'demo-password':
       return answer === 'wrong'
         ? reply(401, { message: 'The email or password you entered is incorrect.' })

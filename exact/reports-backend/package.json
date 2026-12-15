@@ -1,0 +1,8 @@
+{
+  "name": "lexy-reports",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@expo/snapback6": "0.3.0"
+  }
+}

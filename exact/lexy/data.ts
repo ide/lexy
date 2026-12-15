@@ -4,6 +4,11 @@ import { oauth, restoreRetries, retryState, OAuthError, type OAuthConfig, type O
 import type { NativeModule, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import { requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { car as demoCar, demoFetch, demoServer, resetDemoVehicle, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
+import {
+  boundedJson, buildDiagnosticReport, defaultUserCarOf, fingerprintOf, formatReportPreview,
+  redactAuthNode, redactText, redactUrl, redactValue,
+  type BuiltReport, type DiagnosticContext, type DiagnosticTraceEntry, type EndpointSnapshot,
+} from './diagnostics';
 
 declare const process: { env: { NODE_ENV: string } };
 
@@ -26,6 +31,15 @@ const COMMAND_URL = `${REST}/v1/remote/route/command`;
 const NICKNAME_URL = `${REST}/oneapi/v1/vehicle-association/vehicle`;
 const SUBSCRIPTIONS_URL = `${REST}/oneapi/v3/vehicle-subscriptions`;
 const CLIMATE_URL = `${REST}/v1/remote/route/climate-settings`;
+
+const REPORTS_URL = 'https://lexy-50920011-production-1mhb1n.sbh.expo.app';
+let reportsTransport: Request | null = null;
+export function setReportsTransport(send: Request | null): void {
+  reportsTransport = send;
+}
+let runtimeAppVersion = '';
+let runtimeExactVersion = '';
+let runtimeLaunchAt = 0;
 
 // The OneApp's public, app-wide X-API-KEY (see src/data/lexus-api.ts for why
 // this is not a secret), kept as bytes so secret scanners stay quiet.
@@ -140,7 +154,9 @@ const lexusTransport: Request = (url, init): Promise<Response> => {
 const demoTransport: Request = (url, init) => demoFetch(url, init, latestAt, wait);
 const previewTransport = (scenario: PreviewScenario): Request => (url, init) => previewFetch(scenario, url, init, wait);
 
-const isDemo = (store: Store): boolean => store.get('lexy.demo') === '1';
+const isDemo = (store: Store): boolean => {
+  try { return store.get('lexy.demo') === '1'; } catch { return false; }
+};
 const previewScenario = (preview: string): PreviewScenario | undefined => PREVIEW_SCENARIOS.find(s => s === preview);
 
 // The sign-in tree's transport: the preview's when one is named, else the demo's or Lexus's
@@ -165,18 +181,21 @@ const httpStatus = (code: number): string => (code ? `HTTP ${code}` : 'no HTTP s
 
 class HttpError extends Error {
   declare readonly status: number;
+  declare readonly rawBody: unknown;
 
-  constructor(status: number, text: string) {
+  constructor(status: number, text: string, rawBody?: unknown) {
     super(text);
     this.status = status;
+    this.rawBody = rawBody;
   }
 }
 
 async function readJson(response: Response): Promise<Json> {
-  const body = rec(await response.json().catch(() => null));
+  const raw = await response.json().catch(() => null);
+  const body = rec(raw);
   if (!response.ok) {
     // Lexus's own words when it gives any; otherwise the screen says what failed (failureText)
-    throw new HttpError(response.status, lexusText(body));
+    throw new HttpError(response.status, lexusText(body), raw);
   }
   return body;
 }
@@ -227,7 +246,9 @@ const provider = (store: Store): OAuthProvider => (isDemo(store) ? demoLexus : l
 
 // The signed-in account's guid, which Lexus's business endpoints name in
 // `X-GUID` and the store keys a garage by; "" while signed out.
-const account = (store: Store): string => str(provider(store).claims(store)?.extension_tmsguid);
+const account = (store: Store): string => {
+  try { return str(provider(store).claims(store)?.extension_tmsguid); } catch { return ''; }
+};
 
 // Lexus's DATETIME header: whole epoch milliseconds, as the OneApp's `Date.now()`
 // sends it; `at` is `epochAtZero + performanceNow()`, which has a fraction.
@@ -300,7 +321,11 @@ async function authorized(store: Store, at: number, url: string, init: RequestIn
 }
 
 // `at` is the launch's time, which the log's first entry of a launch keeps.
-async function session(store: Store, at: number): Promise<Result<'session'>> {
+async function session(store: Store, at: number, isLaunch = true): Promise<Result<'session'>> {
+  if (isLaunch && at > 0 && at !== runtimeLaunchAt) {
+    runtimeLaunchAt = at;
+    await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', ['launch-at', String(at)])).catch(() => undefined);
+  }
   // A session an earlier build kept, which this one cannot use: forgotten with its data, as `signOut` does, but not
   // revoked, and logged as a sign-out, not a lost session
   const earlier = store.get('lexy.session') !== null;
@@ -379,12 +404,37 @@ const AUTH_HEADERS = {
 };
 
 async function postNode(store: Store, attempt: number, preview: string, raw = '{}', type = '', value: string | number = ''): Promise<Result<'authStart'>> {
+  const at = latestAt || Date.now();
+  const isLive = !previewScenario(preview) && !isDemo(store);
+  let rawNode: Json | undefined;
   try {
     const body = type ? answered(raw, type, value) : raw;
     const response = await signInTransport(store, preview)(AUTHENTICATE_URL, { method: 'POST', headers: AUTH_HEADERS, body });
-    return decodeNode(attempt, await readJson(response));
+    rawNode = await readJson(response);
+    const decoded = decodeNode(attempt, rawNode);
+    if (isLive) {
+      await recordDiag('auth', true, 200, at, 0, '', rawNode, `step=${type || 'start'} types=${decoded.types.join(',')}`, AUTHENTICATE_URL, 'POST');
+    }
+    return decoded;
   } catch (e) {
-    return { ...failure(e), attempt, raw: '', done: false, types: [], prompts: [], asksCode: false, choices: [] };
+    const fail = failure(e);
+    if (isLive) {
+      const payload = rawNode ?? (e instanceof HttpError ? e.rawBody : undefined);
+      await recordDiag('auth', false, fail.status, at, 0, fail.error, payload, `step=${type || 'start'}`, AUTHENTICATE_URL, 'POST');
+      const isDecode = fail.status === 200;
+      const isUnexpectedAuth = fail.status >= 500 || fail.status === 400 || fail.status === 403 || fail.status === 404 || fail.status === 429;
+      if (isDecode || isUnexpectedAuth) {
+        await maybeAutoReport(store, {
+          at,
+          category: isDecode ? 'decode-error' : 'sign-in',
+          endpoint: 'auth',
+          status: fail.status,
+          error: fail.error,
+          decodeError: isDecode,
+        });
+      }
+    }
+    return { ...fail, attempt, raw: '', done: false, types: [], prompts: [], asksCode: false, choices: [] };
   }
 }
 
@@ -456,7 +506,21 @@ async function finishSignIn(store: Store, attempt: number, preview: string, at: 
       return reply.headers.get('Location') ?? '';
     },
   });
-  return { attempt, ok: result.ok, status: signInStatus(result), error: result.error };
+  const status = signInStatus(result);
+  if (!scenario && !isDemo(store)) {
+    await recordDiag('auth-finish', result.ok, status, at, 0, result.error, { ok: result.ok, code: result.code, status: result.status }, 'oauth-exchange', `${ISSUER}/access_token`, 'POST');
+    if (!result.ok && status !== 0) {
+      await maybeAutoReport(store, {
+        at,
+        category: 'sign-in',
+        endpoint: 'auth-finish',
+        status,
+        error: result.error || result.code,
+        decodeError: status === 200,
+      });
+    }
+  }
+  return { attempt, ok: result.ok, status, error: result.error };
 }
 
 // The status the sign-in screen words a failure by (model.contract
@@ -512,13 +576,17 @@ async function garage(store: Store, at: number): Promise<Result<'garage'>> {
   const owner = account(store);
   if (!owner) return { ok: false, status: 401, error: 'Signed out', car: noCar, carCount: 0, askedMs: at };
   const current = beginRead(`garage:${owner}`);
+  let body: Json | undefined;
   try {
-    const body = await authorized(store, at, DISCOVERY_URL, reading(businessHeaders(owner), true));
+    body = await authorized(store, at, DISCOVERY_URL, reading(businessHeaders(owner), true));
     if (!Array.isArray(body.payload) || body.payload.some(v => str(rec(v).vin) === '')) {
-      throw new Error('Lexus returned an incomplete vehicle list. Try again.');
+      throw new HttpError(200, 'Lexus returned an incomplete vehicle list. Try again.', body);
     }
     const cars = arr(body.payload).map(decodeCar).filter(c => c.vin);
     await saveCars(owner, cars, current);
+    if (!isDemo(store)) {
+      await recordDiag('garage', true, 200, at, 0, '', body, `cars=${cars.length}`, DISCOVERY_URL, 'GET');
+    }
     const first = cars[0];
     if (!first) {
       snapshot = undefined;
@@ -532,8 +600,22 @@ async function garage(store: Store, at: number): Promise<Result<'garage'>> {
     return { ok: true, status: 200, error: '', car: cars[0] ?? noCar, carCount: cars.length, askedMs: at };
   } catch (e) {
     // Not ok, so the screen says it couldn't refresh, over the car it has.
+    const fail = failure(e);
     const kept = await storedGarage(owner);
-    return { ...failure(e), car: kept?.car ?? noCar, carCount: kept?.carCount ?? 0, askedMs: at };
+    if (!isDemo(store)) {
+      const raw = body ?? (e instanceof HttpError ? e.rawBody : undefined);
+      await recordDiag('garage', false, fail.status, at, 0, fail.error, raw, 'garage-read', DISCOVERY_URL, 'GET');
+      await maybeAutoReport(store, {
+        at,
+        category: fail.status === 200 ? 'decode-error' : 'api-error',
+        endpoint: 'garage',
+        status: fail.status,
+        error: fail.error,
+        decodeError: fail.status === 200,
+        car: kept?.car,
+      });
+    }
+    return { ...fail, car: kept?.car ?? noCar, carCount: kept?.carCount ?? 0, askedMs: at };
   }
 }
 
@@ -557,6 +639,10 @@ const SCHEMA: SQLCommand[] = [
   { sql: 'CREATE TABLE IF NOT EXISTS closures (vin TEXT NOT NULL, category TEXT NOT NULL, section TEXT NOT NULL, ord INTEGER NOT NULL, position TEXT, position_at REAL, lock TEXT, lock_at REAL, PRIMARY KEY (vin, category, section))' },
   { sql: 'CREATE TABLE IF NOT EXISTS choices (key TEXT PRIMARY KEY, value TEXT NOT NULL)' },
   { sql: 'CREATE TABLE IF NOT EXISTS session_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL)' },
+  { sql: 'CREATE TABLE IF NOT EXISTS api_snapshots (endpoint TEXT PRIMARY KEY, ok INTEGER NOT NULL, status INTEGER NOT NULL, at REAL NOT NULL, duration_ms INTEGER NOT NULL, error TEXT NOT NULL, payload TEXT NOT NULL, fail_at REAL NOT NULL, fail_status INTEGER NOT NULL, fail_error TEXT NOT NULL, fail_payload TEXT NOT NULL)' },
+  { sql: 'CREATE TABLE IF NOT EXISTS diag_trace (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, kind TEXT NOT NULL, endpoint TEXT NOT NULL, method TEXT NOT NULL, status INTEGER NOT NULL, duration_ms INTEGER NOT NULL, detail TEXT NOT NULL, error TEXT NOT NULL)' },
+  { sql: 'CREATE TABLE IF NOT EXISTS report_outbox (id TEXT PRIMARY KEY, trigger TEXT NOT NULL, fingerprint TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER NOT NULL, next_try_at REAL NOT NULL, created_at REAL NOT NULL)' },
+  { sql: 'CREATE TABLE IF NOT EXISTS report_dedup (fingerprint TEXT PRIMARY KEY, last_sent_at REAL NOT NULL)' },
 ];
 // Bumped as the store is emptied: an answer still in flight then does not
 // write the signed-out account's data back.
@@ -833,6 +919,7 @@ async function forgetStored(): Promise<void> {
     { sql: 'DELETE FROM cars' },
     { sql: 'DELETE FROM readings' },
     { sql: 'DELETE FROM closures' },
+    { sql: 'DELETE FROM api_snapshots' },
   ])).catch(() => undefined);
 }
 
@@ -944,14 +1031,15 @@ const noStatus: Result<'status'> = { ok: false, status: 0, error: '', occurredMs
 async function status(store: Store, car: Car, at: number): Promise<Result<'status'>> {
   const since = generation;
   if (!car.vin) return noStatus;
+  let body: Json | undefined;
   try {
-    const body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
+    body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
     const st = rec(rec(body.payload).status);
     const telemetry = rec(st.telemetry);
     const occurredMs = epochMs(st.occurrenceDate);
     if (occurredMs <= 0 || !Array.isArray(st.vehicleStatus) ||
         ![telemetry.fugage, telemetry.rage, telemetry.odo].every(v => hasReading(rec(v).value))) {
-      throw new Error('Lexus returned an incomplete status snapshot. Try again.');
+      throw new HttpError(200, 'Lexus returned an incomplete status snapshot. Try again.', body);
     }
     const sections = await foldClosures(car.vin, occurredMs, arr(st.vehicleStatus).map(rec).flatMap(category =>
       arr(category.sections).map(rec).map(section => ({
@@ -962,6 +1050,9 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
       })),
     ), since);
     const stale = sections.filter(x => x.category !== 'Trip Details' && x.at > 0 && x.at < occurredMs).map(x => x.at);
+    if (!isDemo(store)) {
+      await recordDiag('status', true, 200, at, 0, '', body, `sections=${sections.length}`, STATUS_URL, 'GET');
+    }
     return await saveReading(car.vin, 'status', {
       ok: true,
       status: 200,
@@ -988,6 +1079,19 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
   } catch (e) {
     const last = await storedReading(car.vin, 'status');
     const { status: code, error } = failure(e);
+    if (!isDemo(store)) {
+      const raw = body ?? (e instanceof HttpError ? e.rawBody : undefined);
+      await recordDiag('status', false, code, at, 0, error, raw, 'status-read', STATUS_URL, 'GET');
+      await maybeAutoReport(store, {
+        at,
+        category: code === 200 ? 'decode-error' : 'api-error',
+        endpoint: 'status',
+        status: code,
+        error,
+        decodeError: code === 200,
+        car,
+      });
+    }
     return { ...(last ?? { ...noStatus, fetchedMs: at }), status: code, error, askedMs: at };
   }
 }
@@ -1064,20 +1168,42 @@ const noTires: Result<'tires'> = { ok: false, status: '', unit: '', tires: [] };
 async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'>> {
   if (!car.vin) return noTires;
   return keepingLast('tires', car.vin, noTires, async () => {
-    const p = await payload(store, car, at, TIRES_URL, true);
-    const pressures = [
-      ['flTirePressure', p.flTirePressure], ['frTirePressure', p.frTirePressure],
-      ['rlTirePressure', p.rlTirePressure], ['rrTirePressure', p.rrTirePressure],
-    ] as const;
-    const reported = pressures.filter(([, value]) => hasReading(rec(value).value));
-    const tires = reported.map(([position, value]) => ({
-      position, value: num(rec(value).value), low: rec(value).displayLowTirePressureWarning === true,
-    }));
-    const status = str(p.tirePressureStatus);
-    if (!status || !tires.length) {
-      throw new Error('Lexus returned incomplete tire pressures. Try refreshing the vehicle.');
+    let p: Json | undefined;
+    try {
+      p = await payload(store, car, at, TIRES_URL, true);
+      const pressures = [
+        ['flTirePressure', p.flTirePressure], ['frTirePressure', p.frTirePressure],
+        ['rlTirePressure', p.rlTirePressure], ['rrTirePressure', p.rrTirePressure],
+      ] as const;
+      const reported = pressures.filter(([, value]) => hasReading(rec(value).value));
+      const tires = reported.map(([position, value]) => ({
+        position, value: num(rec(value).value), low: rec(value).displayLowTirePressureWarning === true,
+      }));
+      const status = str(p.tirePressureStatus);
+      if (!status || !tires.length) {
+        throw new HttpError(200, 'Lexus returned incomplete tire pressures. Try refreshing the vehicle.', p);
+      }
+      if (!isDemo(store)) {
+        await recordDiag('tires', true, 200, at, 0, '', p, `tires=${tires.length}`, TIRES_URL, 'GET');
+      }
+      return { ok: true, status, unit: str(rec(reported[0][1]).unit), tires };
+    } catch (e) {
+      if (!isDemo(store)) {
+        const fail = failure(e);
+        const raw = p ?? (e instanceof HttpError ? e.rawBody : undefined);
+        await recordDiag('tires', false, fail.status, at, 0, fail.error, raw, 'tires-read', TIRES_URL, 'GET');
+        await maybeAutoReport(store, {
+          at,
+          category: fail.status === 200 ? 'decode-error' : 'api-error',
+          endpoint: 'tires',
+          status: fail.status,
+          error: fail.error,
+          decodeError: fail.status === 200,
+          car,
+        });
+      }
+      throw e;
     }
-    return { ok: true, status, unit: str(rec(reported[0][1]).unit), tires };
   });
 }
 
@@ -1086,7 +1212,7 @@ async function tires(store: Store, car: Car, at: number): Promise<Result<'tires'
 function decodeEngine(payload: Json, startedMs: number, fetchedMs: number): Result<'engine'> {
   const status = str(payload.status);
   if (status !== '0' && status !== '1' && status !== '2') {
-    throw new Error('Lexus returned an unknown engine status. Try refreshing the vehicle.');
+    throw new HttpError(200, 'Lexus returned an unknown engine status. Try refreshing the vehicle.', payload);
   }
   return { ok: true, status, startedMs, timer: num(payload.timer), fetchedMs };
 }
@@ -1096,8 +1222,31 @@ const noEngine: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer:
 async function engine(store: Store, car: Car, at: number): Promise<Result<'engine'>> {
   if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return noEngine;
   return keepingLast('engine', car.vin, noEngine, async () => {
-    const p = await payload(store, car, at, ENGINE_URL, true);
-    return decodeEngine(p, epochMs(p.date), at);
+    let p: Json | undefined;
+    try {
+      p = await payload(store, car, at, ENGINE_URL, true);
+      const decoded = decodeEngine(p, epochMs(p.date), at);
+      if (!isDemo(store)) {
+        await recordDiag('engine', true, 200, at, 0, '', p, `status=${decoded.status}`, ENGINE_URL, 'GET');
+      }
+      return decoded;
+    } catch (e) {
+      if (!isDemo(store)) {
+        const fail = failure(e);
+        const raw = p ?? (e instanceof HttpError ? e.rawBody : undefined);
+        await recordDiag('engine', false, fail.status, at, 0, fail.error, raw, 'engine-read', ENGINE_URL, 'GET');
+        await maybeAutoReport(store, {
+          at,
+          category: fail.status === 200 ? 'decode-error' : 'api-error',
+          endpoint: 'engine',
+          status: fail.status,
+          error: fail.error,
+          decodeError: fail.status === 200,
+          car,
+        });
+      }
+      throw e;
+    }
   });
 }
 
@@ -1106,11 +1255,33 @@ const noSpec: Result<'spec'> = { ok: false, items: [] };
 async function spec(store: Store, car: Car, at: number): Promise<Result<'spec'>> {
   if (!car.vin) return noSpec;
   return keepingLast('spec', car.vin, noSpec, async () => {
-    const p = await payload(store, car, at, SPEC_URL, true);
-    const items = [p.vehicleSpecifications, p.additionalDetails].flatMap(section =>
-      arr(rec(section).dataItems).map(rec).map(i => ({ name: str(i.dataName), value: str(i.dataValue) })),
-    );
-    return { ok: true, items };
+    let p: Json | undefined;
+    try {
+      p = await payload(store, car, at, SPEC_URL, true);
+      const items = [p.vehicleSpecifications, p.additionalDetails].flatMap(section =>
+        arr(rec(section).dataItems).map(rec).map(i => ({ name: str(i.dataName), value: str(i.dataValue) })),
+      );
+      if (!isDemo(store)) {
+        await recordDiag('spec', true, 200, at, 0, '', p, `items=${items.length}`, SPEC_URL, 'GET');
+      }
+      return { ok: true, items };
+    } catch (e) {
+      if (!isDemo(store)) {
+        const fail = failure(e);
+        const raw = p ?? (e instanceof HttpError ? e.rawBody : undefined);
+        await recordDiag('spec', false, fail.status, at, 0, fail.error, raw, 'spec-read', SPEC_URL, 'GET');
+        await maybeAutoReport(store, {
+          at,
+          category: 'api-error',
+          endpoint: 'spec',
+          status: fail.status,
+          error: fail.error,
+          decodeError: false,
+          car,
+        });
+      }
+      throw e;
+    }
   });
 }
 
@@ -1139,42 +1310,111 @@ async function services(store: Store, car: Car, at: number): Promise<Result<'ser
     return noServices;
   }
   return keepingLast('services', car.vin, noServices, async () => {
-    const p = rec((await authorized(store, at, SUBSCRIPTIONS_URL, reading(headers, true))).payload);
-    const items = ([['paid', p.paidSubscriptions], ['trial', p.trialSubscriptions], ['complimentary', p.complimentarySubscriptions]] as const).flatMap(([bucket, subscriptions]) =>
-      arr(subscriptions).map(rec).map(sub => ({
-        bucket,
-        name: str(sub.displayProductName) || str(sub.productName),
-        // One title-cased word, as Lexy shows it (vehicle-mapping.ts formatStatus).
-        status: str(sub.status).trim() ? str(sub.status).trim().charAt(0).toUpperCase() + str(sub.status).trim().slice(1).toLowerCase() : 'Unknown',
-        endMs: epochMs(sub.subscriptionEndDate),
-      })),
-    );
-    return { ok: true, items: items.filter(i => i.name) };
+    let p: Json | undefined;
+    try {
+      p = rec((await authorized(store, at, SUBSCRIPTIONS_URL, reading(headers, true))).payload);
+      const items = ([['paid', p.paidSubscriptions], ['trial', p.trialSubscriptions], ['complimentary', p.complimentarySubscriptions]] as const).flatMap(([bucket, subscriptions]) =>
+        arr(subscriptions).map(rec).map(sub => ({
+          bucket,
+          name: str(sub.displayProductName) || str(sub.productName),
+          // One title-cased word, as Lexy shows it (vehicle-mapping.ts formatStatus).
+          status: str(sub.status).trim() ? str(sub.status).trim().charAt(0).toUpperCase() + str(sub.status).trim().slice(1).toLowerCase() : 'Unknown',
+          endMs: epochMs(sub.subscriptionEndDate),
+        })),
+      );
+      if (!isDemo(store)) {
+        await recordDiag('services', true, 200, at, 0, '', p, `items=${items.length}`, SUBSCRIPTIONS_URL, 'GET');
+      }
+      return { ok: true, items: items.filter(i => i.name) };
+    } catch (e) {
+      if (!isDemo(store)) {
+        const fail = failure(e);
+        const raw = p ?? (e instanceof HttpError ? e.rawBody : undefined);
+        await recordDiag('services', false, fail.status, at, 0, fail.error, raw, 'services-read', SUBSCRIPTIONS_URL, 'GET');
+        await maybeAutoReport(store, {
+          at,
+          category: 'api-error',
+          endpoint: 'services',
+          status: fail.status,
+          error: fail.error,
+          decodeError: false,
+          car,
+        });
+      }
+      throw e;
+    }
   });
 }
 
 // --- Writes ----------------------------------------------------------------------
 
 async function command(store: Store, car: Car, name: string, at: number): Promise<Result<'command'>> {
+  let body: Json | undefined;
   try {
-    const body = await authorized(store, at, COMMAND_URL, {
+    body = await authorized(store, at, COMMAND_URL, {
       method: 'POST',
       headers: vehicleHeaders(account(store), car),
       body: JSON.stringify(name === 'buzzer-warning' ? { command: name, autoFixPopup: false, beepCount: 10 } : { command: name, autoFixPopup: false }),
     });
     const returnCode = str(rec(body.payload).returnCode) || str(body.returnCode);
+    if (!isDemo(store)) {
+      const rejected = returnCode !== '' && returnCode !== '000000';
+      await recordDiag('command', !rejected, 200, at, 0, rejected ? `returnCode=${returnCode}` : '', body, `cmd=${name} returnCode=${returnCode || 'none'}`, COMMAND_URL, 'POST');
+      if (rejected) {
+        await maybeAutoReport(store, {
+          at,
+          category: 'command-error',
+          endpoint: `command:${name}`,
+          status: 200,
+          error: `Remote command ${name} returned ${returnCode}`,
+          decodeError: true,
+          car,
+        });
+      }
+    }
     return { ok: true, status: 200, error: '', command: name, returnCode, at };
   } catch (e) {
-    return { ...failure(e), command: name, returnCode: '', at };
+    const fail = failure(e);
+    if (!isDemo(store)) {
+      const raw = body ?? (e instanceof HttpError ? e.rawBody : undefined);
+      await recordDiag('command', false, fail.status, at, 0, fail.error, raw, `cmd=${name}`, COMMAND_URL, 'POST');
+      await maybeAutoReport(store, {
+        at,
+        category: 'command-error',
+        endpoint: `command:${name}`,
+        status: fail.status,
+        error: fail.error,
+        decodeError: false,
+        car,
+      });
+    }
+    return { ...fail, command: name, returnCode: '', at };
   }
 }
 
 async function prime(store: Store, car: Car, at: number, includeClimate: boolean): Promise<Result<'prime'>> {
   try {
-    await authorized(store, at, REFRESH_STATUS_URL, { method: 'POST', headers: vehicleHeaders(account(store), car), body: JSON.stringify({ autoFixPopup: false }) });
+    const body = await authorized(store, at, REFRESH_STATUS_URL, { method: 'POST', headers: vehicleHeaders(account(store), car), body: JSON.stringify({ autoFixPopup: false }) });
+    if (!isDemo(store)) {
+      await recordDiag('prime', true, 200, at, 0, '', body, `includeClimate=${includeClimate}`, REFRESH_STATUS_URL, 'POST');
+    }
     return { ok: true, status: 200, error: '', at };
   } catch (e) {
-    return { ...failure(e), at };
+    const fail = failure(e);
+    if (!isDemo(store)) {
+      const raw = e instanceof HttpError ? e.rawBody : undefined;
+      await recordDiag('prime', false, fail.status, at, 0, fail.error, raw, 'refresh-status', REFRESH_STATUS_URL, 'POST');
+      await maybeAutoReport(store, {
+        at,
+        category: 'api-error',
+        endpoint: 'prime',
+        status: fail.status,
+        error: fail.error,
+        decodeError: false,
+        car,
+      });
+    }
+    return { ...fail, at };
   } finally {
     // The dashboard reads again after every wake attempt. Lock polls skip climate.
     if (store === sessionStore && snapshot?.vin === car.vin) {
@@ -1187,14 +1427,31 @@ async function rename(store: Store, car: Car, name: string, at: number): Promise
   try {
     const id = account(store);
     if (!id) throw new Error('This session has no customer GUID to rename a vehicle with.');
-    await authorized(store, at, NICKNAME_URL, {
+    const body = await authorized(store, at, NICKNAME_URL, {
       method: 'PUT',
       headers: { ...businessHeaders(id), 'X-BRAND': car.brand, DATETIME: datetime(at) },
       body: JSON.stringify({ nickName: name, guid: id, vin: car.vin }),
     });
+    if (!isDemo(store)) {
+      await recordDiag('rename', true, 200, at, 0, '', body, 'rename-ok', NICKNAME_URL, 'PUT');
+    }
     return { ok: true, status: 200, error: '' };
   } catch (e) {
-    return failure(e);
+    const fail = failure(e);
+    if (!isDemo(store)) {
+      const raw = e instanceof HttpError ? e.rawBody : undefined;
+      await recordDiag('rename', false, fail.status, at, 0, fail.error, raw, 'rename-failed', NICKNAME_URL, 'PUT');
+      await maybeAutoReport(store, {
+        at,
+        category: 'api-error',
+        endpoint: 'rename',
+        status: fail.status,
+        error: fail.error,
+        decodeError: false,
+        car,
+      });
+    }
+    return fail;
   }
 }
 
@@ -1211,7 +1468,7 @@ function decodeClimate(body: Json): Climate {
   const p = rec(body.payload ?? body);
   const hasRange = num(p.maxTemp) > num(p.minTemp);
   if (typeof p.settingsOn !== 'boolean' || (hasRange && !hasReading(p.temperature))) {
-    throw new Error('Lexus returned incomplete climate settings. Try again.');
+    throw new HttpError(200, 'Lexus returned incomplete climate settings. Try again.', body);
   }
   const defrost = arr(p.acOperations).map(rec).find(o => o.categoryName === 'defrost' && o.available === true);
   const param = (name: string) => arr(defrost?.acParameters).map(rec).find(x => x.name === name && x.available === true);
@@ -1235,7 +1492,33 @@ function decodeClimate(body: Json): Climate {
 // the newest read whichever reply lands first
 async function climate(store: Store, car: Car, at: number): Promise<Climate> {
   if (!car.vin) return noClimate;
-  return keepingLast('climate', car.vin, noClimate, async () => decodeClimate(await authorized(store, at, CLIMATE_URL, reading(vehicleHeaders(account(store), car), true))));
+  return keepingLast('climate', car.vin, noClimate, async () => {
+    let body: Json | undefined;
+    try {
+      body = await authorized(store, at, CLIMATE_URL, reading(vehicleHeaders(account(store), car), true));
+      const decoded = decodeClimate(body);
+      if (!isDemo(store)) {
+        await recordDiag('climate', true, 200, at, 0, '', body, `on=${decoded.on}`, CLIMATE_URL, 'GET');
+      }
+      return decoded;
+    } catch (e) {
+      if (!isDemo(store)) {
+        const fail = failure(e);
+        const raw = body ?? (e instanceof HttpError ? e.rawBody : undefined);
+        await recordDiag('climate', false, fail.status, at, 0, fail.error, raw, 'climate-read', CLIMATE_URL, 'GET');
+        await maybeAutoReport(store, {
+          at,
+          category: fail.status === 200 ? 'decode-error' : 'api-error',
+          endpoint: 'climate',
+          status: fail.status,
+          error: fail.error,
+          decodeError: fail.status === 200,
+          car,
+        });
+      }
+      throw e;
+    }
+  });
 }
 
 async function setClimate(store: Store, car: Car, raw: string, on: boolean, temperature: number, front: boolean, rear: boolean, at: number): Promise<Climate> {
@@ -1248,14 +1531,31 @@ async function setClimate(store: Store, car: Car, raw: string, on: boolean, temp
       ...o,
       acParameters: arr(o.acParameters).map(rec).map(x => x.name === 'frontDefrost' ? { ...x, enabled: front } : x.name === 'rearDefrost' ? { ...x, enabled: rear } : x),
     });
-    await authorized(store, at, CLIMATE_URL, { method: 'PUT', headers: vehicleHeaders(account(store), car), body: JSON.stringify(p) });
+    const reply = await authorized(store, at, CLIMATE_URL, { method: 'PUT', headers: vehicleHeaders(account(store), car), body: JSON.stringify(p) });
+    if (!isDemo(store)) {
+      await recordDiag('climate-write', true, 200, at, 0, '', reply, `on=${on} temp=${temperature}`, CLIMATE_URL, 'PUT');
+    }
     if (since !== generation) {
       return noClimate;
     }
     // A read already in flight may still report the settings from before this change
     latestReads.delete(`climate:${car.vin}`);
     return await saveReading(car.vin, 'climate', decodeClimate(p), since);
-  } catch {
+  } catch (e) {
+    if (!isDemo(store)) {
+      const fail = failure(e);
+      const rawBody = e instanceof HttpError ? e.rawBody : undefined;
+      await recordDiag('climate-write', false, fail.status, at, 0, fail.error, rawBody, 'climate-write-failed', CLIMATE_URL, 'PUT');
+      await maybeAutoReport(store, {
+        at,
+        category: 'command-error',
+        endpoint: 'climate-write',
+        status: fail.status,
+        error: fail.error,
+        decodeError: false,
+        car,
+      });
+    }
     return noClimate;
   }
 }
@@ -1342,7 +1642,7 @@ async function developerMode(): Promise<Result<'developerMode'>> {
 }
 
 async function backgroundRefresh(store: Store, at: number): Promise<Result<'backgroundRefresh'>> {
-  const s = await session(store, at);
+  const s = await session(store, at, false);
   if (!s.signedIn || s.demo) {
     return { ok: true, status: 200, error: '' };
   }
@@ -1500,7 +1800,534 @@ export const sources: Sources = {
     return { ok: true, status: 200, error: '' };
   },
   clearObserved: () => clearObserved(),
+  diagnosticPreview: (category, userNote, userCar, route, warning, online, appVersion, exactVersion, at) =>
+    diagnosticPreview(requireStore(), category, userNote, userCar, route, warning, online, appVersion, exactVersion, at),
+  submitFeedback: (category, userNote, userCar, route, warning, online, appVersion, exactVersion, at) =>
+    submitFeedback(requireStore(), category, userNote, userCar, route, warning, online, appVersion, exactVersion, at),
+  flushReports: (appVersion, exactVersion, at) => flushReports(appVersion, exactVersion, at),
 };
+
+// --- Diagnostics, auto-filing & feedback reporting (Snapback 6) --------------
+
+const DIAG_TRACE_LIMIT = 120;
+const OUTBOX_LIMIT = 20;
+const AUTO_DEDUP_MS = 24 * 60 * 60 * 1000;
+const AUTO_DAILY_CAP = 8;
+const USER_REPORT_WINDOW_MS = 60 * 60 * 1000;
+const USER_REPORT_MAX_PER_HOUR = 5;
+const MAX_REPORT_ATTEMPTS = 12;
+const backoffDelayMs = (failures: number): number =>
+  failures <= 1 ? 5 * 60 * 1000 : failures === 2 ? 15 * 60 * 1000 : failures === 3 ? 60 * 60 * 1000 : 4 * 60 * 60 * 1000;
+
+const reportFetch: Request = (url, init) => (reportsTransport ?? requestHTTP)(url, init);
+
+async function getOrCreateDeviceId(): Promise<string> {
+  const existing = await choice('device-id');
+  if (existing && existing.length >= 8) return existing;
+  const created = crypto.randomUUID();
+  await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', ['device-id', created])).catch(() => undefined);
+  return created;
+}
+
+async function readDeviceInfo(): Promise<{ model: string; osVersion: string; hardwareId: string; locale: string; timezone: string }> {
+  const fallback = { model: 'iPhone', osVersion: '', hardwareId: '', locale: '', timezone: '' };
+  if (!native?.available) return fallback;
+  try {
+    const info = await native.later({ op: 'device' });
+    return {
+      model: str(info.model) || 'iPhone',
+      osVersion: str(info.osVersion),
+      hardwareId: str(info.hardwareId),
+      locale: str(info.locale),
+      timezone: str(info.timezone),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+async function recordDiag(
+  endpoint: string,
+  ok: boolean,
+  status: number,
+  at: number,
+  durationMs: number,
+  error: string,
+  rawPayload: unknown,
+  detail: string,
+  url: string,
+  method: string,
+): Promise<void> {
+  const scrubbedError = redactText(error).slice(0, 500);
+  const scrubbedDetail = redactText(detail).slice(0, 300);
+  const scrubbedUrl = redactUrl(url);
+  const sanitizedPayload = rawPayload === undefined || rawPayload === null
+    ? ''
+    : boundedJson(endpoint === 'auth' ? redactAuthNode(rawPayload) : redactValue(rawPayload), 12000);
+  await withDb(async (db) => {
+    const prev = await db.query(
+      'SELECT payload, fail_at, fail_status, fail_error, fail_payload FROM api_snapshots WHERE endpoint = ?',
+      [endpoint],
+    );
+    const existing = prev.rows[0];
+    const prevPayload = existing ? str(existing[0]) : '';
+    const prevFailAt = existing ? num(existing[1]) : 0;
+    const prevFailStatus = existing ? num(existing[2]) : 0;
+    const prevFailError = existing ? str(existing[3]) : '';
+    const prevFailPayload = existing ? str(existing[4]) : '';
+    const nextPayload = ok ? sanitizedPayload : prevPayload;
+    const nextFailAt = ok ? prevFailAt : at;
+    const nextFailStatus = ok ? prevFailStatus : status;
+    const nextFailError = ok ? prevFailError : scrubbedError;
+    const nextFailPayload = ok ? prevFailPayload : (sanitizedPayload || prevFailPayload);
+    await db.transaction([
+      {
+        sql: 'INSERT OR REPLACE INTO api_snapshots (endpoint, ok, status, at, duration_ms, error, payload, fail_at, fail_status, fail_error, fail_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        params: [endpoint, ok ? 1 : 0, status, at, Math.round(durationMs), scrubbedError, nextPayload, nextFailAt, nextFailStatus, nextFailError, nextFailPayload],
+      },
+      {
+        sql: 'INSERT INTO diag_trace (at, kind, endpoint, method, status, duration_ms, detail, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        params: [at, ok ? 'api-ok' : 'api-error', scrubbedUrl, method, status, Math.round(durationMs), scrubbedDetail, scrubbedError],
+      },
+      {
+        sql: 'DELETE FROM diag_trace WHERE id NOT IN (SELECT id FROM diag_trace ORDER BY id DESC LIMIT ?)',
+        params: [DIAG_TRACE_LIMIT],
+      },
+    ]);
+  }).catch(() => undefined);
+}
+
+async function readDiagnosticData(store: Store, nowAt: number): Promise<{
+  saved: Result<'savedVehicle'>;
+  trace: DiagnosticTraceEntry[];
+  sessionEvents: { at: number; kind: string; detail: string }[];
+  snapshots: EndpointSnapshot[];
+  pendingCount: number;
+}> {
+  const saved = await savedVehicle(store);
+  const parsePayload = (text: string): unknown => {
+    if (!text) return null;
+    try { return JSON.parse(text); } catch { return text; }
+  };
+  const storedLaunch = runtimeLaunchAt || num(await choice('launch-at'));
+  const twentyFourHoursAgo = nowAt - 24 * 60 * 60 * 1000;
+  // Include all events since this app launch (even if >24h ago), plus up to
+  // 24h of prior events if the app launched more recently.
+  const cutoffAt = storedLaunch > 0 ? Math.min(storedLaunch, twentyFourHoursAgo) : twentyFourHoursAgo;
+  const empty = { saved, trace: [] as DiagnosticTraceEntry[], sessionEvents: [] as { at: number; kind: string; detail: string }[], snapshots: [] as EndpointSnapshot[], pendingCount: 0 };
+  return await withDb(async (db) => {
+    const traceRows = await db.query(
+      'SELECT at, kind, endpoint, method, status, duration_ms, detail, error FROM diag_trace WHERE at >= ? ORDER BY id DESC LIMIT ?',
+      [cutoffAt, DIAG_TRACE_LIMIT],
+    );
+    const sessionRows = await db.query(
+      'SELECT at, kind, detail FROM session_log WHERE at >= ? ORDER BY id DESC LIMIT 80',
+      [cutoffAt],
+    );
+    const snapRows = await db.query('SELECT endpoint, ok, status, at, duration_ms, error, payload, fail_at, fail_status, fail_error, fail_payload FROM api_snapshots');
+    const outboxRows = await db.query('SELECT id FROM report_outbox');
+    return {
+      saved,
+      trace: traceRows.rows.map(([at, kind, endpoint, method, status, durationMs, detail, error]) => ({
+        at: num(at), kind: str(kind), endpoint: str(endpoint), method: str(method),
+        status: num(status), durationMs: num(durationMs), detail: str(detail), error: str(error),
+      })),
+      sessionEvents: sessionRows.rows.map(([at, kind, detail]) => ({
+        at: num(at), kind: str(kind), detail: str(detail),
+      })),
+      snapshots: snapRows.rows.map(([endpoint, ok, status, at, durationMs, error, payload, failAt, failStatus, failError, failPayload]) => ({
+        endpoint: str(endpoint), ok: num(ok) === 1, status: num(status), at: num(at), durationMs: num(durationMs),
+        error: str(error), payload: parsePayload(str(payload)), failAt: num(failAt),
+        failStatus: num(failStatus), failError: str(failError), failPayload: parsePayload(str(failPayload)),
+      })),
+      pendingCount: outboxRows.rows.length,
+    };
+  }).catch(() => empty);
+}
+
+async function buildContext(
+  store: Store,
+  saved: Result<'savedVehicle'>,
+  opts: { car?: Car; route?: string; warning?: string; online?: boolean; appVersion?: string; exactVersion?: string },
+): Promise<DiagnosticContext> {
+  const device = await readDeviceInfo();
+  const appVersion = opts.appVersion || runtimeAppVersion || (await choice('app-version')) || 'unknown';
+  const exactVersion = opts.exactVersion || runtimeExactVersion || (await choice('exact-version')) || 'unknown';
+  const car = opts.car ?? saved.garage.car;
+  return {
+    appVersion,
+    exactVersion,
+    deviceModel: device.model,
+    osVersion: device.osVersion,
+    hardwareId: device.hardwareId,
+    locale: device.locale,
+    timezone: device.timezone,
+    route: opts.route ?? '',
+    warning: opts.warning ?? '',
+    online: opts.online ?? true,
+    visibility: 'visible',
+    signedIn: account(store) !== '',
+    demo: isDemo(store),
+    car,
+    carCount: saved.garage.carCount,
+    decodedState: {
+      garage: { ok: saved.garage.ok, status: saved.garage.status, error: saved.garage.error, carCount: saved.garage.carCount },
+      status: {
+        ok: saved.status.ok, status: saved.status.status, error: saved.status.error,
+        occurredMs: saved.status.occurredMs, fetchedMs: saved.status.fetchedMs,
+        fuel: saved.status.fuel, range: saved.status.range, rangeUnit: saved.status.rangeUnit,
+        odometer: saved.status.odometer, odometerUnit: saved.status.odometerUnit,
+        caution: saved.status.caution, hasLocation: saved.status.latitude !== 0 || saved.status.longitude !== 0,
+        sectionsCount: saved.status.sections.length,
+        sections: saved.status.sections.map(s => ({ category: s.category, section: s.section, values: s.values })),
+      },
+      tires: saved.tires,
+      engine: saved.engine,
+      climate: {
+        ok: saved.climate.ok, on: saved.climate.on, temperature: saved.climate.temperature, unit: saved.climate.unit,
+        min: saved.climate.min, max: saved.climate.max, step: saved.climate.step,
+        front: saved.climate.front, frontEnabled: saved.climate.frontEnabled,
+        rear: saved.climate.rear, rearEnabled: saved.climate.rearEnabled,
+      },
+      specCount: saved.spec.items.length,
+      servicesCount: saved.services.items.length,
+    },
+  };
+}
+
+async function enqueueReport(report: BuiltReport, at: number): Promise<void> {
+  await withDb(async (db) => {
+    await db.transaction([
+      {
+        sql: 'INSERT OR REPLACE INTO report_outbox (id, trigger, fingerprint, payload, attempts, next_try_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        params: [report.id, report.trigger, report.fingerprint, JSON.stringify(report), 0, at, at],
+      },
+    ]);
+    // Bound outbox to OUTBOX_LIMIT rows, dropping oldest auto-reports first so user reports stay safe
+    const rows = await db.query('SELECT id, trigger FROM report_outbox ORDER BY created_at DESC');
+    if (rows.rows.length > OUTBOX_LIMIT) {
+      const autoIds = rows.rows.filter(r => str(r[1]) === 'auto').map(r => str(r[0]));
+      const allIds = rows.rows.map(r => str(r[0]));
+      const excess = rows.rows.length - OUTBOX_LIMIT;
+      const toDrop = [...autoIds.reverse(), ...allIds.reverse()].filter((v, i, a) => a.indexOf(v) === i).slice(0, excess);
+      if (toDrop.length) {
+        await db.transaction(toDrop.map(id => ({ sql: 'DELETE FROM report_outbox WHERE id = ?', params: [id] })));
+      }
+    }
+  }).catch(() => undefined);
+}
+
+async function maybeAutoReport(
+  store: Store,
+  opts: { at: number; category: string; endpoint: string; status: number; error: string; decodeError: boolean; car?: Car },
+): Promise<void> {
+  if (isDemo(store)) return;
+  // Do not auto-file plain network-offline errors (still kept in diag_trace/api_snapshots for manual reports)
+  if (!opts.decodeError && opts.status === 0) return;
+  try {
+    const data = await readDiagnosticData(store, opts.at);
+    const car = opts.car ?? data.saved.garage.car;
+    const appVersion = runtimeAppVersion || (await choice('app-version')) || 'unknown';
+    const fp = fingerprintOf([
+      opts.category,
+      opts.endpoint,
+      String(opts.status),
+      opts.error.slice(0, 60),
+      car.brand,
+      car.modelCode || car.modelName,
+      car.generation,
+      appVersion,
+    ]);
+    const shouldQueue = await withDb(async (db) => {
+      const existing = await db.query('SELECT last_sent_at FROM report_dedup WHERE fingerprint = ?', [fp]);
+      const last = existing.rows[0] ? num(existing.rows[0][0]) : 0;
+      if (last > 0 && opts.at - last < AUTO_DEDUP_MS) return false;
+      const recent = await db.query('SELECT fingerprint FROM report_dedup WHERE last_sent_at > ?', [opts.at - AUTO_DEDUP_MS]);
+      if (recent.rows.length >= AUTO_DAILY_CAP) return false;
+      await db.execute('DELETE FROM report_dedup WHERE last_sent_at < ?', [opts.at - AUTO_DEDUP_MS]);
+      await db.execute('INSERT OR REPLACE INTO report_dedup (fingerprint, last_sent_at) VALUES (?, ?)', [fp, opts.at]);
+      return true;
+    }).catch(() => false);
+    if (!shouldQueue) return;
+
+    const deviceId = await getOrCreateDeviceId();
+    const context = await buildContext(store, data.saved, { car, appVersion });
+    const report = buildDiagnosticReport({
+      id: crypto.randomUUID(),
+      deviceId,
+      trigger: 'auto',
+      category: opts.category,
+      fingerprint: fp,
+      errorSummary: `${opts.endpoint} (${httpStatus(opts.status)}): ${opts.error || 'failed'}`,
+      context,
+      trace: data.trace,
+      sessionEvents: data.sessionEvents,
+      snapshots: data.snapshots,
+      at: opts.at,
+    });
+    await enqueueReport(report, opts.at);
+  } catch {
+    // Auto-filing must never interfere with app execution
+  }
+}
+
+async function mintGuestToken(timeoutMs: number): Promise<string | null> {
+  try {
+    const r = await reportFetch(`${REPORTS_URL}/auth/guest`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: '{}',
+      exactTimeout: timeoutMs,
+    } as RequestInit);
+    if (!r.ok) return null;
+    const body = rec(await r.json().catch(() => null));
+    const token = str(body.bearer_token) || str(body.token) || str(rec(body.session).token);
+    if (!token) return null;
+    await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', ['reports-guest-token', token])).catch(() => undefined);
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+async function sendOneReport(report: BuiltReport, timeoutMs: number): Promise<{ accepted: boolean; retryable: boolean; retryAfterMs: number; error: string }> {
+  let token = (await choice('reports-guest-token')) || (await mintGuestToken(timeoutMs));
+  if (!token) return { accepted: false, retryable: true, retryAfterMs: 0, error: 'Could not reach reporting server' };
+
+  const attempt = async (bearer: string) => reportFetch(`${REPORTS_URL}/v1/op/submitReport`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${bearer}`,
+    },
+    body: JSON.stringify({ idempotencyKey: report.id, ...report }),
+    exactTimeout: timeoutMs,
+  } as RequestInit);
+
+  try {
+    let response = await attempt(token);
+    if (response.status === 401 || response.status === 403) {
+      token = await mintGuestToken(timeoutMs);
+      if (!token) return { accepted: false, retryable: true, retryAfterMs: 0, error: 'Guest auth failed' };
+      response = await attempt(token);
+    }
+    const retryAfterSec = parseInt(response.headers.get('retry-after') ?? '', 10);
+    const retryAfterMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 0;
+    const body = rec(await response.json().catch(() => null));
+    if (response.ok) {
+      if (body.accepted === true || str(body.code) === 'DUPLICATE_REPORT') {
+        return { accepted: true, retryable: false, retryAfterMs: 0, error: '' };
+      }
+      // Permanent schema/validation refusal (don't retry forever)
+      const code = str(body.code) || str(body.reasonName) || 'REFUSED';
+      const retryable = code === 'RATE_LIMIT' || code === 'ADMIN_NOT_INITIALIZED';
+      return { accepted: false, retryable, retryAfterMs, error: code };
+    }
+    return { accepted: false, retryable: response.status >= 500 || response.status === 429 || response.status === 408, retryAfterMs, error: `HTTP ${response.status}` };
+  } catch (e) {
+    return { accepted: false, retryable: true, retryAfterMs: 0, error: message(e) };
+  }
+}
+
+async function readBackoff(): Promise<{ failures: number; nextTryAt: number }> {
+  const raw = await choice('reports-backoff');
+  if (!raw) return { failures: 0, nextTryAt: 0 };
+  try {
+    const parsed = rec(JSON.parse(raw));
+    return { failures: num(parsed.failures), nextTryAt: num(parsed.nextTryAt) };
+  } catch {
+    return { failures: 0, nextTryAt: 0 };
+  }
+}
+
+async function writeBackoff(failures: number, nextTryAt: number): Promise<void> {
+  await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', ['reports-backoff', JSON.stringify({ failures, nextTryAt })])).catch(() => undefined);
+}
+
+async function flushReports(appVersion: string, exactVersion: string, at: number, force = false): Promise<Result<'flushReports'>> {
+  try {
+    if (appVersion) runtimeAppVersion = appVersion;
+    if (exactVersion) runtimeExactVersion = exactVersion;
+    await withDb(async (db) => {
+      const cmds: SQLCommand[] = [];
+      if (appVersion) cmds.push({ sql: 'INSERT OR REPLACE INTO choices VALUES (?, ?)', params: ['app-version', appVersion] });
+      if (exactVersion) cmds.push({ sql: 'INSERT OR REPLACE INTO choices VALUES (?, ?)', params: ['exact-version', exactVersion] });
+      if (cmds.length) await db.transaction(cmds);
+    }).catch(() => undefined);
+
+    const pendingRows = await withDb(db => db.query(
+      'SELECT id, payload, attempts, next_try_at FROM report_outbox ORDER BY created_at ASC LIMIT 3',
+    )).catch(() => null);
+    const rows = pendingRows?.rows ?? [];
+    if (!rows.length) {
+      return { ok: true, sent: 0, pending: 0 };
+    }
+    const backoff = await readBackoff();
+    if (!force && backoff.nextTryAt > at) {
+      return { ok: true, sent: 0, pending: rows.length };
+    }
+
+    let sent = 0;
+    let failures = backoff.failures;
+    for (const [idVal, payloadVal, attemptsVal, nextTryVal] of rows) {
+      const id = str(idVal);
+      const attempts = num(attemptsVal);
+      if (!force && num(nextTryVal) > at) continue;
+      let report: BuiltReport | null = null;
+      try { report = JSON.parse(str(payloadVal)) as BuiltReport; } catch { report = null; }
+      if (!report) {
+        await withDb(db => db.execute('DELETE FROM report_outbox WHERE id = ?', [id])).catch(() => undefined);
+        continue;
+      }
+      const res = await sendOneReport(report, 6000);
+      if (res.accepted) {
+        sent++;
+        failures = 0;
+        await withDb(db => db.execute('DELETE FROM report_outbox WHERE id = ?', [id])).catch(() => undefined);
+      } else if (!res.retryable || attempts + 1 >= MAX_REPORT_ATTEMPTS) {
+        await withDb(db => db.execute('DELETE FROM report_outbox WHERE id = ?', [id])).catch(() => undefined);
+      } else {
+        failures++;
+        const delay = Math.max(backoffDelayMs(failures), res.retryAfterMs);
+        await withDb(db => db.execute(
+          'UPDATE report_outbox SET attempts = ?, next_try_at = ? WHERE id = ?',
+          [attempts + 1, at + delay, id],
+        )).catch(() => undefined);
+        await writeBackoff(failures, at + delay);
+        break; // Server appears down/unreachable; stop immediately with zero further overhead
+      }
+    }
+    if (failures === 0 && backoff.failures > 0) {
+      await writeBackoff(0, 0);
+    }
+    const left = await withDb(db => db.query('SELECT id FROM report_outbox')).catch(() => null);
+    return { ok: true, sent, pending: left?.rows.length ?? 0 };
+  } catch {
+    return { ok: false, sent: 0, pending: 0 };
+  }
+}
+
+async function diagnosticPreview(
+  store: Store,
+  category: string,
+  userNote: string,
+  userCar: string,
+  route: string,
+  warning: string,
+  online: boolean,
+  appVersion: string,
+  exactVersion: string,
+  at: number,
+): Promise<Result<'diagnosticPreview'>> {
+  try {
+    if (appVersion) runtimeAppVersion = appVersion;
+    if (exactVersion) runtimeExactVersion = exactVersion;
+    const deviceId = await getOrCreateDeviceId();
+    const data = await readDiagnosticData(store, at);
+    const context = await buildContext(store, data.saved, { route, warning, online, appVersion, exactVersion });
+    const report = buildDiagnosticReport({
+      id: 'preview',
+      deviceId,
+      trigger: 'user',
+      category: category || 'other',
+      fingerprint: fingerprintOf(['user', category || 'other', context.car.modelCode || context.car.modelName || 'none']),
+      userNote,
+      userCar,
+      errorSummary: warning || data.saved.status.error || data.saved.garage.error || '',
+      context,
+      trace: data.trace,
+      sessionEvents: data.sessionEvents,
+      snapshots: data.snapshots,
+      at,
+    });
+    return {
+      ok: true,
+      deviceId,
+      defaultCar: defaultUserCarOf(context.car),
+      preview: formatReportPreview(report),
+      pendingCount: data.pendingCount,
+    };
+  } catch {
+    return { ok: false, deviceId: '', defaultCar: '', preview: '', pendingCount: 0 };
+  }
+}
+
+async function checkUserReportRateLimit(at: number): Promise<boolean> {
+  const raw = await choice('user-report-times');
+  let times: number[] = [];
+  if (raw) {
+    try {
+      times = arr(JSON.parse(raw)).map(num).filter(t => t > 0 && at - t < USER_REPORT_WINDOW_MS);
+    } catch {
+      times = [];
+    }
+  }
+  if (times.length >= USER_REPORT_MAX_PER_HOUR) return false;
+  times.push(at);
+  await withDb(db => db.execute('INSERT OR REPLACE INTO choices VALUES (?, ?)', ['user-report-times', JSON.stringify(times)])).catch(() => undefined);
+  return true;
+}
+
+async function submitFeedback(
+  store: Store,
+  category: string,
+  userNote: string,
+  userCar: string,
+  route: string,
+  warning: string,
+  online: boolean,
+  appVersion: string,
+  exactVersion: string,
+  at: number,
+): Promise<Result<'submitFeedback'>> {
+  try {
+    if (appVersion) runtimeAppVersion = appVersion;
+    if (exactVersion) runtimeExactVersion = exactVersion;
+    const allowed = await checkUserReportRateLimit(at);
+    if (!allowed) {
+      return {
+        ok: false,
+        delivered: false,
+        reportId: '',
+        deviceId: await getOrCreateDeviceId(),
+        preview: '',
+        error: 'You’ve sent several reports in the last hour. Please wait a bit before sending another.',
+      };
+    }
+    const deviceId = await getOrCreateDeviceId();
+    const data = await readDiagnosticData(store, at);
+    const context = await buildContext(store, data.saved, { route, warning, online, appVersion, exactVersion });
+    const id = crypto.randomUUID();
+    const report = buildDiagnosticReport({
+      id,
+      deviceId,
+      trigger: 'user',
+      category: category || 'other',
+      fingerprint: fingerprintOf(['user', category || 'other', context.car.modelCode || context.car.modelName || 'none']),
+      userNote,
+      userCar,
+      errorSummary: warning || data.saved.status.error || data.saved.garage.error || '',
+      context,
+      trace: data.trace,
+      sessionEvents: data.sessionEvents,
+      snapshots: data.snapshots,
+      at,
+    });
+    const preview = formatReportPreview(report);
+    // Persist durably first so killing the app or server downtime never loses a user's report
+    await enqueueReport(report, at);
+    const res = await sendOneReport(report, 8000);
+    if (res.accepted) {
+      await withDb(db => db.execute('DELETE FROM report_outbox WHERE id = ?', [id])).catch(() => undefined);
+      await writeBackoff(0, 0);
+      return { ok: true, delivered: true, reportId: id, deviceId, preview, error: '' };
+    }
+    return { ok: true, delivered: false, reportId: id, deviceId, preview, error: '' };
+  } catch (e) {
+    return { ok: false, delivered: false, reportId: '', deviceId: '', preview: '', error: message(e) };
+  }
+}
 
 // --- Performance: this device's Observe metrics ---------------------------------------
 // Exact's Observe service keeps every metric it records for 7 days; the native
@@ -1682,6 +2509,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
       // Ibex starts each export with fresh globals. Carry the completed
       // migration within this session so every source need not reopen the schema.
       databaseReady = state.databaseReady === true;
+      runtimeLaunchAt = typeof state.runtimeLaunchAt === 'number' ? state.runtimeLaunchAt : 0;
       sso = state.sso;
       latestAt = state.latestAt;
       snapshot = state.snapshot;
@@ -1694,7 +2522,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     try {
       return await source(...args);
     } finally {
-      const state = { databaseReady, sso, cookies: [...jar], latestAt, demoCar, demoServer, snapshot };
+      const state = { databaseReady, runtimeLaunchAt, sso, cookies: [...jar], latestAt, demoCar, demoServer, snapshot };
       const retries = retryState();
       let encoded = JSON.stringify({ ...state, retries });
       // Best-effort revocation must never crowd a new sign-in out of the 64 KiB carrier

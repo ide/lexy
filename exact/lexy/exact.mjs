@@ -66,7 +66,7 @@ if (!['check', 'build', 'ios', 'device'].includes(command) || args.length) {
 run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
 run(tool('contract'), ['build', 'app.contract', '--target', 'ios', '--errors-only', '-o', 'app.plan']);
 if (command === 'check') {
-  for (const check of ['auth', 'background-refresh', 'closures', 'data-flow', 'demo', 'independent-reads', 'maps-preference', 'session-log', 'session']) {
+  for (const check of ['auth', 'background-refresh', 'closures', 'data-flow', 'demo', 'diagnostics', 'independent-reads', 'maps-preference', 'session-log', 'session']) {
     run(process.execPath, [check + '.check.ts']);
   }
   if (process.platform === 'darwin') {

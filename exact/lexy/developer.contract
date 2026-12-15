@@ -240,6 +240,7 @@ component LoginPreviewScreen:
     verify: action
     resend: action
     getLexusApp: action
+    reportProblem: action
     canVerify: bool
   view:
     if !done || step != "credentials":
@@ -265,6 +266,7 @@ component LoginPreviewScreen:
         resend=resend,
         tryDemo=runAgain,
         getLexusApp=getLexusApp,
+        reportProblem=reportProblem,
         canVerify=canVerify,
         method=method,
         embedded=true,

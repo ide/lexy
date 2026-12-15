@@ -1,7 +1,9 @@
 use mapsName from "./model.contract"
 // Sign-in, vehicle state, commands, refresh, and navigation; app.ts handles I/O
 use LockScreen from "./sign-in.contract"
-use appVersion from "./exact-version.contract"
+use appVersion, exactVersion from "./exact-version.contract"
+use FeedbackScreen from "./feedback.contract"
+use DiagnosticPreview, FeedbackResult, FlushResult from "./model.contract"
 use StatusScreen from "./status.contract"
 use SpecsScreen from "./specs.contract"
 use SettingsScreen from "./settings.contract"
@@ -49,16 +51,22 @@ use warningTitle from "./model.contract"
 
 // The sign-in step a navigation entry shows
 fn authStep(name: string) -> string = (name == "authCode" || name == "loginCode") ? "otp" : ((name == "authChoice" || name == "loginChoice") ? "choice" : "credentials")
+// App Review / public TestFlight demo account: works directly from the sign-in
+// form without turning on Developer Mode.
+fn isDemoAccount(email: string) -> bool = email.trim().toLowerCase() == "demo@example.com"
 
 routes nav:
   tab status "/":
     authChoice "/sign-in/method"
     authCode "/sign-in/code"
     map "/map" modal detents="large,medium"
-  tab specs "/specs"
+    feedback "/feedback" modal detents="large"
+  tab specs "/specs":
+    specsFeedback "/specs/feedback" modal detents="large"
   // LexyModule maps `lexy://developer` to the same query as the web link
   tab settings "/settings":
     rename "/settings/name"
+    settingsFeedback "/settings/feedback"
     updates "/settings/updates"
     dataState "/settings/data-state"
     login "/settings/login"
@@ -139,7 +147,7 @@ component Lexy:
   // Reconcile the challenge with that destination without pushing the old step again.
   derive leftPreview = previewScenario != "" && top(nav).name != "login" && top(nav).name != "loginChoice" && top(nav).name != "loginCode"
   derive challengeActive = !leftPreview && challengeStep == authRouteStep
-  task authBack when !entering && !challengeActive key=authRouteStep:
+  task authBack when !entering && !challengeActive && top(nav).name != "feedback" key=authRouteStep:
     after(1, resumeSignIn)
   state signError = ""
   state signInfo = ""
@@ -296,15 +304,17 @@ component Lexy:
   // The parked street line, and the maps app the user picked.
   resource address = address(status.latitude, status.longitude) when top(nav).name == "map" && (status.latitude != 0 || status.longitude != 0) as shape Address else empty()
   // Re-probed whenever the map or Settings opens: apps come and go.
+  // Loaded at mount (local-only, ~2 ms) so it never queues behind slow vehicle HTTP reads.
   state mapsRev = 0
   // The app last asked to open the location, for its failure's alert.
   state mapsTried = ""
-  resource mapsApp = mapsApp() with mapsRev when !restoring as shape MapsApp else empty()
+  resource mapsApp = mapsApp() with mapsRev as shape MapsApp
   mutation mapsChosen as shape MapsApp refreshes mapsApp
   state requestedMaps = ""
   derive savedMaps = match mapsChosen { case some(choice) => choice.provider, case none => mapsApp.provider }
   derive mapsProvider = pending(mapsChosen) ? requestedMaps : (pending(mapsApp) ? savedMaps : mapsApp.provider)
   derive shownMaps = MapsApp(provider=mapsProvider, apple=mapsApp.apple, google=mapsApp.google, waze=mapsApp.waze)
+  derive mapsReady = current(mapsApp) || mapsApp.apple || mapsApp.google || mapsApp.waze
   // Developer Tools and Try Demo show only in developer mode, on this device
   // (in this browser, on the web)
   resource developer = developerMode() as shape DeveloperMode
@@ -450,6 +460,94 @@ component Lexy:
   // signed in.
   state previewScenario = ""
   state previewDone = false
+
+  // --- Feedback & background diagnostic outbox ---------------------------------
+  state feedbackCategory = "other"
+  state feedbackVehicle = ""
+  state feedbackVehicleEdited = false
+  state feedbackNote = ""
+  state feedbackSourceRoute = ""
+  state feedbackPreviewOpen = false
+  state feedbackSubmitted = false
+  state feedbackCopied = false
+  state feedbackRev = 0
+  state feedbackResult = FeedbackResult(ok=false, delivered=false, reportId="", deviceId="", preview="", error="")
+  derive onFeedbackRoute = top(nav).name == "feedback" || top(nav).name == "specsFeedback" || top(nav).name == "settingsFeedback"
+  resource diagPreview = diagnosticPreview(feedbackCategory, "", "", feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), orEpoch(clock, time.epochAtZero)) with feedbackRev when onFeedbackRoute as shape DiagnosticPreview else empty()
+  mutation feedbackSent as shape FeedbackResult then afterFeedbackSend
+  mutation reportsFlushed as shape FlushResult
+  // Quietly flush any queued auto-filed or offline diagnostic reports once
+  // vehicle reads settle, with zero impact if the reporting server is down.
+  state reportsFlushTick = 0
+  state lastReportsFlushAt = 0
+  task quietFlushReports when visibility == "visible" && connected && !restoring && !readingVehicle && !writingVehicle && !pending(reportsFlushed) && !pending(feedbackSent) && (lastReportsFlushAt == 0 || (clock > 0 && clock - lastReportsFlushAt >= 60000)):
+    after(1500, triggerReportsFlush)
+
+  action triggerReportsFlush:
+    let now = time.epochAtZero + performanceNow()
+    lastReportsFlushAt = now
+    reportsFlushTick = reportsFlushTick + 1
+    send reportsFlushed = flushReports(appVersion(), exactVersion(), now)
+
+  action openFeedback(category: string):
+    feedbackCategory = category != "" ? category : "other"
+    feedbackSourceRoute = top(nav).name
+    feedbackVehicle = car.vin != "" ? `${car.modelYear}${car.modelYear != "" ? " " : ""}${car.brand == "T" ? "Toyota" : "Lexus"}${car.modelName != "" ? ` ${car.modelName}` : ""}${car.grade != "" ? ` ${car.grade}` : ""}` : ""
+    feedbackVehicleEdited = false
+    feedbackNote = ""
+    feedbackPreviewOpen = false
+    feedbackSubmitted = false
+    feedbackCopied = false
+    feedbackResult = FeedbackResult(ok=false, delivered=false, reportId="", deviceId="", preview="", error="")
+    feedbackRev = feedbackRev + 1
+    if !shell || nav.tab == "status":
+      nav = push(nav, "/feedback")
+    else:
+      if nav.tab == "specs":
+        nav = push(nav, "/specs/feedback")
+      else:
+        nav = push(nav, "/settings/feedback")
+  action openSettingsFeedback:
+    openFeedback("other")
+  action setFeedbackCategory(id: string):
+    feedbackCategory = id
+  action setFeedbackVehicle(v: string):
+    feedbackVehicle = v
+    feedbackVehicleEdited = true
+  action setFeedbackNote(v: string):
+    feedbackNote = v
+  action toggleFeedbackPreview:
+    let next = !feedbackPreviewOpen
+    feedbackPreviewOpen = next
+    if next && diagPreview.preview == "":
+      feedbackRev = feedbackRev + 1
+  action copyFeedbackDiagnostics:
+    let text = feedbackResult.preview != "" ? feedbackResult.preview : diagPreview.preview
+    if text != "":
+      feedbackCopied = true
+      send copied = copyReport(text)
+  action sendFeedbackReport:
+    if !pending(feedbackSent):
+      feedbackCopied = false
+      let vehicleText = feedbackVehicleEdited ? feedbackVehicle : (feedbackVehicle != "" ? feedbackVehicle : diagPreview.defaultCar)
+      send feedbackSent = submitFeedback(feedbackCategory, feedbackNote, vehicleText, feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), time.epochAtZero + performanceNow())
+  action afterFeedbackSend:
+    match feedbackSent:
+      some(r):
+        feedbackResult = r
+        feedbackSubmitted = r.ok
+        if r.ok:
+          send felt = feel("success")
+        else:
+          send felt = feel("error")
+      none:
+        feedbackSubmitted = false
+  action resetFeedbackForm:
+    feedbackNote = ""
+    feedbackSubmitted = false
+    feedbackCopied = false
+    feedbackResult = FeedbackResult(ok=false, delivered=false, reportId="", deviceId="", preview="", error="")
+    feedbackRev = feedbackRev + 1
 
   // --- Settings ---------------------------------------------------------------------
   state draftName = ""
@@ -616,7 +714,12 @@ component Lexy:
         signInfo = ""
         signControl = "sign-in-button"
         authAction = "credentials"
-        if account.demo && previewScenario == "":
+        if previewScenario == "" && isDemoAccount(email):
+          if account.demo:
+            send started = authStart(nextAttempt, previewScenario)
+          else:
+            send demo = useDemo(true)
+        elif account.demo && previewScenario == "":
           send real = useDemo(false)
         else:
           send started = authStart(nextAttempt, previewScenario)
@@ -694,6 +797,8 @@ component Lexy:
   action tryDemo:
     if !authBusy && challengeStep == "credentials" && previewScenario == "":
       blur()
+      email = ""
+      password = ""
       authAttempt = authAttempt + 1
       sessionNoticeSeen = true
       signError = ""
@@ -704,8 +809,6 @@ component Lexy:
   // Send demo credentials directly to the challenge. They must never
   // appear in the fields or become candidates for Password AutoFill.
   action afterDemo:
-    email = ""
-    password = ""
     send started = authStart(authAttempt, previewScenario)
   action signInFailed(status: number):
     // A method change abandons the old tree. With no usable challenge
@@ -1224,54 +1327,82 @@ component Lexy:
         for t in nav.tabs key=t.name:
           column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 right=0 bottom=0 left=0:
             for e in t.stack key=e.id:
-              column navigationKey=`${e.id}` data-screen=e.name hatch="sheet-fill" navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" ? "auto" : "none") navigationScroll=(!shell ? (restoring ? "" : "sign-in-scroll") : (e.name == "map" || e.name == "settings" || e.name == "dataState" || e.name == "eas" || e.name == "session" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
+              column navigationKey=`${e.id}` data-screen=e.name hatch="sheet-fill" navigationBar=(shell || e.name == "authChoice" || e.name == "authCode" || e.name == "feedback" ? "auto" : "none") navigationScroll=(!shell ? (restoring ? "" : (e.name == "feedback" ? "screen-scroll" : "sign-in-scroll")) : (e.name == "map" || e.name == "settings" || e.name == "dataState" || e.name == "eas" || e.name == "session" ? "" : (e.name == "login" || e.name == "loginChoice" || e.name == "loginCode" ? "sign-in-scroll" : "screen-scroll"))) testId=`screen-${e.name}` position="absolute" top=0 right=0 bottom=0 left=0 background-color="-exact-grouped-background" display="flex" flex-direction="column":
                 if !shell:
                   // Show the sign-in in the selected tab only: one in each tab would each
                   // autofocus its email, and the focus would pass from one to the next
                   if !restoring && t.name == nav.tab:
-                    if e.name == "authChoice" || e.name == "authCode":
+                    if e.name == "feedback":
                       header:
-                        button id="back"
-                          press=back
-                          aria-label="Back"
-                          testId="auth-back"
-                          width=44
-                          height=44
-                        text "Sign In" role="heading" aria-level=2
-                    LockScreen(
-                      compact=compactForm,
-                      developer=developer.on,
-                      step=authStep(e.name),
-                      email=email,
-                      password=password,
-                      code=code,
-                      error=(authStep(e.name) != challengeStep ? "" : (signError != "" || sessionNoticeSeen || account.error == "" ? signError : "Your saved Lexus session expired. Sign in again to reconnect your vehicle.")),
-                      busy=(authStep(e.name) != authRouteStep || authBusy),
-                      spinner=signControl,
-                      info=(authStep(e.name) == challengeStep ? signInfo : ""),
-                      choices=choices,
-                      prompt=choicePrompt,
-                      setEmail=setEmail,
-                      setPassword=setPassword,
-                      setCode=setCode,
-                      signIn=signIn,
-                      choose=choose,
-                      verify=verify,
-                      resend=resend,
-                      tryDemo=tryDemo,
-                      getLexusApp=getLexusApp,
-                      canVerify=canVerify,
-                      embedded=(e.name == "authChoice" || e.name == "authCode"),
-                      book=book,
-                      banner="",
-                      bannerSymbol="",
-                      method=lastChoiceLabel
-                    )
+                        text routeTitle(e.name) role="heading" aria-level=2
+                        button press=back testId="close-feedback" aria-label="Close":
+                          image "symbol:icon.xmark"
+                      FeedbackScreen(
+                        book=book,
+                        category=feedbackCategory,
+                        vehicle=(feedbackVehicleEdited ? feedbackVehicle : (feedbackVehicle != "" ? feedbackVehicle : diagPreview.defaultCar)),
+                        note=feedbackNote,
+                        sending=pending(feedbackSent),
+                        submitted=feedbackSubmitted,
+                        result=feedbackResult,
+                        preview=diagPreview,
+                        previewLoading=pending(diagPreview),
+                        previewOpen=feedbackPreviewOpen,
+                        copied=feedbackCopied,
+                        setCategory=setFeedbackCategory,
+                        setVehicle=setFeedbackVehicle,
+                        setNote=setFeedbackNote,
+                        togglePreview=toggleFeedbackPreview,
+                        copyDiagnostics=copyFeedbackDiagnostics,
+                        send=sendFeedbackReport,
+                        done=back,
+                        sendAnother=resetFeedbackForm
+                      )
+                    else:
+                      if e.name == "authChoice" || e.name == "authCode":
+                        header:
+                          button id="back"
+                            press=back
+                            aria-label="Back"
+                            testId="auth-back"
+                            width=44
+                            height=44
+                          text "Sign In" role="heading" aria-level=2
+                      LockScreen(
+                        compact=compactForm,
+                        developer=developer.on,
+                        step=authStep(e.name),
+                        email=email,
+                        password=password,
+                        code=code,
+                        error=(authStep(e.name) != challengeStep ? "" : (signError != "" || sessionNoticeSeen || account.error == "" ? signError : "Your saved Lexus session expired. Sign in again to reconnect your vehicle.")),
+                        busy=(authStep(e.name) != authRouteStep || authBusy),
+                        spinner=signControl,
+                        info=(authStep(e.name) == challengeStep ? signInfo : ""),
+                        choices=choices,
+                        prompt=choicePrompt,
+                        setEmail=setEmail,
+                        setPassword=setPassword,
+                        setCode=setCode,
+                        signIn=signIn,
+                        choose=choose,
+                        verify=verify,
+                        resend=resend,
+                        tryDemo=tryDemo,
+                        getLexusApp=getLexusApp,
+                        reportProblem=openFeedback,
+                        canVerify=canVerify,
+                        embedded=(e.name == "authChoice" || e.name == "authCode"),
+                        book=book,
+                        banner="",
+                        bannerSymbol="",
+                        method=lastChoiceLabel
+                      )
                 else:
-                  if e.name == "map":
+                  if e.name == "map" || e.name == "feedback" || e.name == "specsFeedback":
                     header:
                       text routeTitle(e.name) role="heading" aria-level=2
-                      button press=back testId="close-map" aria-label="Close":
+                      button press=back testId=(e.name == "map" ? "close-map" : "close-feedback") aria-label="Close":
                         image "symbol:icon.xmark"
                   else:
                     header:
@@ -1350,6 +1481,7 @@ component Lexy:
                       engineLoading=pending(liveEngine),
                       signOut=signOut,
                       signingOut=pending(left),
+                      reportProblem=openFeedback,
                       entry=e.id
                     )
                   if e.name == "map":
@@ -1389,6 +1521,7 @@ component Lexy:
                       book=book,
                       signOut=signOut,
                       signingOut=pending(left),
+                      reportProblem=openFeedback,
                       entry=e.id
                     )
                   if e.name == "settings":
@@ -1404,9 +1537,11 @@ component Lexy:
                       setDemoFailing=setDemoFailing,
                       provider=mapsProvider,
                       apps=shownMaps,
+                      mapsReady=mapsReady,
                       version=appVersion(),
                       editName=editName,
                       chooseMaps=chooseMaps,
+                      reportProblem=openSettingsFeedback,
                       signOut=signOut,
                       signingOut=pending(left),
                       book=book
@@ -1453,6 +1588,7 @@ component Lexy:
                       verify=verify,
                       resend=resend,
                       getLexusApp=getLexusApp,
+                      reportProblem=openFeedback,
                       canVerify=canVerify
                     )
                   if e.name == "eas":
@@ -1475,6 +1611,28 @@ component Lexy:
                       signedIn=account.signedIn,
                       expiresAt=account.expiresAt,
                       utcOffset=time.utcOffset
+                    )
+                  if e.name == "feedback" || e.name == "specsFeedback" || e.name == "settingsFeedback":
+                    FeedbackScreen(
+                      book=book,
+                      category=feedbackCategory,
+                      vehicle=(feedbackVehicleEdited ? feedbackVehicle : (feedbackVehicle != "" ? feedbackVehicle : diagPreview.defaultCar)),
+                      note=feedbackNote,
+                      sending=pending(feedbackSent),
+                      submitted=feedbackSubmitted,
+                      result=feedbackResult,
+                      preview=diagPreview,
+                      previewLoading=pending(diagPreview),
+                      previewOpen=feedbackPreviewOpen,
+                      copied=feedbackCopied,
+                      setCategory=setFeedbackCategory,
+                      setVehicle=setFeedbackVehicle,
+                      setNote=setFeedbackNote,
+                      togglePreview=toggleFeedbackPreview,
+                      copyDiagnostics=copyFeedbackDiagnostics,
+                      send=sendFeedbackReport,
+                      done=back,
+                      sendAnother=resetFeedbackForm
                     )
                   if e.name == "rename":
                     RenameScreen(

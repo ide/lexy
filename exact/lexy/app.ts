@@ -7,6 +7,7 @@ crypto.random
 clock
 net.fetch https://login.lexusdriverslogin.com
 net.fetch https://onecdn.telematicsct.com
+net.fetch https://lexy-50920011-production-1mhb1n.sbh.expo.app
 development net.fetch http://127.0.0.1:4310
 secret.keep lexy.lexus
 secret.keep lexy.demo
@@ -29,8 +30,10 @@ export const command = sessionSource(sources.command);
 export const copyReport = sessionSource(sources.copyReport);
 export const debugGarage = sessionSource(sources.debugGarage);
 export const developerMode = sessionSource(sources.developerMode);
+export const diagnosticPreview = sessionSource(sources.diagnosticPreview);
 export const engine = sessionSource(sources.engine);
 export const feel = sessionSource(sources.feel);
+export const flushReports = sessionSource(sources.flushReports);
 export const garage = sessionSource(sources.garage);
 export const launchLink = sessionSource(sources.launchLink);
 export const logVehicleState = sessionSource(sources.logVehicleState);
@@ -51,5 +54,6 @@ export const setMapsApp = sessionSource(sources.setMapsApp);
 export const signOut = sessionSource(sources.signOut);
 export const spec = sessionSource(sources.spec);
 export const status = sessionSource(sources.status);
+export const submitFeedback = sessionSource(sources.submitFeedback);
 export const tires = sessionSource(sources.tires);
 export const useDemo = sessionSource(sources.useDemo);

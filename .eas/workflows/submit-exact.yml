@@ -1,0 +1,26 @@
+# Build the Exact app (exact/lexy) for the App Store and submit to TestFlight.
+# Run by hand with `eas workflow:run submit-exact.yml` (or from the dashboard);
+# pushes never start one.
+name: Build & Submit Lexy on Exact (TestFlight)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: submit-exact
+  cancel_in_progress: true
+
+jobs:
+  build_exact:
+    name: Build Lexy.ipa (App Store)
+    type: build
+    params:
+      platform: ios
+      profile: exact-store
+  submit_exact:
+    name: Submit Lexy to TestFlight
+    needs: [build_exact]
+    type: submit
+    params:
+      build_id: ${{ needs.build_exact.outputs.build_id }}
+      profile: production

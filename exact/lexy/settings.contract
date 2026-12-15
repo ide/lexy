@@ -82,9 +82,11 @@ component SettingsScreen:
     setDemoFailing: action
     provider: string
     apps: MapsApp
+    mapsReady: bool
     version: string
     editName: action
     chooseMaps: action
+    reportProblem: action
     signOut: action
     signingOut: bool
     book: bool
@@ -97,17 +99,20 @@ component SettingsScreen:
       setDeveloper(false)
     if id == "demo-failures-on" || id == "demo-failures-off":
       setDemoFailing(id == "demo-failures-on")
-    if id.startsWith("/settings/"):
-      openDevTool(id)
+    if id == "report-problem":
+      reportProblem()
     else:
-      if id == "edit-name":
-        editName()
+      if id.startsWith("/settings/"):
+        openDevTool(id)
+      else:
+        if id == "edit-name":
+          editName()
   view:
     lexy-list page="settings" testId="settings-scroll" change=select width="100%" flex=1 min-height=0
       book=(book ? "yes" : "no")
       developer=(developer ? "yes" : "no")
       device=developerPlace
-      maps=(provider != "" ? mapsName(provider) : (mapsCount(apps) == 0 ? "Unavailable" : (mapsCount(apps) == 1 ? mapsName(mapsResolved(apps)) : "Not set")))
+      maps=(provider != "" ? mapsName(provider) : (!mapsReady ? "" : (mapsCount(apps) == 1 ? mapsName(mapsResolved(apps)) : "Not selected")))
       apple=(apps.apple ? "yes" : "no")
       google=(apps.google ? "yes" : "no")
       waze=(apps.waze ? "yes" : "no")

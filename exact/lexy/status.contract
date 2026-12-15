@@ -319,6 +319,14 @@ component CommandConfirmations:
 
 // vehicle-state.ios.tsx StateScreen: a whole screen saying why there is
 // nothing to show, and the one thing to do about it.
+component ReportProblemButton:
+  props:
+    press: action
+    id: string
+  view:
+    button press=press testId=id appearance="auto" buttonStyle="bordered":
+      text "Report a Problem"
+
 component VehicleState:
   props:
     symbol: string
@@ -326,6 +334,7 @@ component VehicleState:
     message: string
     label: string
     press: action
+    report: action
     // A retry it started is out: the state stays, its button disabled
     busy: bool
     id: string
@@ -349,6 +358,8 @@ component VehicleState:
           testId=`${id}-detail`
       button press=press disabled=busy testId=`${id}-retry` appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction height=50 border-radius=25:
         text label font-size=17 font-weight=400
+      button press=report testId=`${id}-report` min-height=36 padding-left=12 padding-right=12:
+        text "Report a Problem" font-size=15 font-weight=500 color=accent()
 
 // status-banner.tsx's amber banner: a symbol, a bold line and a lighter one,
 // then the banner's own control, if it has one, centered below them.
@@ -566,6 +577,7 @@ component StatusScreen:
     // The session warning's Sign Out, as Settings' (app.contract `signOut`)
     signOut: action
     signingOut: bool
+    reportProblem: action
     entry: number
   derive car = garage.car
   derive failureNote = developer ? (!garage.ok ? failureDetail("Vehicle list", garage.status, garage.error) : failureDetail("Status", status.status, status.error)) : ""
@@ -647,7 +659,8 @@ component StatusScreen:
               title=warningTitle("garage-error"),
               message=`${(!garage.ok ? failureSummary(garage.status, garage.error) : failureSummary(status.status, status.error))}${(status.ok ? " Showing the latest data we saved." : "")} Pull down to try again.`,
               detail=failureNote
-            )
+            ):
+              ReportProblemButton(press=reportProblem("car-data"), id="status-garage-report")
           // Offer Sign Out when Lexus refused the session, which stays until the person signs out
           if warningsVisible && warning == "session":
             WarningBanner(
@@ -662,7 +675,9 @@ component StatusScreen:
               message=sessionText(status.ok),
               detail=failureNote
             ):
-              SignOutButton(prefix="session-", disabled=signingOut, entry=entry)
+              row gap=8 flex-wrap="wrap" justify-content="center":
+                SignOutButton(prefix="session-", disabled=signingOut, entry=entry)
+                ReportProblemButton(press=reportProblem("sign-in"), id="status-session-report")
           if car.vin == "" && !loading && garage.ok && garage.carCount == 0:
             VehicleState(
               symbol="car.2",
@@ -670,6 +685,7 @@ component StatusScreen:
               message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
               label="Check again",
               press=reload,
+              report=reportProblem("car-data"),
               busy=retrying,
               id="no-vehicle",
               detail=""
@@ -682,6 +698,7 @@ component StatusScreen:
               detail=failureNote,
               label="Try again",
               press=reload,
+              report=reportProblem("car-data"),
               busy=retrying,
               id="vehicle-error"
             )

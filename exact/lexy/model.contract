@@ -274,6 +274,29 @@ type Primed = {
   at: number,
 }
 
+type DiagnosticPreview = {
+  ok: bool,
+  deviceId: string,
+  defaultCar: string,
+  preview: string,
+  pendingCount: number,
+}
+
+type FeedbackResult = {
+  ok: bool,
+  delivered: bool,
+  reportId: string,
+  deviceId: string,
+  preview: string,
+  error: string,
+}
+
+type FlushResult = {
+  ok: bool,
+  sent: number,
+  pending: number,
+}
+
 // --- Sign-in (src/auth/lexus-auth.ts classifyAuthenticationNode) ---------------
 
 fn any(values: string[], value: string) -> bool = values.filter(v => v == value).length > 0
@@ -363,6 +386,7 @@ fn routeTitle(route: string) -> string = (
   route == "eas" ? "Expo Services" :
   route == "performance" ? "Performance" :
   route == "session" ? "Session" :
+  route == "feedback" || route == "specsFeedback" || route == "settingsFeedback" ? "Report a Problem" :
   ""
 )
 

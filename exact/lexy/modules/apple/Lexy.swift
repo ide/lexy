@@ -78,7 +78,18 @@ final class LexyModule: ExactModule {
         if request["op"] as? String == "device" {
             DispatchQueue.main.async {
                 let info = ProcessInfo.processInfo
-                reply.send(["model": info.isiOSAppOnMac || info.isMacCatalystApp ? "Mac" : UIDevice.current.model])
+                var sys = utsname()
+                uname(&sys)
+                let hardwareId = withUnsafePointer(to: &sys.machine) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
+                }
+                reply.send([
+                    "model": info.isiOSAppOnMac || info.isMacCatalystApp ? "Mac" : UIDevice.current.model,
+                    "osVersion": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+                    "hardwareId": hardwareId,
+                    "locale": Locale.current.identifier,
+                    "timezone": TimeZone.current.identifier,
+                ])
             }
             return
         }

@@ -26,6 +26,15 @@
         "resourceClass": "large"
       }
     },
+    "exact-store": {
+      "autoIncrement": true,
+      "distribution": "store",
+      "ios": {
+        "config": "exact.yml",
+        "image": "macos-tahoe-26.6-xcode-27.1",
+        "resourceClass": "large"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"

@@ -51,15 +51,23 @@ final class Presentation {
                 }
             }
             guard old == nil else { return }
-            let observer = NotificationCenter.default.addObserver(
-                forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
-            ) { [weak view] _ in
+            let reveal: @Sendable (Notification) -> Void = { [weak view] _ in
                 MainActor.assumeIsolated {
-                    guard let view, view.formField(where: { $0.isFirstResponder }) != nil else { return }
-                    view.revealForm()
+                    guard let view, view.activeTextInput() != nil else { return }
+                    DispatchQueue.main.async { [weak view] in
+                        guard let view, view.activeTextInput() != nil else { return }
+                        view.revealForm()
+                    }
                 }
             }
-            cleanup[key] = { NotificationCenter.default.removeObserver(observer) }
+            let center = NotificationCenter.default
+            let observers = [
+                center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: reveal),
+                center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main, using: reveal),
+                center.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main, using: reveal),
+                center.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main, using: reveal),
+            ]
+            cleanup[key] = { observers.forEach { center.removeObserver($0) } }
         case "relative":
             if #available(iOS 17, *), old == nil {
                 // Exact attaches the title after creating the button. Read it at the time of the accessibility query.
@@ -192,7 +200,7 @@ final class Presentation {
             }
         case "sheet-fill", "sheet-footer":
             // UIKit owns every intermediate height, including an interrupted detent change.
-            guard old == nil, data["screen"] == nil || data["screen"] == "map" else { return }
+            guard old == nil, data["screen"] == nil || ["map", "feedback", "specsFeedback"].contains(data["screen"] ?? "") else { return }
             let mask = view.autoresizingMask
             view.autoresizingMask = name == "sheet-footer" ? .flexibleTopMargin : .flexibleHeight
             cleanup[key] = { [weak view] in view?.autoresizingMask = mask }
@@ -480,14 +488,22 @@ private extension UIView {
         return nil
     }
 
+    func activeTextInput() -> UIView? {
+        if (self is UITextField || self is UITextView), isFirstResponder { return self }
+        for child in subviews {
+            if let input = child.activeTextInput() { return input }
+        }
+        return nil
+    }
+
     func revealForm() {
         guard let scroll = enclosingScroll, !scroll.isTracking, !scroll.isDecelerating else { return }
         let section = convert(bounds, to: scroll)
-        scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -8), animated: !UIAccessibility.isReduceMotionEnabled)
+        scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -12), animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     var enclosingScroll: UIScrollView? {
-        sequence(first: self, next: { $0.superview }).first { $0 is UIScrollView } as? UIScrollView
+        sequence(first: superview, next: { $0?.superview }).compactMap { $0 }.first { $0 is UIScrollView } as? UIScrollView
     }
 }
 

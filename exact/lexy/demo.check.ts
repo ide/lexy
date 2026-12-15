@@ -126,4 +126,22 @@ assert.equal(next.car.nickName, first.car.nickName);
 assert.deepEqual(sent, [], 'no source request left the app');
 console.log('5 sign-out forgets the demo session and leaves demo mode, and no source request left the app');
 
+// 6. The App Review demo account requires the expected password and signs straight in.
+await answer('signOut', [at + 3_850_000], store, storage, null);
+await answer('useDemo', [true], store, storage, null);
+const revStart = await answer('authStart', [3, ''], store, storage, null);
+const revName = await answer('authAnswer', [3, '', revStart.raw, 'NameCallback', 'demo@example.com'], store, storage, null);
+const revBad = await answer('authAnswer', [3, '', revName.raw, 'PasswordCallback', 'wrong-pass'], store, storage, null);
+assert.equal(revBad.ok, false);
+assert.equal(revBad.status, 401);
+const revStart2 = await answer('authStart', [4, ''], store, storage, null);
+const revName2 = await answer('authAnswer', [4, '', revStart2.raw, 'NameCallback', 'DEMO@EXAMPLE.COM'], store, storage, null);
+const revOk = await answer('authAnswer', [4, '', revName2.raw, 'PasswordCallback', 'lexy-demo-review'], store, storage, null);
+assert.equal(revOk.ok, true);
+assert.equal(revOk.done, true);
+const revDone = await answer('authFinish', [4, '', at + 3_860_000], store, storage, null);
+assert.equal(revDone.ok, true, revDone.error);
+assert.deepEqual(sent, [], 'review demo sign-in sends no external requests');
+console.log('6 the review demo account requires its password and signs in offline');
+
 database.close();

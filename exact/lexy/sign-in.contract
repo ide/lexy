@@ -93,6 +93,7 @@ component LockScreen:
     // Developer mode (lexy://developer): only then is Try Demo offered
     developer: bool
     getLexusApp: action
+    reportProblem: action
     canVerify: bool
     // A native navigation title already labels this form
     embedded: bool
@@ -251,12 +252,17 @@ component LockScreen:
               id="verify-button"
             )
           if error != "":
-            Notice(
-              id="sign-in-error",
-              symbol="exclamationmark.triangle.fill",
-              tint="-exact-system-orange",
-              message=error
-            )
+            column gap=8:
+              Notice(
+                id="sign-in-error",
+                symbol="exclamationmark.triangle.fill",
+                tint="-exact-system-orange",
+                message=error
+              )
+              if !embedded:
+                row justify-content="center":
+                  button press=reportProblem("sign-in") testId="sign-in-error-report" appearance="auto" buttonStyle="bordered":
+                    text "Report a Problem"
           if error == "" && info != "":
             Notice(
               id="sign-in-info",
@@ -281,6 +287,10 @@ component LockScreen:
           margin-top=8
           margin-left=8
           margin-right=8
+        if !embedded:
+          row justify-content="center":
+            button press=reportProblem("sign-in") testId="sign-in-report" min-height=36 padding-left=12 padding-right=12:
+              text "Report a Problem" font-size=14 font-weight=500 color=accent()
       // Not in Lexy: an in-memory Lexus, for trying the app without an
       // account. One tap signs in. In the corner, where the keyboard never
       // covers it, and last, so it is above the form. Shown on the first step

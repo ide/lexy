@@ -16,7 +16,7 @@ enum LexyHTTP {
 
         func checked() throws -> URLRequest {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
-                  ["login.lexusdriverslogin.com", "onecdn.telematicsct.com"].contains(url.host ?? ""),
+                  ["login.lexusdriverslogin.com", "onecdn.telematicsct.com", "lexy-50920011-production-1mhb1n.sbh.expo.app"].contains(url.host ?? ""),
                   ["GET", "POST", "PUT"].contains(method), (1...60_000).contains(timeout) else {
                 throw failure("Request outside Lexy’s HTTPS grants. Check the destination, method and timeout.")
             }
@@ -174,7 +174,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         if let failure { throw failure }
         guard let response else { throw URLError(.badServerResponse) }
         var headers = [String: String]()
-        for name in ["content-type", "date", "location", "set-cookie"] {
+        for name in ["content-type", "date", "location", "retry-after", "set-cookie"] {
             headers[name] = response.value(forHTTPHeaderField: name)
         }
         return try JSONSerialization.data(withJSONObject: [

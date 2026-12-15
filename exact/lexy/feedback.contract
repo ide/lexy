@@ -1,0 +1,156 @@
+// Report a Problem: lets users describe what happened and what car they have,
+// inspect the automatically redacted diagnostics + anonymous device ID, and
+// send the report (with local queuing and Copy fallback if the server is down).
+use SafeScroll, Card, accent, FittedAction, Small, SmallBold, wash from "./model.contract"
+use DiagnosticPreview, FeedbackResult from "./model.contract"
+use FormColumn, SectionHeader, SectionFooter from "./settings.contract"
+
+fn categoryLabel(id: string) -> string = (
+  id == "sign-in" ? "Sign-in" :
+  id == "car-data" ? "Car data" :
+  id == "remote-control" ? "Remote control" :
+  id == "app-error" ? "App error" :
+  "Other"
+)
+
+component CategoryChip:
+  props:
+    id: string
+    selected: bool
+    disabled: bool
+    choose: action
+  view:
+    if selected:
+      button press=choose(id) disabled=disabled testId=`feedback-cat-${id}` appearance="auto" buttonStyle="prominent-glass" accent-color=accent() min-height=36 padding-left=14 padding-right=14 border-radius=18 display="flex" flex-direction="row" align-items="center" justify-content="center":
+        text categoryLabel(id) font-size=14 font-weight=600 color="#ffffff"
+    else:
+      button press=choose(id) disabled=disabled testId=`feedback-cat-${id}` appearance="auto" buttonStyle="glass" accent-color=accent() min-height=36 padding-left=14 padding-right=14 border-radius=18 display="flex" flex-direction="row" align-items="center" justify-content="center":
+        text categoryLabel(id) font-size=14 font-weight=600 color="-exact-label"
+
+component FeedbackScreen:
+  props:
+    book: bool
+    category: string
+    vehicle: string
+    note: string
+    sending: bool
+    submitted: bool
+    result: FeedbackResult
+    preview: DiagnosticPreview
+    previewLoading: bool
+    previewOpen: bool
+    copied: bool
+    setCategory: action
+    setVehicle: action
+    setNote: action
+    togglePreview: action
+    copyDiagnostics: action
+    send: action
+    done: action
+    sendAnother: action
+  derive canSend = !sending && (note.trim() != "" || vehicle.trim() != "" || category != "other")
+  derive displayId = preview.deviceId != "" ? preview.deviceId : result.deviceId
+  derive shownPreview = result.preview != "" ? result.preview : preview.preview
+  view:
+    scroll id="screen-scroll" testId="feedback-scroll" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="form-scroll":
+      FormColumn(book=book, id="feedback-column"):
+        if submitted && result.ok:
+          column testId="feedback-submitted" align-items="center" gap=14 padding=20 class=Card:
+            image (result.delivered ? "symbol:icon.checkmark.circle.fill" : "symbol:icon.clock.arrow.circlepath")
+              font-size=48 width=52 height=52 object-fit="contain"
+              color=(result.delivered ? "-exact-system-green" : "-exact-system-blue")
+            text (result.delivered ? "Report Sent" : "Saved on This Device") role="heading" aria-level=2 text-align="center"
+            text (result.delivered ? "Thanks for helping improve Lexy. Your notes and redacted diagnostics were received." : "Lexy couldn’t reach the reporting server right now. Your report is saved safely on this device and will send automatically later.")
+              font-size=15 color="-exact-secondary-label" text-align="center" align-self="stretch" min-width=0
+            if result.reportId != "":
+              text `Reference: ${result.reportId}` testId="feedback-report-id"
+                font-family="ui-monospace" font-size=12 color="-exact-tertiary-label"
+                text-align="center" hatch="selection" data-copyable=true
+            row gap=12 margin-top=8 flex-wrap="wrap" justify-content="center":
+              button press=done testId="feedback-done" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction:
+                text "Done" font-size=17 font-weight=600 color="#ffffff"
+              if !result.delivered && shownPreview != "":
+                button press=copyDiagnostics testId="feedback-copy-queued" appearance="auto" buttonStyle="glass" class=FittedAction:
+                  text (copied ? "Copied" : "Copy Report") font-size=17 font-weight=600 color="-exact-label"
+              button press=sendAnother testId="feedback-another" appearance="auto" buttonStyle="glass" class=FittedAction:
+                text "Send Another" font-size=17 font-weight=600 color="-exact-label"
+        else:
+          column gap=8:
+            SectionHeader(title="Topic")
+            row gap=8 flex-wrap="wrap" testId="feedback-categories":
+              CategoryChip(id="sign-in", selected=(category == "sign-in"), disabled=sending, choose=setCategory)
+              CategoryChip(id="car-data", selected=(category == "car-data"), disabled=sending, choose=setCategory)
+              CategoryChip(id="remote-control", selected=(category == "remote-control"), disabled=sending, choose=setCategory)
+              CategoryChip(id="app-error", selected=(category == "app-error"), disabled=sending, choose=setCategory)
+              CategoryChip(id="other", selected=(category == "other"), disabled=sending, choose=setCategory)
+
+          column gap=8 hatch="field-group":
+            SectionHeader(title="Your Vehicle")
+            row class=Card min-height=44 padding-left=16 padding-right=12 align-items="center":
+              input appearance="none"
+                id="feedback-vehicle"
+                testId="feedback-vehicle"
+                value=vehicle
+                input=setVehicle
+                disabled=sending
+                autocapitalize="words"
+                autocorrect="off"
+                enterkeyhint="next"
+                aria-label="Your vehicle"
+                placeholder="e.g. 2025 Lexus RX 350h or Toyota RAV4"
+                flex=1 min-width=0 height=44 font-size=17 color="-exact-label"
+            SectionFooter(words="Include year, make, model, and trim if you know them. Different models and regions report different data.")
+
+          column gap=8 hatch="field-group":
+            SectionHeader(title="What Happened?")
+            column class=Card padding=12:
+              textarea appearance="none"
+                id="feedback-note"
+                testId="feedback-note"
+                value=note
+                input=setNote
+                disabled=sending
+                aria-label="Describe what happened"
+                placeholder="Describe what you tried, what you saw, and what you expected…"
+                width="100%" min-height=120 font-size=16 color="-exact-label"
+            SectionFooter(words="Don’t include passwords, verification codes, or personal contact info.")
+
+          column gap=8:
+            SectionHeader(title="Diagnostics Included")
+            column class=Card hatch="disclosure":
+              row padding=16 justify-content="space-between" align-items="center" gap=12:
+                text "Anonymous Device ID" font-size=17 flex-shrink=0
+                text (displayId != "" ? displayId : (previewLoading ? "Loading…" : "—"))
+                  testId="feedback-device-id"
+                  font-family="ui-monospace" font-size=13 color="-exact-secondary-label"
+                  flex-shrink=1 min-width=0 overflow="hidden" white-space="nowrap" text-overflow="ellipsis"
+                  hatch="selection" data-copyable=(displayId != "")
+              box margin-left=16 height="-exact-hairline" background-color="-exact-separator"
+              button hatch="disclosure-label" text-align="left" press=togglePreview testId="feedback-toggle-preview" padding=16 display="flex" flex-direction="row" justify-content="space-between" align-items="center":
+                text "Redacted Diagnostics" font-size=17 color="-exact-label"
+                image "symbol:icon.chevron.right" font-size=14 font-weight=600 color="-exact-secondary-label" object-fit="scale-down" width=16 height=20 hatch="chevron" data-open=previewOpen
+              column box-sizing="border-box" height=(previewOpen ? "auto" : "0px") inert=(!previewOpen) testId="feedback-preview-detail":
+                box margin-left=16 height="-exact-hairline" background-color="-exact-separator"
+                column padding=14 gap=10:
+                  text (shownPreview != "" ? shownPreview : (previewLoading ? "Preparing redacted diagnostics…" : "Diagnostics unavailable."))
+                    testId="feedback-preview-json"
+                    font-family="ui-monospace" font-size=11 line-height="15px" color="-exact-secondary-label"
+                    hatch="selection" data-copyable=(shownPreview != "")
+                  if shownPreview != "":
+                    row justify-content="flex-end":
+                      button press=copyDiagnostics testId="feedback-copy-preview" appearance="auto" buttonStyle="glass" min-height=36 padding-left=14 padding-right=14:
+                        text (copied ? "Copied" : "Copy Diagnostics") font-size=14 font-weight=600 color="-exact-label"
+            column hatch="reflow":
+              SectionFooter(words="Automatically removes passwords, tokens, cookies, email, phone, nickname, GPS location, and masks VINs.")
+
+          column hatch="reflow" gap=16:
+            if result.error != "":
+              row gap=8 padding=16 border-radius=14 background-color=wash("-exact-system-orange") align-items="center" testId="feedback-error":
+                image "symbol:icon.exclamationmark.triangle.fill" font-size=18 color="-exact-system-orange" width=22 height=22 object-fit="scale-down"
+                text result.error class=SmallBold color="-exact-label" flex=1
+
+            row justify-content="center" align-items="center" gap=12 margin-top=4:
+              button press=send disabled=(!canSend) testId="feedback-send" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction:
+                text (sending ? "Sending…" : "Send Report") font-size=17 font-weight=600 color="#ffffff"
+              if sending:
+                progress testId="feedback-sending" aria-label="Sending report" color="-exact-secondary-label"

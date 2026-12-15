@@ -13,8 +13,7 @@ use headUnit from "./model.contract"
 use failureSummary from "./model.contract"
 use failureAdvice from "./model.contract"
 use failureDetail from "./model.contract"
-use VehicleState from "./status.contract"
-use WarningBanner from "./status.contract"
+use VehicleState, WarningBanner, ReportProblemButton from "./status.contract"
 use sessionText from "./model.contract"
 use warningTitle from "./model.contract"
 use SignOutConfirmation from "./settings.contract"
@@ -97,6 +96,7 @@ component SpecsScreen:
     // The session warning's Sign Out, as Settings' (app.contract `signOut`)
     signOut: action
     signingOut: bool
+    reportProblem: action
     entry: number
   derive car = garage.car
   derive showGrid = car.vin != "" || loading
@@ -138,7 +138,8 @@ component SpecsScreen:
             title=warningTitle("garage-error"),
             message=`${failureSummary(garage.status, garage.error)} Showing the latest data we saved. Pull down to try again.`,
             detail=failureNote
-          )
+          ):
+            ReportProblemButton(press=reportProblem("car-data"), id="specs-garage-report")
         // Offer Sign Out when Lexus refused the session, which stays until the person signs out
         if warningsVisible && warning == "session":
           WarningBanner(
@@ -153,7 +154,9 @@ component SpecsScreen:
             message=sessionText(true),
             detail=failureNote
           ):
-            SignOutButton(prefix="specs-session-", disabled=signingOut, entry=entry)
+            row gap=8 flex-wrap="wrap" justify-content="center":
+              SignOutButton(prefix="specs-session-", disabled=signingOut, entry=entry)
+              ReportProblemButton(press=reportProblem("sign-in"), id="specs-session-report")
         if !showGrid && garage.ok && garage.carCount == 0:
           // 16 above, as Status' padded column and its gap give its state,
           // so the two screens' states stand in the same place.
@@ -164,6 +167,7 @@ component SpecsScreen:
               message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
               label="Check again",
               press=reload,
+              report=reportProblem("car-data"),
               busy=retrying,
               id="specs-no-vehicle",
               detail=""
@@ -179,6 +183,7 @@ component SpecsScreen:
               detail=failureNote,
               label="Try again",
               press=reload,
+              report=reportProblem("car-data"),
               busy=retrying,
               id="specs-error"
             )

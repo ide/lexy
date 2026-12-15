@@ -121,11 +121,14 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
         list.append(Section("Lexus Account", [
             Row("sign-out", "Sign Out", nil, "rectangle.portrait.and.arrow.right", kind: .action, enabled: p["signing-out"] != "yes")
         ], demo ? "Signed in to the demo Lexus." : nil))
-        if demo {
+        if demo && p["developer"] == "yes" {
             list.append(Section("Demo", [
                 Row("demo-failures", "Simulate Server Errors", kind: .toggle(p["failures"] == "yes"))
             ], "Commands, climate changes and renames fail as a server error does, so you can see how the app recovers."))
         }
+        list.append(Section("Feedback", [
+            Row("report-problem", "Report a Problem", "Send feedback and diagnostics", "exclamationmark.bubble.fill")
+        ]))
         list.append(Section("About", [
             Row("version", "Version", p["version"], kind: .fact),
             Row("built-with", "Built with", p["framework"], kind: .fact)
