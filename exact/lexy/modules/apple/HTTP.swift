@@ -138,11 +138,13 @@ enum LexyHTTP {
     }
 }
 
-// A single task writes on its serial delegate queue. Only completion releases the reader.
+// URLSession delegate callbacks and receive(until:) synchronize through lock.
 private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
     private var bytes = Data()
     private var failure: Error?
     private var response: HTTPURLResponse?
+    private var completed = false
     private let ready = DispatchSemaphore(value: 0)
 
     // Return the authorization redirect to OAuth for state and callback validation
@@ -152,35 +154,48 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard failure == nil else { return }
-        guard data.count <= 4 * 1024 * 1024 - bytes.count else {
-            failure = LexyHTTP.failure("The response exceeds 4 MiB. Request a smaller result.")
-            dataTask.cancel()
-            return
+        let exceeded = lock.withLock { () -> Bool in
+            guard !completed, failure == nil else { return false }
+            guard data.count <= 4 * 1024 * 1024 - bytes.count else {
+                failure = LexyHTTP.failure("The response exceeds 4 MiB. Request a smaller result.")
+                return true
+            }
+            bytes.append(data)
+            return false
         }
-        bytes.append(data)
+        if exceeded {
+            dataTask.cancel()
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        failure = failure ?? error
-        response = task.response as? HTTPURLResponse
-        ready.signal()
+        let shouldSignal = lock.withLock { () -> Bool in
+            guard !completed else { return false }
+            completed = true
+            failure = failure ?? error
+            response = task.response as? HTTPURLResponse
+            return true
+        }
+        if shouldSignal {
+            ready.signal()
+        }
     }
 
     func receive(until deadline: DispatchTime) throws -> Data {
         guard ready.wait(timeout: deadline) == .success else {
             throw URLError(.timedOut)
         }
-        if let failure { throw failure }
-        guard let response else { throw URLError(.badServerResponse) }
+        let (finalFailure, finalResponse, finalBytes) = lock.withLock { (failure, response, bytes) }
+        if let finalFailure { throw finalFailure }
+        guard let finalResponse else { throw URLError(.badServerResponse) }
         var headers = [String: String]()
         for name in ["content-type", "date", "location", "retry-after", "set-cookie"] {
-            headers[name] = response.value(forHTTPHeaderField: name)
+            headers[name] = finalResponse.value(forHTTPHeaderField: name)
         }
         return try JSONSerialization.data(withJSONObject: [
-            "status": response.statusCode,
+            "status": finalResponse.statusCode,
             "headers": headers,
-            "body": String(decoding: bytes, as: UTF8.self),
+            "body": String(decoding: finalBytes, as: UTF8.self),
         ])
     }
 }

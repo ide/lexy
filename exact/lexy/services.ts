@@ -112,8 +112,10 @@ function headerPairs(input: HeadersInit | undefined): [string, string][] {
   return pairs;
 }
 
+export const isBundledHost = typeof __exact_turn_host === 'function';
+
 export async function requestHTTP(url: string, init: RequestInit, reads?: ReadGroup): Promise<Response> {
-  if (typeof __exact_turn_host !== 'function') {
+  if (!isBundledHost) {
     return fetch(url, init);
   }
   if (init.body != null && typeof init.body !== 'string') {

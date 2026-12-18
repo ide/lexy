@@ -30,7 +30,17 @@ disk.set('app:/data/lexy/closures.json', utf8({ vin: 'VIN0', seq: 1, rows: { 'Ot
 disk.set('app:/data/lexy/maps.json', utf8('waze'));
 disk.set('app:/data/lexy/status.json', utf8('{'));
 disk.set('app:/data/lexy/unrelated.json', utf8({}));
-const { storage, database: db } = memoryStorage({ files: disk });
+let statusTxCommands: string[][] = [];
+const { storage, database: db } = memoryStorage({
+  files: disk,
+  beforeWrite: (commands) => {
+    const isLegacyMigration = commands.some(c => c.params?.[0] === 'VIN0');
+    const sqls = commands.map(c => c.sql);
+    if (!isLegacyMigration && (sqls.some(s => s.includes('INTO closures')) || sqls.some(s => s.includes('INTO readings')))) {
+      statusTxCommands.push(sqls);
+    }
+  },
+});
 const now = 1_790_900_000_000;
 await signIn(answer, store, storage);
 const car = { vin: 'VIN1', modelName: '', nickName: '', capabilities: [] };
@@ -60,7 +70,12 @@ const maps = await answer('mapsApp', [0], store, storage, null);
 const bare = await answer('status', ['VIN3', { ...car, vin: 'VIN3' }, 5, now], store, null, null);
 console.log('5 vins:', vins.join(','), 'new car:', show(e), 'maps:', maps.provider, 'files left:', disk.size);
 console.log('6 no storage:', bare.ok, show(bare));
-const ok = bare.ok && show(bare) === 'Other/Hood’s=Closed' && show(d).includes('Driver Side/Window=Closed') && vins.join(',') === 'VIN0,VIN1' && show(e) === 'Other/Hood’s=Closed' && maps.provider === 'waze' && [...disk.keys()].join(',') === 'app:/data/lexy/status.json,app:/data/lexy/unrelated.json' && c.ok && c.status === 0 && c.error !== '' && show(c) === show(b) && show(b) === 'Driver Side/Door=Closed+Unlocked Driver Side/Window=Closed Other/Trunk=Closed+Locked' && b.closuresStaleMs === Date.parse(full.occurrenceDate);
+// Every status save commits closures and readings together in one transaction.
+const atomicClosureStatusTx = statusTxCommands.length === 4 && statusTxCommands.every(sqls =>
+  sqls.some(s => s.includes('INTO closures')) && sqls.some(s => s.includes('INTO readings')),
+);
+console.log('7 atomic closure+status tx:', atomicClosureStatusTx, 'count:', statusTxCommands.length);
+const ok = atomicClosureStatusTx && bare.ok && show(bare) === 'Other/Hood’s=Closed' && show(d).includes('Driver Side/Window=Closed') && vins.join(',') === 'VIN0,VIN1' && show(e) === 'Other/Hood’s=Closed' && maps.provider === 'waze' && [...disk.keys()].join(',') === 'app:/data/lexy/status.json,app:/data/lexy/unrelated.json' && c.ok && c.status === 0 && c.error !== '' && show(c) === show(b) && show(b) === 'Driver Side/Door=Closed+Unlocked Driver Side/Window=Closed Other/Trunk=Closed+Locked' && b.closuresStaleMs === Date.parse(full.occurrenceDate);
 console.log(ok ? 'PASS' : 'FAIL');
 db.close();
 process.exit(ok ? 0 : 1);

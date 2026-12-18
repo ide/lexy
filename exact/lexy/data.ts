@@ -2,7 +2,7 @@
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, restoreRetries, retryState, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
-import { requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
+import { isBundledHost, requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { car as demoCar, demoFetch, demoServer, resetDemoVehicle, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 import {
   boundedJson, buildDiagnosticReport, defaultUserCarOf, fingerprintOf, formatReportPreview,
@@ -760,14 +760,20 @@ const READINGS = ['status', 'tires', 'engine', 'spec', 'services', 'climate'] as
 type Reading = (typeof READINGS)[number];
 
 // Check freshness inside the database queue so a waiting write cannot restore
-// a signed-out account or replace the answer from a newer independent read
-async function write(commands: SQLCommand[], since: number, current?: Read): Promise<void> {
-  await withDb(async (db): Promise<void> => {
-    if (since !== generation || (current && latestReads.get(current.key) !== current)) {
-      return;
-    }
-    await db.transaction(commands);
-  }).catch(() => undefined);
+// a signed-out account or replace the answer from a newer independent read.
+// Returns true only when the transaction actually committed.
+async function write(commands: SQLCommand[], since: number, current?: Read): Promise<boolean> {
+  try {
+    return await withDb(async (db): Promise<boolean> => {
+      if (since !== generation || (current && latestReads.get(current.key) !== current)) {
+        return false;
+      }
+      await db.transaction(commands);
+      return true;
+    });
+  } catch {
+    return false;
+  }
 }
 
 // SQLite's user_version describes the tables. Each vehicle row has its own
@@ -842,10 +848,25 @@ async function savedVehicle(store: Store): Promise<Result<'savedVehicle'>> {
   };
 }
 
-async function saveReading<T extends object>(vin: string, kind: Reading, answer: T, since: number, current?: Read): Promise<T> {
-  await write([{ sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [vin, kind, encodeCache(answer)] }], since, current);
+async function saveReading<T extends object>(
+  vin: string,
+  kind: Reading,
+  answer: T,
+  since: number,
+  current?: Read,
+  extraCommands: SQLCommand[] = [],
+): Promise<T> {
+  await write(
+    [...extraCommands, { sql: 'INSERT OR REPLACE INTO readings VALUES (?, ?, ?)', params: [vin, kind, encodeCache(answer)] }],
+    since,
+    current,
+  );
   return answer;
 }
+
+// Reconcile Contract's uptime-based clock with real wall time on iOS after device sleep
+// while keeping deterministic test timestamps untouched in Bun checks.
+const wallAt = (at: number): number => (isBundledHost ? Math.max(at, Date.now()) : at);
 
 async function storedReading<K extends Reading>(vin: string, kind: K): Promise<Result<K> | null> {
   const rows = await withDb(db => db.query('SELECT answer FROM readings WHERE vin = ? AND kind = ?', [vin, kind])).catch(() => null);
@@ -1031,9 +1052,10 @@ const noStatus: Result<'status'> = { ok: false, status: 0, error: '', occurredMs
 async function status(store: Store, car: Car, at: number): Promise<Result<'status'>> {
   const since = generation;
   if (!car.vin) return noStatus;
+  const now = wallAt(at);
   let body: Json | undefined;
   try {
-    body = await authorized(store, at, STATUS_URL, reading(vehicleHeaders(account(store), car)));
+    body = await authorized(store, now, STATUS_URL, reading(vehicleHeaders(account(store), car)));
     const st = rec(rec(body.payload).status);
     const telemetry = rec(st.telemetry);
     const occurredMs = epochMs(st.occurrenceDate);
@@ -1041,24 +1063,24 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
         ![telemetry.fugage, telemetry.rage, telemetry.odo].every(v => hasReading(rec(v).value))) {
       throw new HttpError(200, 'Lexus returned an incomplete status snapshot. Try again.', body);
     }
-    const sections = await foldClosures(car.vin, occurredMs, arr(st.vehicleStatus).map(rec).flatMap(category =>
+    const { sections, commands: closureCommands } = await foldClosuresPlan(car.vin, occurredMs, arr(st.vehicleStatus).map(rec).flatMap(category =>
       arr(category.sections).map(rec).map(section => ({
         category: str(category.category),
         section: str(section.section),
         values: arr(section.values).map(v => str(rec(v).value)),
         at: 0,
       })),
-    ), since);
+    ));
     const stale = sections.filter(x => x.category !== 'Trip Details' && x.at > 0 && x.at < occurredMs).map(x => x.at);
     if (!isDemo(store)) {
-      await recordDiag('status', true, 200, at, 0, '', body, `sections=${sections.length}`, STATUS_URL, 'GET');
+      await recordDiag('status', true, 200, now, 0, '', body, `sections=${sections.length}`, STATUS_URL, 'GET');
     }
     return await saveReading(car.vin, 'status', {
       ok: true,
       status: 200,
       error: '',
       occurredMs,
-      fetchedMs: at,
+      fetchedMs: now,
       fuel: num(rec(telemetry.fugage).value),
       // The live key is `rage`, not the documented `range`.
       range: num(rec(telemetry.rage).value),
@@ -1074,16 +1096,16 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
       // doors, windows and openings folded over what earlier snapshots said.
       sections,
       closuresStaleMs: stale.length ? Math.min(...stale) : 0,
-      askedMs: at,
-    }, since);
+      askedMs: now,
+    }, since, undefined, closureCommands);
   } catch (e) {
     const last = await storedReading(car.vin, 'status');
     const { status: code, error } = failure(e);
     if (!isDemo(store)) {
       const raw = body ?? (e instanceof HttpError ? e.rawBody : undefined);
-      await recordDiag('status', false, code, at, 0, error, raw, 'status-read', STATUS_URL, 'GET');
+      await recordDiag('status', false, code, now, 0, error, raw, 'status-read', STATUS_URL, 'GET');
       await maybeAutoReport(store, {
-        at,
+        at: now,
         category: code === 200 ? 'decode-error' : 'api-error',
         endpoint: 'status',
         status: code,
@@ -1092,7 +1114,7 @@ async function status(store: Store, car: Car, at: number): Promise<Result<'statu
         car,
       });
     }
-    return { ...(last ?? { ...noStatus, fetchedMs: at }), status: code, error, askedMs: at };
+    return { ...(last ?? { ...noStatus, fetchedMs: now }), status: code, error, askedMs: now };
   }
 }
 
@@ -1110,7 +1132,7 @@ function hasReading(value: unknown): boolean {
 type Field = { value: string; at: number };
 type Held = { category: string; section: string; position?: Field; lock?: Field; order: number };
 type Section = { category: string; section: string; values: string[]; at: number };
-async function foldClosures(vin: string, at: number, sections: Section[], since = generation): Promise<Section[]> {
+async function foldClosuresPlan(vin: string, at: number, sections: Section[]): Promise<{ sections: Section[]; commands: SQLCommand[] }> {
   const stored = await withDb(db => db.query('SELECT category, section, ord, position, position_at, lock, lock_at FROM closures WHERE vin = ? ORDER BY ord', [vin])).catch(() => ({ rows: [] as SQLValue[][] }));
   const rows = new Map<string, Held>(stored.rows.map(([category, section, order, position, positionAt, lock, lockAt]) => [`${category}/${section}`, {
     category: String(category),
@@ -1134,17 +1156,17 @@ async function foldClosures(vin: string, at: number, sections: Section[], since 
     if (lock && (!row.lock || at >= row.lock.at)) row.lock = { value: lock, at };
     rows.set(key, row);
   }
-  await write([...rows.values()].map(r => ({
+  const commands: SQLCommand[] = [...rows.values()].map(r => ({
     sql: 'INSERT OR REPLACE INTO closures VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     params: [vin, r.category, r.section, r.order, r.position?.value ?? null, r.position?.at ?? null, r.lock?.value ?? null, r.lock?.at ?? null],
-  })), since);
+  }));
   const folded = [...rows.values()].sort((a, b) => a.order - b.order).map(r => ({
     category: r.category,
     section: r.section,
     values: [r.position?.value, r.lock?.value].filter((v): v is string => !!v),
     at: Math.min(r.position?.at ?? Infinity, r.lock?.at ?? Infinity),
   }));
-  return [...folded, ...passed];
+  return { sections: [...folded, ...passed], commands };
 }
 
 // A read that keeps its last good answer through a failed one (load-error.ts):
@@ -1221,22 +1243,23 @@ const noEngine: Result<'engine'> = { ok: false, status: '', startedMs: 0, timer:
 
 async function engine(store: Store, car: Car, at: number): Promise<Result<'engine'>> {
   if (!car.vin || !car.capabilities.includes('remoteEngineStartStop')) return noEngine;
+  const now = wallAt(at);
   return keepingLast('engine', car.vin, noEngine, async () => {
     let p: Json | undefined;
     try {
-      p = await payload(store, car, at, ENGINE_URL, true);
-      const decoded = decodeEngine(p, epochMs(p.date), at);
+      p = await payload(store, car, now, ENGINE_URL, true);
+      const decoded = decodeEngine(p, epochMs(p.date), now);
       if (!isDemo(store)) {
-        await recordDiag('engine', true, 200, at, 0, '', p, `status=${decoded.status}`, ENGINE_URL, 'GET');
+        await recordDiag('engine', true, 200, now, 0, '', p, `status=${decoded.status}`, ENGINE_URL, 'GET');
       }
       return decoded;
     } catch (e) {
       if (!isDemo(store)) {
         const fail = failure(e);
         const raw = p ?? (e instanceof HttpError ? e.rawBody : undefined);
-        await recordDiag('engine', false, fail.status, at, 0, fail.error, raw, 'engine-read', ENGINE_URL, 'GET');
+        await recordDiag('engine', false, fail.status, now, 0, fail.error, raw, 'engine-read', ENGINE_URL, 'GET');
         await maybeAutoReport(store, {
-          at,
+          at: now,
           category: fail.status === 200 ? 'decode-error' : 'api-error',
           endpoint: 'engine',
           status: fail.status,

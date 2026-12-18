@@ -27,6 +27,7 @@ enum LexyStorage {
                                      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW, nil)
         defer { sqlite3_close(handle) }
         guard status == SQLITE_OK, let db = handle else { throw failure(status) }
+        sqlite3_busy_timeout(db, 2000)
 
         // Only Lexy's main database is accessible. Deny attachment, extensions and schema changes
         // outside creation of the cache tables. The host owns the transaction boundary.
