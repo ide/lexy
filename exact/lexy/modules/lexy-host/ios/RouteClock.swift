@@ -3,8 +3,8 @@ import UIKit
 /// Measure the first display link callback after a route arrives. The callback
 /// does not establish when the screen was presented or became interactive.
 @MainActor
-final class RouteClock: NSObject {
-    static let shared = RouteClock()
+public final class RouteClock: NSObject {
+    public static let shared = RouteClock()
     private let session = UUID().uuidString
     private let key = "lexy.routeSamples"
     private let writer = DispatchQueue(label: "app.ide.lexy.samples")
@@ -17,7 +17,7 @@ final class RouteClock: NSObject {
     private var pending: (route: String, start: Double)?
     private var link: CADisplayLink?
 
-    func screenChanged(_ route: String) {
+    public func screenChanged(_ route: String) {
         // A route replaced before the callback never had a tick of its own
         pending = (route, CACurrentMediaTime())
         if link == nil {

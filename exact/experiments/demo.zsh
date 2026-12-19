@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 here=${0:A:h}
-cd "${EXACT3:-$here/../../../exact3}"
+cd "${EXACT3:-$here/../../../exact}"
 cargo build --locked -p exact-plan -p exact-js-ibex
 directory=$(mktemp -d)
 trap 'if test -f "$directory/demo"; then unlink "$directory/demo"; fi; rmdir "$directory"' EXIT

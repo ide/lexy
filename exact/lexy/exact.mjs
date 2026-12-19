@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 
 const app = import.meta.dirname;
-const exact = resolve(app, process.env.EXACT3 ?? '../../../exact3');
+const exact = resolve(app, process.env.EXACT3 ?? '../../../exact');
 const tool = name => resolve(exact, 'target/debug', name);
 const [command, ...args] = process.argv.slice(2);
 
@@ -72,7 +72,7 @@ if (command === 'check') {
   if (process.platform === 'darwin') {
     using stage = mkdtempDisposableSync(resolve(tmpdir(), 'lexy-check-'));
     const storageCheck = resolve(stage.path, 'storage-check');
-    run('xcrun', ['swiftc', 'modules/apple/Storage.swift', '../experiments/StorageCheck.swift', '-o', storageCheck]);
+    run('xcrun', ['swiftc', 'modules/lexy-host/ios/Storage.swift', '../experiments/StorageCheck.swift', '-o', storageCheck]);
     run(storageCheck, []);
   }
 }

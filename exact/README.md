@@ -1,6 +1,6 @@
 # Lexy on Exact3
 
-Use the `lexy-ios` branch of `expo/exact3` pinned in [`ci/pins.sh`](ci/pins.sh) in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
+Use the `main` branch of `expo/exact` pinned in [`ci/pins.sh`](ci/pins.sh) in a sibling checkout, or set `EXACT3` to its absolute path. Build the tools in the Exact3 checkout.
 
 ```sh
 cargo build --locked --bin exact --bin exact-apple-tool --bin exact-ts-build --bin contract
@@ -11,9 +11,9 @@ On Apple Silicon, point `EXACT_TS_TOOLS_DIR` at a directory containing `bin/exac
 ```sh
 bun exact.mjs check
 ../experiments/demo.zsh
-xcrun swiftc modules/apple/HTTP.swift ../experiments/HTTPCheck.swift -o "$TMPDIR/lexy-http-check"
+xcrun swiftc modules/lexy-host/ios/HTTP.swift ../experiments/HTTPCheck.swift -o "$TMPDIR/lexy-http-check"
 "$TMPDIR/lexy-http-check"
-../../../exact3/target/debug/exact check ios
+../../../exact/target/debug/exact check ios
 bun exact.mjs ios
 bun exact.mjs device
 ```

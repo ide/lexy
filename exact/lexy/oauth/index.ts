@@ -169,10 +169,10 @@ export class OAuthError extends Error {
 
 /** The store as an app's sources receive it. */
 export interface OAuthStore {
-  beginRefresh?(): () => void;
+  beginRefresh?(): (() => void | Promise<void>) | Promise<() => void | Promise<void>>;
   get(name: string): string | null;
-  set(name: string, value: string): void;
-  forget(name: string): void;
+  set(name: string, value: string): void | Promise<void>;
+  forget(name: string): void | Promise<void>;
   /** Serialize work and refresh this name from shared storage before it starts. Browser stores coordinate all same-origin realms. */
   exclusive?<T>(name: string, work: () => Promise<T>): Promise<T>;
 }
@@ -339,10 +339,10 @@ export function oauth(config: OAuthConfig): OAuthProvider {
     sessionWork.set(config.key, run);
     try { return await run; } finally { if (sessionWork.get(config.key) === run) sessionWork.delete(config.key); }
   };
-  const keepRecord = (store: OAuthStore, kept: Kept): void => {
+  const keepRecord = async (store: OAuthStore, kept: Kept): Promise<void> => {
     const next = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
-    if (Object.keys(next).length) store.set(config.key, JSON.stringify(next));
-    else store.forget(config.key);
+    if (Object.keys(next).length) await store.set(config.key, JSON.stringify(next));
+    else await store.forget(config.key);
   };
   let discovered: Promise<Metadata> | null = null;
   let prepared: Transaction | null = null;
@@ -511,7 +511,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
         if (!kept.refreshToken && held?.refreshToken && same) Object.assign(kept, { refreshToken: held.refreshToken, first: held.first });
       }
       kept.login = random(16);
-      store.set(config.key, JSON.stringify(kept));
+      await store.set(config.key, JSON.stringify(kept));
       note(async () => ({ type: 'signed-in', token: await print(kept.refreshToken) }));
       return { ok: true, code: '', error: '', retryable: false, status: 0 };
     });
@@ -527,7 +527,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
   // throws inside the work.
   const refresh = async (store: OAuthStore, seen: Kept): Promise<Kept> => {
     const outcome = await exclusive(store, async (): Promise<Kept | OAuthError> => {
-      const finish = store.beginRefresh?.();
+      const finish = await store.beginRefresh?.();
       try {
         return await renew(store, seen);
       } catch (e) {
@@ -536,7 +536,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
         }
         throw e;
       } finally {
-        finish?.();
+        await finish?.();
       }
     });
     if (outcome instanceof OAuthError) throw outcome;
@@ -552,14 +552,14 @@ export function oauth(config: OAuthConfig): OAuthProvider {
     if (now.refreshToken !== seen.refreshToken || now.accessToken !== seen.accessToken) return now;
     const sent = now.refreshToken;
     if (!sent) {
-      end(store, sent, 'The session has expired. Sign in again.', 0, 'invalid_grant');
+      await end(store, sent, 'The session has expired. Sign in again.', 0, 'invalid_grant');
       throw new OAuthError('invalid_grant', 'The session has expired. Sign in again.', 401, false, true);
     }
     // What the session keeps is enough: a refresh awaits no discovery,
     // which an answer may have started and may be let go mid-way.
     const endpoint = now.tokenEndpoint;
     if (!endpoint) {
-      end(store, sent, 'The session keeps no token endpoint. Sign in again.', 0, 'config');
+      await end(store, sent, 'The session keeps no token endpoint. Sign in again.', 0, 'config');
       throw new OAuthError('config', 'The session keeps no token endpoint. Sign in again.', 0, false, true);
     }
     const body: Record<string, string> = { grant_type: 'refresh_token', refresh_token: sent };
@@ -591,7 +591,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
     if (reply.error) {
       if (ends(reply)) {
         const reason = SIGN_IN_AGAIN.includes(reply.error) ? 'The provider asks you to sign in again.' : 'The provider ended the session. Sign in again.';
-        end(store, sent, reason, reply.status, reply.error);
+        await end(store, sent, reason, reply.status, reply.error);
         throw new OAuthError(reply.error, reason, reply.status, false, true);
       }
       failed(reply.status, reply.error);
@@ -616,7 +616,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
       const bad = typeof idToken === 'string' && idToken ? checkIdToken(idToken, meta, config, '', reply.date, first) : 'the ID token is unreadable';
       if (bad) {
         const reason = `The session cannot continue: ${bad}. Sign in again.`;
-        end(store, sent, reason, reply.status, 'invalid_response');
+        await end(store, sent, reason, reply.status, 'invalid_response');
         throw new OAuthError('invalid_response', reason, reply.status, false, true);
       }
     }
@@ -625,11 +625,11 @@ export function oauth(config: OAuthConfig): OAuthProvider {
     const rotated = typeof reply.fields.refresh_token === 'string' && reply.fields.refresh_token ? reply.fields.refresh_token : '';
     const next = keep(reply, now, null, config);
     if (typeof next === 'string') {
-      if (rotated) store.set(config.key, JSON.stringify({ ...now, refreshToken: rotated } satisfies Kept));
+      if (rotated) await store.set(config.key, JSON.stringify({ ...now, refreshToken: rotated } satisfies Kept));
       failed(reply.status, 'invalid_response');
       throw new OAuthError('invalid_response', `The provider's reply was unreadable: ${next}.`, reply.status, true);
     }
-    store.set(config.key, JSON.stringify(next));
+    await store.set(config.key, JSON.stringify(next));
     note(async () => ({ type: 'refreshed', sent: await print(sent), got: await print(next.refreshToken), expiresIn: lifetime(reply) ?? 0 }));
     return next;
   };
@@ -637,10 +637,10 @@ export function oauth(config: OAuthConfig): OAuthProvider {
   // Ends the session for good, only if the refresh token refused is still
   // the one kept: a newer sign-in or a sign-out already replaced it otherwise.
   // `status` and `code` are the refusal's, for `log`.
-  const end = (store: OAuthStore, refused: string | undefined, reason: string, status: number, code: string): void => {
+  const end = async (store: OAuthStore, refused: string | undefined, reason: string, status: number, code: string): Promise<void> => {
     const kept = read(store);
     if (!kept || kept.refreshToken !== refused) return;
-    keepRecord(store, { ended: reason });
+    await keepRecord(store, { ended: reason });
     note(async () => ({ type: 'ended', sent: await print(refused), status: failedStatus(status), code }));
   };
 
@@ -718,7 +718,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
           : null;
         note(() => ({ type: 'signed-out' }));
       }
-      keepRecord(store, pending ? { pendingLogout: pending } : {});
+      await keepRecord(store, pending ? { pendingLogout: pending } : {});
 
       const owed = unrevoked.get(config.key) ?? [];
       const token = (session: Kept): string | undefined => session.refreshToken ?? session.accessToken;
@@ -766,7 +766,7 @@ export function oauth(config: OAuthConfig): OAuthProvider {
         cancelPrepared();
         await exclusive(store, async () => {
           const kept = read(store);
-          if (kept?.pendingLogout?.id === pending.id) keepRecord(store, { ...kept, pendingLogout: undefined });
+          if (kept?.pendingLogout?.id === pending.id) await keepRecord(store, { ...kept, pendingLogout: undefined });
         });
         return null;
       }, (e) => {

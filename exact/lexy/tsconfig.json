@@ -1,1 +1,7 @@
-{}
+{
+  "compilerOptions": {
+    "paths": {
+      "local/lexy-host": ["./modules/lexy-host/web/index.mjs"]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 // owns app state. Demo mode uses demo.ts's local server and needs no Lexus account.
 import { oauth, restoreRetries, retryState, OAuthError, type OAuthConfig, type OAuthEvent, type OAuthProvider, type OAuthResult, type OAuthStore } from './oauth';
 import type { NativeModule, Result, Sources, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
-import { isBundledHost, requestHTTP, readSession, replaceSession, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
+import { isBundledHost, requestHTTP, beginHostTurn, endHostTurn, bundledModule, bundledStorage, sessionStore, type LexyDatabase as Database, type LexyStorage as Storage } from './services';
 import { car as demoCar, demoFetch, demoServer, resetDemoVehicle, previewFetch, PREVIEW_SCENARIOS, type PreviewScenario } from './demo';
 import {
   boundedJson, buildDiagnosticReport, defaultUserCarOf, fingerprintOf, formatReportPreview,
@@ -166,11 +166,14 @@ function signInTransport(store: Store, preview: string): Request {
   return isDemo(store) ? demoTransport : lexusTransport;
 }
 
+const nativeCall = async (module: NativeModule, request: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  module === bundledModule ? module.later(request) : module.call(request);
+
 // src/utils/haptics.ts's kinds.
 type HapticStyle = 'success' | 'error' | 'selection' | 'impact-medium' | 'impact-light';
-function haptic(style: HapticStyle): void {
+async function haptic(style: HapticStyle): Promise<void> {
   try {
-    if (native?.available) native.call({ op: 'haptic', style });
+    if (native?.available) await nativeCall(native, { op: 'haptic', style });
   } catch {
     // Feedback is a nicety; a host without it still sent the command.
   }
@@ -330,8 +333,8 @@ async function session(store: Store, at: number, isLaunch = true): Promise<Resul
   // revoked, and logged as a sign-out, not a lost session
   const earlier = store.get('lexy.session') !== null;
   if (earlier) {
-    store.forget('lexy.session');
-    store.forget('lexy.demo');
+    await store.forget('lexy.session');
+    await store.forget('lexy.demo');
     logSession(at, 'signed out', 'this build keeps the session differently: sign in again');
   }
   const demo = isDemo(store), asked = provider(store).session(store);
@@ -1718,10 +1721,10 @@ export const sources: Sources = {
     }
     return { ok: true, status: 200, error: '' };
   },
-  useDemo: (on) => {
+  useDemo: async (on) => {
     const store = requireStore();
-    if (on) store.set('lexy.demo', '1');
-    else store.forget('lexy.demo');
+    if (on) await store.set('lexy.demo', '1');
+    else await store.forget('lexy.demo');
     return { ok: true, status: 200, error: '' };
   },
   signOut: async (at) => {
@@ -1732,7 +1735,7 @@ export const sources: Sources = {
     // The package forgets the session once a refresh in flight has landed, then asks Lexus to revoke it; the persisted
     // vehicle data goes now, and again once the session is gone, as a read made meanwhile may have saved
     const out = provider(store).signOut(store);
-    store.forget('lexy.demo');
+    await store.forget('lexy.demo');
     await forgetStored();
     await out;
     await forgetStored();
@@ -1796,11 +1799,11 @@ export const sources: Sources = {
     await choose('maps', provider);
     return mapsApp(store);
   },
-  copyReport: (text): Result<'copyReport'> => {
+  copyReport: async (text): Promise<Result<'copyReport'>> => {
     if (!native?.available) {
       return { ok: false, error: 'The clipboard is unavailable on this device.' };
     }
-    native.call({ op: 'copy', text });
+    await nativeCall(native, { op: 'copy', text });
     return { ok: true, error: '' };
   },
   launchLink: async (url): Promise<Result<'launchLink'>> => {
@@ -1809,8 +1812,8 @@ export const sources: Sources = {
     }
     return { ok: false, error: 'The device could not open this link.' };
   },
-  feel: (kind) => {
-    haptic(kind as HapticStyle);
+  feel: async (kind) => {
+    await haptic(kind as HapticStyle);
     return { ok: true, error: '' };
   },
   openMaps: (provider, latitude, longitude, name) => openMaps(provider, latitude, longitude, name),
@@ -2409,9 +2412,9 @@ async function observed(limit: number, clearedAt: number): Promise<Observed> {
   const module = native;
   if (!module?.available || limit <= 0) return noObserved;
   const clockErrors: string[] = [];
-  const clock = (): { ms: number; epoch: number } | null => {
+  const clock = async (): Promise<{ ms: number; epoch: number } | null> => {
     try {
-      const value = module.call({ op: 'performance-clock' });
+      const value = await nativeCall(module, { op: 'performance-clock' });
       if (typeof value.ms === 'number' && typeof value.epoch === 'number') {
         return { ms: value.ms, epoch: value.epoch };
       }
@@ -2422,18 +2425,18 @@ async function observed(limit: number, clearedAt: number): Promise<Observed> {
       return null;
     }
   };
-  const began = clock();
-  let observeDone: ReturnType<typeof clock> = null;
+  const began = await clock();
+  let observeDone: { ms: number; epoch: number } | null = null;
   let nativeMs: number | undefined;
   // Track completion separately so a missing clock sample cannot inflate Observe time
   let observeComplete = false;
   let outcome = 'failed';
   let count = 0;
-  const duration = (name: string, from: ReturnType<typeof clock>, to: ReturnType<typeof clock>): string =>
+  const duration = (name: string, from: { ms: number; epoch: number } | null, to: { ms: number; epoch: number } | null): string =>
     `${name}=${from && to ? `${Math.round(to.ms - from.ms)} ms` : 'unavailable'}`;
   try {
     const r = await module.later({ op: 'observe', limit });
-    observeDone = began ? clock() : null;
+    observeDone = began ? await clock() : null;
     nativeMs = typeof r.observeMs === 'number' ? r.observeMs : undefined;
     observeComplete = true;
     if (!Array.isArray(r.metrics)) {
@@ -2489,7 +2492,7 @@ async function observed(limit: number, clearedAt: number): Promise<Observed> {
     return noObserved;
   } finally {
     if (began) {
-      const ended = clock();
+      const ended = await clock();
       const stages = [
         duration('total', began, ended),
         duration('Observe', began, observeComplete ? observeDone : ended),
@@ -2523,7 +2526,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
     if (secretStore !== undefined) {
       return source(...args);
     }
-    const memory = readSession();
+    const memory = await beginHostTurn();
     if (memory) {
       const state = JSON.parse(memory);
       if (state.retries) {
@@ -2557,7 +2560,7 @@ export function sessionSource<A extends unknown[], R>(source: (...args: A) => R 
         }
         encoded = JSON.stringify({ ...state, retries });
       }
-      replaceSession(encoded);
+      await endHostTurn(encoded);
     }
   };
 }

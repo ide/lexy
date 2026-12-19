@@ -45,6 +45,9 @@
     "selection": ["ios"],
     "body-glide": ["ios"]
   },
+  "packages": [
+    "local/lexy-host"
+  ],
   "modules": [
     "lexy-list",
     "lexy-map",

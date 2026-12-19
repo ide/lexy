@@ -99,7 +99,7 @@ enum LexyHTTP {
         }
     }
 
-    private final class Pending {
+    private final class Pending: @unchecked Sendable {
         let request: URLRequest
         let transfer = Transfer()
         let deadline: DispatchTime
@@ -149,7 +149,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     // Return the authorization redirect to OAuth for state and callback validation
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 

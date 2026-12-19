@@ -1,27 +1,23 @@
-// MapKit supplies the vehicle map, street address and directions. The native
-// module also handles device information, feedback and the demo server’s delay.
-import CoreLocation
+// MapKit supplies the vehicle map, and LexyModule hosts the app's native views and UIKit hatches.
 import Foundation
 import MapKit
 import Network
 import UIKit
 
-final class LexyModule: ExactModule {
+final class LexyModule: ExactModule, ExactHatchProvider {
     private lazy var presentation = Presentation(context: context)
 
-    override func updateHatch(_ name: String, view: UIView, data: [String: String]) {
+    func updateHatch(_ name: String, view: UIView, data: [String: String]) {
         presentation.update(name, view, data)
     }
 
-    override func frameHatch(_ name: String, view: UIView, previous: CGRect) {
+    func frameHatch(_ name: String, view: UIView, previous: CGRect) {
         presentation.frame(name, view, previous)
     }
 
-    override func endHatch(_ name: String, view: UIView) {
+    func endHatch(_ name: String, view: UIView) {
         presentation.end(name, view)
     }
-
-    nonisolated override class var bundledService: ((String, Data) throws -> Data)? { LexyServices.request }
 
     override class var views: [String: ExactNativeFactory] {
         [
@@ -30,98 +26,6 @@ final class LexyModule: ExactModule {
             "lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) },
             "lexy-mark": ExactNativeFactory(for: LexyModule.self) { _, _, events in LexyMark(events: events) },
         ]
-    }
-
-    override func later(_ request: [String: Any], reply: ExactReply) {
-        if request["op"] as? String == "observe" {
-            reply.send(RouteClock.shared.report(limit: request["limit"] as? Int ?? 0))
-            return
-        }
-        if request["op"] as? String == "link" {
-            guard let text = request["url"] as? String, let url = URL(string: text),
-                  url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
-                  ["apps.apple.com", "ctlexusapp.com", "expo.dev", "maps.apple.com", "www.google.com", "www.waze.com"].contains(url.host ?? "") else {
-                return reply.fail("Unsupported link. Use an HTTPS link to a Lexy destination.")
-            }
-            UIApplication.shared.open(url) { opened in reply.send(["opened": opened]) }
-            return
-        }
-        if request["op"] as? String == "open" {
-            guard let text = request["url"] as? String, let url = URL(string: text),
-                  let scheme = url.scheme, ["maps", "comgooglemaps", "waze"].contains(scheme)
-                    || (scheme == "https" && ["maps.apple.com", "www.google.com", "waze.com"].contains(url.host ?? "")) else {
-                return reply.fail("Invalid maps URL. Choose Apple Maps, Google Maps or Waze.")
-            }
-            DispatchQueue.main.async { UIApplication.shared.open(url) { opened in reply.send(["opened": opened]) } }
-            return
-        }
-        // The device's own name, for the words that name it: UIDevice's model
-        // ("iPhone", "iPad", which an iPhone app keeps on an iPad), and "Mac"
-        // on the Mac, an iOS build there included.
-        if request["op"] as? String == "device" {
-            DispatchQueue.main.async {
-                let info = ProcessInfo.processInfo
-                var sys = utsname()
-                uname(&sys)
-                let hardwareId = withUnsafePointer(to: &sys.machine) {
-                    $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) }
-                }
-                reply.send([
-                    "model": info.isiOSAppOnMac || info.isMacCatalystApp ? "Mac" : UIDevice.current.model,
-                    "osVersion": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
-                    "hardwareId": hardwareId,
-                    "locale": Locale.current.identifier,
-                    "timezone": TimeZone.current.identifier,
-                ])
-            }
-            return
-        }
-        // Which maps apps are installed: canOpenURL on each one's scheme
-        // (declared under LSApplicationQueriesSchemes in app.json).
-        if request["op"] as? String == "installed" {
-            DispatchQueue.main.async {
-                let has = { (scheme: String) in URL(string: "\(scheme)://").map(UIApplication.shared.canOpenURL) ?? false }
-                reply.send(["apple": has("maps"), "google": has("comgooglemaps"), "waze": has("waze")])
-            }
-            return
-        }
-        guard request["op"] as? String == "geocode",
-              let latitude = request["latitude"] as? Double, let longitude = request["longitude"] as? Double else {
-            return reply.fail("Unknown request or missing coordinates. Send geocode with latitude and longitude.")
-        }
-        CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)) { placemarks, error in
-            if let error { return reply.fail(error.localizedDescription) }
-            let place = placemarks?.first
-            let number = place?.subThoroughfare?.trimmingCharacters(in: .whitespaces) ?? ""
-            let street = place?.thoroughfare?.trimmingCharacters(in: .whitespaces) ?? ""
-            let line: String
-            if !street.isEmpty {
-                line = number.isEmpty || street == number || street.hasPrefix(number + " ") ? street : "\(number) \(street)"
-            } else {
-                line = place?.name?.trimmingCharacters(in: .whitespaces) ?? ""
-            }
-            reply.send(["line": line])
-        }
-    }
-
-    override func call(_ request: [String: Any]) throws -> [String: Any] {
-        if request["op"] as? String == "copy", let text = request["text"] as? String {
-            UIPasteboard.general.string = text
-            return ["ok": true]
-        }
-        if request["op"] as? String == "performance-clock" {
-            return ["ms": ProcessInfo.processInfo.systemUptime * 1000, "epoch": Date().timeIntervalSince1970 * 1000]
-        }
-        guard request["op"] as? String == "haptic" else { throw NSError(domain: "LexyModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unknown Lexy request. Use copy, haptic or performance-clock."]) }
-        switch request["style"] as? String {
-        case "selection": UISelectionFeedbackGenerator().selectionChanged()
-        case "impact-light": UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
-        case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        case "error": UINotificationFeedbackGenerator().notificationOccurred(.error)
-        default: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        }
-        return ["ok": true]
     }
 }
 let exactModule: ExactModule.Type = LexyModule.self

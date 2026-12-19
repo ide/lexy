@@ -1,3 +1,4 @@
+import { beginTurn, endTurn, request as hostRequest } from 'local/lexy-host';
 import { bufferedResponse } from './transport';
 import type { NativeModule, SQLCommand, SQLRows, SQLValue } from './app.contract.d.ts';
 import type { OAuthStore } from './oauth';
@@ -5,14 +6,51 @@ import type { OAuthStore } from './oauth';
 declare function __exact_turn_host(operation: string, payload: string): string;
 
 type Request = Record<string, unknown>;
+type SecretSlot = { value: string | null; error: string | null };
 
-function nativeRequest(request: Request): Request {
-  return JSON.parse(__exact_turn_host('lexy.native', JSON.stringify(request)));
+let activeTurnToken = '';
+let turnSecrets = new Map<string, SecretSlot>();
+
+export const isBundledHost = typeof __exact_turn_host === 'function';
+
+export async function beginHostTurn(): Promise<string> {
+  const snapshot = await beginTurn();
+  activeTurnToken = snapshot.token;
+  turnSecrets = new Map(
+    snapshot.secrets.map((entry): [string, SecretSlot] => [
+      entry.name,
+      { value: entry.value, error: entry.error },
+    ]),
+  );
+  return snapshot.session;
+}
+
+export async function endHostTurn(session: string): Promise<void> {
+  const token = activeTurnToken;
+  activeTurnToken = '';
+  turnSecrets = new Map();
+  if (token) {
+    await endTurn({ token, session });
+  }
+}
+
+async function hostCall(operation: string, payload: string): Promise<string> {
+  const reply = await hostRequest({ token: activeTurnToken, operation, payload });
+  if (!reply.ok) {
+    throw new Error(reply.error || `Native host request ${operation} failed.`);
+  }
+  return reply.body;
+}
+
+async function nativeRequest(request: Request): Promise<Request> {
+  return JSON.parse(await hostCall('lexy.native', JSON.stringify(request)));
 }
 
 export const bundledModule: NativeModule = {
   available: true,
-  call: nativeRequest,
+  call(): Request {
+    throw new Error('Use async native.later on the bundled host.');
+  },
   async later(request: Request): Promise<Request> {
     return nativeRequest(request);
   },
@@ -22,25 +60,32 @@ export const bundledModule: NativeModule = {
 };
 
 export const sessionStore: OAuthStore = {
-  beginRefresh(): () => void {
+  async beginRefresh(): Promise<() => Promise<void>> {
     const id = crypto.randomUUID();
-    nativeRequest({ op: 'begin-refresh', id });
-    return (): void => {
-      nativeRequest({ op: 'end-refresh', id });
+    await nativeRequest({ op: 'begin-refresh', id });
+    return async (): Promise<void> => {
+      await nativeRequest({ op: 'end-refresh', id });
     };
   },
   get(name: string): string | null {
-    const value: unknown = JSON.parse(__exact_turn_host('secret.get', JSON.stringify({ name })));
-    if (value === null || typeof value === 'string') {
-      return value;
+    const slot = turnSecrets.get(name);
+    if (!slot) {
+      throw new Error(
+        'The app couldn’t access its session in Keychain (-50). Unlock the device and try again. If this persists, check the app’s secret permissions.',
+      );
     }
-    throw new Error('The session store returned an invalid value. Check the native secret handler.');
+    if (slot.error) {
+      throw new Error(slot.error);
+    }
+    return slot.value;
   },
-  set(name: string, value: string): void {
-    __exact_turn_host('secret.set', JSON.stringify({ name, value }));
+  async set(name: string, value: string): Promise<void> {
+    await hostCall('secret.set', JSON.stringify({ name, value }));
+    turnSecrets.set(name, { value, error: null });
   },
-  forget(name: string): void {
-    __exact_turn_host('secret.forget', JSON.stringify({ name }));
+  async forget(name: string): Promise<void> {
+    await hostCall('secret.forget', JSON.stringify({ name }));
+    turnSecrets.set(name, { value: null, error: null });
   },
 };
 
@@ -69,13 +114,13 @@ export const bundledStorage: LexyStorage = {
       // Each request owns its connection through commit or rollback.
       return {
         async query(sql: string, params?: SQLValue[]): Promise<SQLRows> {
-          return JSON.parse(__exact_turn_host('database.query', JSON.stringify({ sql, params })));
+          return JSON.parse(await hostCall('database.query', JSON.stringify({ sql, params })));
         },
         async execute(sql: string, params?: SQLValue[]): Promise<void> {
-          __exact_turn_host('database.write', JSON.stringify([{ sql, params }]));
+          await hostCall('database.write', JSON.stringify([{ sql, params }]));
         },
         async transaction(commands: SQLCommand[]): Promise<void> {
-          __exact_turn_host('database.write', JSON.stringify(commands));
+          await hostCall('database.write', JSON.stringify(commands));
         },
         async close(): Promise<void> {},
       };
@@ -83,24 +128,16 @@ export const bundledStorage: LexyStorage = {
   },
   fs: {
     async readdir(path: string): Promise<string[]> {
-      return JSON.parse(__exact_turn_host('legacy.list', path));
+      return JSON.parse(await hostCall('legacy.list', path));
     },
     async readFile(path: string): Promise<ArrayBuffer> {
-      return new Uint8Array(JSON.parse(__exact_turn_host('legacy.read', path))).buffer;
+      return new Uint8Array(JSON.parse(await hostCall('legacy.read', path))).buffer;
     },
     async rm(path: string): Promise<void> {
-      __exact_turn_host('legacy.remove', path);
+      await hostCall('legacy.remove', path);
     },
   },
 };
-
-export function readSession(): string {
-  return __exact_turn_host('session.read', '');
-}
-
-export function replaceSession(value: string): void {
-  __exact_turn_host('session.replace', value);
-}
 
 type ReadGroup = { group: string; start: { url: string; headers: Record<string, string> }[] };
 
@@ -111,8 +148,6 @@ function headerPairs(input: HeadersInit | undefined): [string, string][] {
   });
   return pairs;
 }
-
-export const isBundledHost = typeof __exact_turn_host === 'function';
 
 export async function requestHTTP(url: string, init: RequestInit, reads?: ReadGroup): Promise<Response> {
   if (!isBundledHost) {
@@ -130,7 +165,7 @@ export async function requestHTTP(url: string, init: RequestInit, reads?: ReadGr
     group: reads?.group,
     start: reads?.start.map(read => ({ url: read.url, headers: headerPairs(read.headers) })),
   });
-  const reply = JSON.parse(__exact_turn_host('lexy.http', payload));
+  const reply = JSON.parse(await hostCall('lexy.http', payload));
   if (reply.status >= 300 && reply.status < 400 && init.redirect !== 'manual') {
     throw new TypeError('The server returned an unexpected redirect. Check the configured endpoint.');
   }
