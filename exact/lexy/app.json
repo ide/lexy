@@ -21,9 +21,6 @@
     "id": "app.ide.lexy.exact",
     "name": "Lexy"
   },
-  "frame_health": {
-    "mode": "core"
-  },
   "data": ["session", "screen", "expanded", "pulse", "still", "open", "selected", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
     "focus-field": ["ios"],

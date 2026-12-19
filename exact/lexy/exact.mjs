@@ -84,16 +84,6 @@ if (command === 'ios' || command === 'device') {
   const set = (key, type, value) => run('plutil', ['-replace', key, type, value, plist]);
   copyFileSync(resolve(app, 'PrivacyInfo.xcprivacy'), resolve(bundle, 'PrivacyInfo.xcprivacy'));
   const manifest = JSON.parse(readFileSync(resolve(app, 'app.json'), 'utf8'));
-  if (manifest.frame_health?.mode === 'core') {
-    for (const [key, directory] of [['ExactCommit', exact], ['ExactAppCommit', app]]) {
-      const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' });
-      if (revision.status === 0) {
-        set(key, '-string', revision.stdout.trim());
-      }
-    }
-    set('ExactBuildTime', '-string', new Date().toISOString());
-    set('ExactProduction', '-bool', 'YES');
-  }
   compileAssets(bundle, manifest, command === 'ios' ? 'iphonesimulator' : 'iphoneos');
   set('UILaunchScreen', '-json', JSON.stringify({ UIColorName: 'LaunchBackground' }));
   set('CFBundleDisplayName', '-string', 'Lexy');

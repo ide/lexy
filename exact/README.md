@@ -103,14 +103,6 @@ Live sign-in and vehicle commands still need device verification. After discover
 
 `experiments/median.ibx.ts` isolates a metrics calculation that passes `ibex3c --ibx --verify` and `ibex3c --ibx --test --fast`. The app uses regular TypeScript compiled to `app.ibc`. The standalone `.ibx.ts` compiler requires explicit file extensions (`IBX1015`). Even with those paths, it fails to recognize the exported `OAuthError` class (`IBX1017`) and the destructured `subscriptions` binding (`IBX1024`).
 
-## Frame Health
-
-Lexy opts in with `"frame_health": {"mode": "core"}` in `lexy/app.json`. To compile it out, remove `frame_health` or set its mode to `"off"` and rebuild. This removes the menu, observer, chart, recorder and presentation probe.
-
-On iOS 18 or later, tap with four fingers. Choose “Show Frame Health” for a draggable chart of peak work and updates past their deadline. Tap the chart to pause or hide it. Sampling stops when the chart is paused or hidden unless a recording is running.
-
-Choose “Record Frames” to record with or without the chart. On an unfolded Duo, scroll to the bottom of Status, overscroll and release. Use the same menu to stop. “Share Last Recording” exports the JSON file. “Copy Last Recording” can shorten a large report. Look for `status-scroll` in `motion.rows` and `bounce` in `byPhase`. A gap tagged `rate` can reflect the adaptive display rate. The Metal probe runs only on devices. The report contains UIKit update timings, revision application and a layer inventory. It omits the previous runtime’s journal and per-phase engine timings.
-
 ## App structure
 
 Lexy's Exact app lives in [`lexy/`](lexy/) and targets iOS.
