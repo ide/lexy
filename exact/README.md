@@ -67,7 +67,7 @@ axe screenshot --udid "$UDID" --output "$directory/settings.png"
 xcrun swift ../experiments/SettingsCorners.swift "$directory/settings.json" "$directory/settings.png"
 ```
 
-To compare pressed separators on iPhone, capture the Data State row in Settings and a middle row of a plain UIKit `UITableView(style: .insetGrouped)` on the same runtime. Use matching appearances and left-to-right portrait layouts. Both rows need visible inset separators above and below. Save each capture as `<prefix>.json` (AXe), `<prefix>.png` (at rest) and `<prefix>-held.png` (during the press, without scrolling). Compare both light and dark appearances. The reference row’s accessibility identifier is the second argument after `--highlight`.
+To compare pressed separators on iPhone, capture the Data State row in Settings and a middle row of a plain UIKit `UICollectionView` using `UICollectionLayoutListConfiguration(appearance: .insetGrouped)` on the same runtime. Use matching appearances and left-to-right portrait layouts. Both rows need visible inset separators above and below. Save each capture as `<prefix>.json` (AXe), `<prefix>.png` (at rest) and `<prefix>-held.png` (during the press, without scrolling). Compare both light and dark appearances. The reference row’s accessibility identifier is the second argument after `--highlight`.
 
 ```sh
 xcrun swift ../experiments/SettingsCorners.swift --highlight "$directory/uikit" "$referenceRowID" "$directory/lexy"

@@ -136,7 +136,7 @@ component RenameScreen:
     save: action
   derive changed = name.trim() != "" && name.trim() != saved
   view:
-    scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
+    scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
       FormColumn(book=book, id="rename-column"):
         // section.tsx: the footer 8 under its field, 16 to what follows.
         column gap=8:

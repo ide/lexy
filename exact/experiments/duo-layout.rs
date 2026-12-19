@@ -171,13 +171,22 @@ fn check_posture(plan: &Plan, posture: &Posture, specs: bool) {
         posture.width
     );
 
-    // 2. Document layout-margins padding credits the matching safe-area edges (zero duplicate side inset).
+    // 2. Clipped horizontal scroll omits horizontal overlap from scroll_terms
+    //    and layout-margins padding credits the matching safe-area edges.
+    let terms = engine
+        .scroll_terms(scene.header.revision, scroll_id)
+        .expect("scroll terms");
+    assert_eq!(
+        (terms.overlap.left, terms.overlap.right),
+        (0., 0.),
+        "{label}: clipped horizontal scroll must omit side obstruction overlap"
+    );
     let clearance = engine
         .scroll_clearance(scene.header.revision, scroll_id)
         .expect("scroll clearance");
     assert_eq!(
         clearance.credit.right, posture.safe_area.right,
-        "{label}: right safe-area band must be fully credited by document margin padding"
+        "{label}: right safe-area band must be fully credited by local layout-margin padding"
     );
     assert_eq!(
         clearance.credit.left, posture.safe_area.left,
@@ -216,6 +225,39 @@ fn check_posture(plan: &Plan, posture: &Posture, specs: bool) {
             rx + rw
         );
     }
+
+    // 5. Local view-margin geometry overrides document margins (e.g. a modal sheet on closed Duo
+    //    reports its own symmetric margins rather than the window's 84pt side rail).
+    let mut cursor = 0;
+    let mut target = None;
+    while let Some((owner, fields)) = engine.next_view_geometry(&mut cursor) {
+        if owner.node == scroll_id && fields & 1 != 0 {
+            target = Some(owner);
+            break;
+        }
+    }
+    let scroll_owner = target.expect("SafeScroll must request local view-margin geometry");
+    let local_left = 24.;
+    let local_right = 28.;
+    let local_regions = LayoutRegions::some([[
+        posture.safe_area.top,
+        local_right,
+        posture.safe_area.bottom,
+        local_left,
+    ]; 5]);
+    assert_eq!(
+        engine.update_view_geometry(scene.header.revision, scroll_owner, local_regions, None),
+        Verdict::Accepted,
+        "{label}: update_view_geometry must update SafeScroll local margins"
+    );
+    sync(&mut engine, &mut scene);
+    let (lx, lw) = frame_in_scroll(&scene, scroll_id, body_id);
+    let expected_right = posture.width - local_right;
+    assert!(
+        (lx - local_left).abs() < 0.5 && (lx + lw - expected_right).abs() < 0.5,
+        "{label}: {body_tid} ignored local view margins: spans {lx:.1}..{:.1}, expected {local_left:.1}..{expected_right:.1}",
+        lx + lw
+    );
 }
 
 #[test]

@@ -24,7 +24,8 @@ type Viewport = {
 }
 
 // UIKit includes both hinge margins in the division. Segment coordinates start at
-// the window edge, while the grid starts at SafeScroll's leading margin.
+// the window edge, so book-mode columns subtract the document leading margin
+// (which matches SafeScroll's inherited leading margin on full-screen routes).
 fn leadingSegmentWidth(book: bool) -> string = book ? "calc(env(viewport-segment-width 0 0) - env(-exact-layout-margins-inset-left))" : "auto"
 fn trailingSegmentStart(book: bool) -> string = book ? "calc(env(viewport-segment-left 1 0) - env(-exact-layout-margins-inset-left))" : "0px"
 
@@ -489,11 +490,11 @@ fn wash(role: string) -> string = (
 )
 
 
-// A route's scroller pads its content to the route's margins, as a UIKit list does
+// A route's scroller pads its content to its own inherited controller layout margins, as a UIKit list does
 style SafeScroll:
   box-sizing="border-box"
-  padding-left="env(-exact-layout-margins-inset-left)"
-  padding-right="env(-exact-layout-margins-inset-right)"
+  padding-left="var(--exact-layout-margins-inset-left, 0px)"
+  padding-right="var(--exact-layout-margins-inset-right, 0px)"
 
 style PanelGrid:
   display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)"

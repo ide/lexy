@@ -1,7 +1,7 @@
 // bun exact/lexy/scroll-layout.check.ts
-// Verify every SafeScroll screen keeps clipped horizontal scrolling and document layout margins.
+// Verify SafeScroll styles, route margin preservation, and every SafeScroll screen declaration.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = import.meta.dirname;
@@ -11,33 +11,47 @@ assert(styleMatch, 'model.contract must define style SafeScroll');
 const safeScroll = styleMatch[1];
 assert(safeScroll.includes('box-sizing="border-box"'), 'SafeScroll must use border-box sizing');
 assert(
-  safeScroll.includes('padding-left="env(-exact-layout-margins-inset-left)"'),
-  'SafeScroll must pad left with env(-exact-layout-margins-inset-left)',
+  safeScroll.includes('padding-left="var(--exact-layout-margins-inset-left, 0px)"'),
+  'SafeScroll must pad left with var(--exact-layout-margins-inset-left, 0px)',
 );
 assert(
-  safeScroll.includes('padding-right="env(-exact-layout-margins-inset-right)"'),
-  'SafeScroll must pad right with env(-exact-layout-margins-inset-right)',
+  safeScroll.includes('padding-right="var(--exact-layout-margins-inset-right, 0px)"'),
+  'SafeScroll must pad right with var(--exact-layout-margins-inset-right, 0px)',
 );
 
-const screens = [
-  ['status.contract', 'status-scroll'],
-  ['specs.contract', 'specs-scroll'],
-  ['feedback.contract', 'feedback-scroll'],
-  ['settings.contract', 'rename'],
-  ['sign-in.contract', 'sign-in'],
-  ['developer.contract', 'updates-panes-scroll'],
-  ['developer.contract', 'preview-result'],
-  ['developer.contract', 'performance-panes'],
-] as const;
+const app = readFileSync(resolve(root, 'app.contract'), 'utf8');
+const routeLine = app.split('\n').find(row => row.includes('testId=`screen-${e.name}`'));
+assert(routeLine, 'app.contract is missing route container testId=`screen-${e.name}`');
+assert(
+  routeLine.includes('-exact-preserves-superview-layout-margins="true"'),
+  'app.contract route container must preserve controller superview layout margins',
+);
 
-let checked = 0;
-for (const [file, testId] of screens) {
-  const source = readFileSync(resolve(root, file), 'utf8');
-  const line = source.split('\n').find(row => row.includes(`testId="${testId}"`));
-  assert(line, `${file} is missing scroll testId="${testId}"`);
-  assert(line.includes('class=SafeScroll'), `${file} (${testId}) must use class=SafeScroll`);
-  assert(line.includes('overflow-x="hidden"'), `${file} (${testId}) must keep overflow-x="hidden"`);
-  checked += 1;
+const contractFiles = readdirSync(root)
+  .filter(name => name.endsWith('.contract'))
+  .sort();
+
+let scrollCount = 0;
+for (const file of contractFiles) {
+  const lines = readFileSync(resolve(root, file), 'utf8').split('\n');
+  for (const [index, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('scroll ') && trimmed.includes('class=SafeScroll')) {
+      assert(
+        trimmed.includes('overflow-x="hidden"'),
+        `${file}:${index + 1} SafeScroll must keep overflow-x="hidden"`,
+      );
+      assert(
+        trimmed.includes('-exact-preserves-superview-layout-margins="true"'),
+        `${file}:${index + 1} SafeScroll must preserve superview layout margins`,
+      );
+      scrollCount += 1;
+    }
+  }
 }
 
-console.log(`PASS scroll-layout: SafeScroll margins and overflow-x="hidden" verified on ${checked} screens`);
+assert(scrollCount > 0, 'Expected at least one SafeScroll declaration across *.contract');
+
+console.log(
+  `PASS scroll-layout: checked ${scrollCount} SafeScroll declarations across ${contractFiles.length} contract files`,
+);

@@ -4,20 +4,18 @@ import UIKit
 // accessories, selection and the lifetime of cells on screen.
 @MainActor
 final class SettingsList: ExactNativeInstance {
-    private let table = SettingsTable(frame: .zero, style: .insetGrouped)
-    override var view: ExactNativeView { table }
+    private let list = SettingsCollection()
+    override var view: ExactNativeView { list }
 
     init(props: [String: String], events: ExactNativeEvents) {
         super.init(events: events)
-        table.send = { [weak self] in self?.events.change($0) }
-        table.dataSource = table
-        table.delegate = table
-        table.apply(props)
+        list.send = { [weak self] in self?.events.change($0) }
+        list.apply(props)
         events.load()
     }
 
     override func setProps(_ props: [String: String]) throws {
-        table.apply(props)
+        list.apply(props)
     }
 }
 
@@ -55,36 +53,93 @@ private struct Row: Equatable {
     }
 }
 
-private final class SettingsTable: UITableView, UITableViewDataSource, UITableViewDelegate {
+private final class SettingsCollection: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegate {
     var send: ((String) -> Void)?
     private var sections: [Section] = []
     private var book = false
     private var report = ""
     private var providers: [(id: String, title: String)] = []
 
+    private lazy var actionRegistration = UICollectionView.CellRegistration<ActionCell, Row> { [weak self] cell, _, row in
+        cell.configure(row, book: self?.book ?? false)
+    }
+
+    private lazy var menuRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { [weak self] cell, _, row in
+        self?.configure(cell, row: row)
+    }
+
+    private lazy var copyRegistration = UICollectionView.CellRegistration<CopyCell, Row> { [weak self] cell, _, row in
+        self?.configure(cell, row: row)
+        cell.menu.report = row.kind == .fact ? row.detail ?? "" : [row.title, row.detail].compactMap { $0 }.joined(separator: "\n")
+        cell.menu.press.isEnabled = !cell.menu.report.isEmpty
+    }
+
+    private lazy var headerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
+        elementKind: UICollectionView.elementKindSectionHeader
+    ) { [weak self] view, _, indexPath in
+        var content = UIListContentConfiguration.header()
+        content.text = self?.sections[indexPath.section].header
+        view.contentConfiguration = content
+    }
+
+    private lazy var footerRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
+        elementKind: UICollectionView.elementKindSectionFooter
+    ) { [weak self] view, _, indexPath in
+        var content = UIListContentConfiguration.footer()
+        content.text = self?.sections[indexPath.section].footer
+        view.contentConfiguration = content
+    }
+
+    init() {
+        super.init(frame: .zero, collectionViewLayout: UICollectionViewLayout())
+        collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] sectionIndex, environment in
+            var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+            if let sections = self?.sections, sectionIndex < sections.count {
+                config.headerMode = sections[sectionIndex].header != nil ? .supplementary : .none
+                config.footerMode = sections[sectionIndex].footer != nil ? .supplementary : .none
+            }
+            return NSCollectionLayoutSection.list(using: config, layoutEnvironment: environment)
+        }
+        dataSource = self
+        delegate = self
+        backgroundColor = .systemGroupedBackground
+        alwaysBounceVertical = true
+        // UIKit refuses a registration created inside a data source call
+        _ = (actionRegistration, menuRegistration, copyRegistration, headerRegistration, footerRegistration)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     func apply(_ props: [String: String]) {
-        let previous = sections
         let wasBook = book
         book = props["book"] == "yes"
+        let next: [Section]
         switch props["page"] {
-        case "settings": sections = settings(props)
-        case "states": sections = states(props)
-        case "expo": sections = dashboard
-        case "session": sections = session(props)
+        case "settings": next = settings(props)
+        case "states": next = states(props)
+        case "expo": next = dashboard
+        case "session": next = session(props)
         default: return
         }
         let animated = window != nil && !UIAccessibility.isReduceMotionEnabled
         let enabled = UIView.areAnimationsEnabled
         if animated { UIView.setAnimationsEnabled(true) }
         defer { UIView.setAnimationsEnabled(enabled) }
-        if previous != sections {
-            if animated, props["page"] == "session", previous.count == 2, sections.count == 3 {
+        if next != sections {
+            if animated, props["page"] == "session", sections.count == 2, next.count == 3,
+               sections[1].footer == next[1].footer {
                 // The summary and Copy Log stay in place as the log arrives
                 performBatchUpdates {
-                    reconfigureRows(at: (indexPathsForVisibleRows ?? []).filter { $0.section < 2 })
-                    insertSections([2], with: .fade)
+                    sections = next
+                    let visible = indexPathsForVisibleItems.filter { $0.section < 2 }
+                    if !visible.isEmpty { reconfigureItems(at: visible) }
+                    insertSections(IndexSet(integer: 2))
                 }
             } else {
+                sections = next
                 reloadData()
             }
         }
@@ -194,25 +249,8 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
             "Lexy keeps the last 200 session events and the last 100 diagnostics on this device, through sign-outs. A refresh token shows only as the first six hex digits of its SHA-256.")]
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { sections.count }
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].rows.count }
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].header }
-    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].footer }
-
-    func tableView(_ tableView: UITableView, cellForRowAt index: IndexPath) -> UITableViewCell {
-        let row = sections[index.section].rows[index.row]
-        if row.kind == .action {
-            let cell = dequeueReusableCell(withIdentifier: "action") as? ActionCell ?? ActionCell(style: .default, reuseIdentifier: "action")
-            cell.configure(row, book: book)
-            return cell
-        }
-        let copy = row.kind == .fact || row.kind == .event
-        let key = copy ? "copy" : "menu"
-        let cell = dequeueReusableCell(withIdentifier: key) as? ListCell ?? ListCell(style: .default, reuseIdentifier: key)
+    private func configure(_ cell: UICollectionViewListCell, row: Row) {
         cell.accessibilityIdentifier = row.id
-        cell.accessoryView = nil
-        cell.accessoryType = .none
-        cell.selectionStyle = row.enabled && !copy ? .default : .none
         var content = row.kind == .fact ? UIListContentConfiguration.valueCell() : .subtitleCell()
         content.text = row.title
         content.secondaryText = row.detail
@@ -226,9 +264,13 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
         content.imageProperties.tintColor = .tintColor
         content.secondaryTextProperties.color = .secondaryLabel
         switch row.kind {
-        case .push: cell.accessoryType = .disclosureIndicator
-        case .choice(let checked): cell.accessoryType = checked ? .checkmark : .none
-        case .link: cell.accessoryView = UIImageView(image: UIImage(systemName: "arrow.up.right.square"))
+        case .push:
+            cell.accessories = [.disclosureIndicator()]
+        case .choice(let checked):
+            cell.accessories = checked ? [.checkmark()] : []
+        case .link:
+            let icon = UIImageView(image: UIImage(systemName: "arrow.up.right.square"))
+            cell.accessories = [.customView(configuration: .init(customView: icon, placement: .trailing(), tintColor: .tintColor))]
         case .toggle(let on):
             let control = UISwitch()
             control.isOn = on
@@ -239,26 +281,60 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
                 self?.send?(row.id == "developer-mode" ? row.id : row.id + (toggle.isOn ? "-on" : "-off"))
             }, for: .valueChanged)
             cell.accessibilityIdentifier = nil
-            cell.accessoryView = control
-            cell.selectionStyle = .none
-        case .fact, .event:
-            cell.menu.report = row.kind == .fact ? row.detail ?? "" : [row.title, row.detail].compactMap { $0 }.joined(separator: "\n")
-            cell.menu.press.isEnabled = !cell.menu.report.isEmpty
-        case .prompt, .action: break
+            cell.accessories = [.customView(configuration: .init(customView: control, placement: .trailing()))]
+        case .fact, .event, .prompt, .action:
+            cell.accessories = []
         }
         if row.id == "clear-maps" { content.textProperties.color = .systemRed }
         if !row.enabled { content.textProperties.color = .tertiaryLabel }
         cell.contentConfiguration = content
-        return cell
     }
 
-    func tableView(_ tableView: UITableView, willSelectRowAt index: IndexPath) -> IndexPath? {
-        cellForRow(at: index)?.selectionStyle == UITableViewCell.SelectionStyle.none ? nil : index
+    private func isSelectable(_ row: Row) -> Bool {
+        guard row.enabled else { return false }
+        switch row.kind {
+        case .toggle, .fact, .event: return false
+        case .push, .prompt, .link, .choice, .action: return true
+        }
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt index: IndexPath) {
-        let row = sections[index.section].rows[index.row]
-        deselectRow(at: index, animated: true)
+    func numberOfSections(in collectionView: UICollectionView) -> Int { sections.count }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        sections[section].rows.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let row = sections[indexPath.section].rows[indexPath.item]
+        switch row.kind {
+        case .action:
+            return dequeueConfiguredReusableCell(using: actionRegistration, for: indexPath, item: row)
+        case .fact, .event:
+            return dequeueConfiguredReusableCell(using: copyRegistration, for: indexPath, item: row)
+        case .push, .prompt, .link, .toggle, .choice:
+            return dequeueConfiguredReusableCell(using: menuRegistration, for: indexPath, item: row)
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String,
+                        at indexPath: IndexPath) -> UICollectionReusableView {
+        if kind == UICollectionView.elementKindSectionHeader {
+            return dequeueConfiguredReusableSupplementary(using: headerRegistration, for: indexPath)
+        }
+        return dequeueConfiguredReusableSupplementary(using: footerRegistration, for: indexPath)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        isSelectable(sections[indexPath.section].rows[indexPath.item])
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+        isSelectable(sections[indexPath.section].rows[indexPath.item])
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        let row = sections[indexPath.section].rows[indexPath.item]
+        deselectItem(at: indexPath, animated: true)
         guard row.enabled else { return }
         switch row.kind {
         case .action where row.id == "sign-out":
@@ -272,7 +348,7 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert)
             } else {
-                guard let cell = cellForRow(at: index) else { return }
+                guard let cell = cellForItem(at: indexPath) else { return }
                 let alert = UIAlertController(title: "Open location in", message: nil, preferredStyle: .actionSheet)
                 alert.popoverPresentationController?.sourceView = cell
                 for provider in providers {
@@ -303,7 +379,7 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
     }
 }
 
-private final class ListCell: UITableViewCell {
+private final class CopyCell: UICollectionViewListCell {
     lazy var menu: CopyMenu = {
         let menu = CopyMenu()
         addInteraction(menu.interaction)
@@ -313,41 +389,47 @@ private final class ListCell: UITableViewCell {
 }
 
 // The row remains the hit target. Move the same label and symbol clear of the hinge.
-private final class ActionCell: UITableViewCell {
-    private let label = UIButton(configuration: .plain())
-    private lazy var centered = label.centerXAnchor.constraint(equalTo: contentView.centerXAnchor)
-    private lazy var start = label.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor)
+private final class ActionCell: UICollectionViewListCell {
+    private let item = UIListContentView(configuration: .cell())
+    private lazy var centered = item.centerXAnchor.constraint(equalTo: contentView.centerXAnchor)
+    private lazy var start = item.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
+    private lazy var end = item.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
 
     func configure(_ row: Row, book: Bool) {
-        if label.superview == nil {
-            label.isUserInteractionEnabled = false
-            label.isAccessibilityElement = false
-            label.translatesAutoresizingMaskIntoConstraints = false
-            contentView.addSubview(label)
+        if item.superview == nil {
+            item.isUserInteractionEnabled = false
+            item.isAccessibilityElement = false
+            item.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(item)
             NSLayoutConstraint.activate([
-                label.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-                label.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor),
-                label.trailingAnchor.constraint(lessThanOrEqualTo: contentView.layoutMarginsGuide.trailingAnchor)
+                item.topAnchor.constraint(equalTo: contentView.topAnchor),
+                item.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+                item.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor),
+                item.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor)
             ])
         }
-        var config = UIButton.Configuration.plain()
-        config.title = row.title
+        var config = defaultContentConfiguration().updated(for: configurationState)
+        config.text = row.title
         config.image = row.symbol.flatMap { UIImage(systemName: $0) }
-        config.imagePadding = 8
-        config.contentInsets = .zero
-        if row.id == "sign-out" { config.baseForegroundColor = .systemRed }
-        label.configuration = config
-        label.isEnabled = row.enabled
+        let color: UIColor = !row.enabled ? .tertiaryLabel : (row.id == "sign-out" ? .systemRed : .tintColor)
+        config.textProperties.color = color
+        config.imageProperties.tintColor = color
+        item.configuration = config
+        isAccessibilityElement = true
         accessibilityIdentifier = row.id
         accessibilityLabel = row.title
         accessibilityTraits = row.enabled ? .button : [.button, .notEnabled]
-        selectionStyle = row.enabled ? .default : .none
         align(book: book, animated: false)
     }
 
     func align(book: Bool, animated: Bool) {
-        (book ? centered : start).isActive = false
-        (book ? start : centered).isActive = true
+        if book {
+            centered.isActive = false
+            NSLayoutConstraint.activate([start, end])
+        } else {
+            NSLayoutConstraint.deactivate([start, end])
+            centered.isActive = true
+        }
         guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
         UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             self.contentView.layoutIfNeeded()

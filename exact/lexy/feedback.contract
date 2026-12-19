@@ -52,7 +52,7 @@ component FeedbackScreen:
   derive displayId = preview.deviceId != "" ? preview.deviceId : result.deviceId
   derive shownPreview = result.preview != "" ? result.preview : preview.preview
   view:
-    scroll id="screen-scroll" testId="feedback-scroll" keyboardDismissMode="interactive" overflow-x="hidden" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
+    scroll id="screen-scroll" testId="feedback-scroll" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
       FormColumn(book=book, id="feedback-column"):
         if submitted && result.ok:
           column testId="feedback-submitted" align-items="center" gap=14 padding=20 class=Card:

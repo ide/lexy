@@ -118,7 +118,7 @@ component UpdatesScreen:
     version: string
     apply: action
   view:
-    scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll hatch="vertical" flex=1 min-height=0 width="100%" overflow-x="hidden":
+    scroll id="screen-scroll" testId="updates-panes-scroll" class=SafeScroll hatch="vertical" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" overflow-x="hidden":
       column testId="updates-panes" class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
         column testId="updates-details" grid-column=(expanded ? "1" : "1 / span 2") grid-row="1" width=leadingSegmentWidth(book) box-sizing="border-box" gap=24:
           column:
@@ -275,7 +275,7 @@ component LoginPreviewScreen:
         bannerSymbol=scenarioSymbol(scenario)
       )
     if done && step == "credentials":
-      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" class=SafeScroll hatch="vertical":
+      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" -exact-preserves-superview-layout-margins="true" class=SafeScroll hatch="vertical":
         FormColumn(book=book, id="preview-result-column"):
           column testId="preview-done" align-items="center" gap=12 padding=16:
             image "symbol:icon.checkmark.seal.fill" font-size=56 width=62 height=60 object-fit="contain" color="-exact-system-green"
@@ -376,7 +376,7 @@ component PerformanceScreen:
   derive leading = observed.ok ? performanceSections([launches]) : []
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view:
-    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll hatch="vertical" overflow-x="hidden" flex=1 min-height=0 width="100%":
+    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll hatch="vertical" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%":
       column class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
         column grid-column=(expanded ? "1" : "1 / span 2") grid-row="1" width=leadingSegmentWidth(book) box-sizing="border-box":
           PerformanceList(

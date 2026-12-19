@@ -103,7 +103,7 @@ component SpecsScreen:
   derive waitingForServices = (car.vin == "" && loading) || (servicesLoading && !services.ok)
   derive failureNote = developer ? failureDetail("Vehicle list", garage.status, garage.error) : ""
   view:
-    scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical":
+    scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical":
       // Only the centered empty and error states need to fill the viewport
       column box-sizing="border-box" min-height=(showGrid ? "0px" : "100%"):
         // The banners, each its `if`'s root so its exit plays. Each carries

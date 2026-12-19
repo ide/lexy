@@ -628,7 +628,7 @@ component StatusScreen:
   derive showEngine = canEngine && (engineKnown || enginePending)
   derive awaitingEngine = firstLoad ? (canEngine || capabilities.length == 0) : (canEngine && engineLoading && !showEngine)
   view:
-    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" -exact-scroll-edge-effect-style="top bottom soft":
+    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" -exact-scroll-edge-effect-style="top bottom soft":
       column box-sizing="border-box" min-height="100%":
         column box-sizing="border-box" padding-top=16 gap=16 flex-grow=(car.vin == "" && !loading ? 1 : 0):
           // Banners (src/components/ui/status-banner.tsx)
