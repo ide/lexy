@@ -10,10 +10,6 @@ final class SettingsList: ExactNativeInstance {
     init(props: [String: String], events: ExactNativeEvents) {
         super.init(events: events)
         table.send = { [weak self] in self?.events.change($0) }
-        if props["page"] == "settings" {
-            // A zero-height table footer restores UIKit’s default grouped spacing
-            table.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNormalMagnitude))
-        }
         table.dataSource = table
         table.delegate = table
         table.apply(props)
@@ -202,14 +198,6 @@ private final class SettingsTable: UITableView, UITableViewDataSource, UITableVi
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].rows.count }
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].header }
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].footer }
-
-    // Implement both delegates so UIKit honors a zero height for the empty final section footer.
-    // Returning nil keeps the system footer for sections with text.
-    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { nil }
-
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
-        tableFooterView != nil && section == sections.count - 1 && sections[section].footer == nil ? 0 : UITableView.automaticDimension
-    }
 
     func tableView(_ tableView: UITableView, cellForRowAt index: IndexPath) -> UITableViewCell {
         let row = sections[index.section].rows[index.row]

@@ -85,7 +85,7 @@ pull-refresh.
 
 - Exact gives connectivity one second to settle after the app returns from the background. Offline banners stay hidden during that app-wide window; an outage during ordinary foreground use is shown immediately. Switching tabs does not restart the window, and returning from the background starts a new window even when the previous one was unfinished. Cold launch has no extra connectivity delay. A refresh-failure banner appears after one continuous visible second on its screen. A read in flight leaves a refresh-failure banner in place; only its answer changes it. A failure that the last launch kept, which the screen shows until this launch's read answers, raises no banner. Recovery cancels a pending warning or starts dismissing a visible one immediately. The window does not delay full-screen load errors.
 
-- The Specs grid and its loading placeholders end at the bottom of the taller column. UIKit supplies the automatic bottom inset. Only the centered error and no-vehicle states fill the viewport.
+- The Specs grid and its loading placeholders keep 16 points of bottom padding below the taller column, above UIKit's automatic bottom safe-area inset. Only the centered error and no-vehicle states fill the viewport.
 
 - Exact section titles are level-2 headings in the platform headline style.
 

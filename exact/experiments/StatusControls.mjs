@@ -60,7 +60,7 @@ function checkClimate(file, on) {
   const checked = get('checked-line').frame;
   const footer = get('synced').frame;
   assert(Math.abs(checked.y - (synced.y + synced.height) - 2) < 1, `Unexpected timestamp gap in ${file}`);
-  assert(Math.abs(footer.y + footer.height - (checked.y + checked.height)) < 1, `Extra footer padding in ${file}`);
+  assert(Math.abs(footer.y + footer.height - (checked.y + checked.height) - 16) < 1, `Unexpected footer bottom padding in ${file}`);
 }
 
 function checkEngine(files) {
