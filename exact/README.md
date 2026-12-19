@@ -11,6 +11,7 @@ On Apple Silicon, point `EXACT_TS_TOOLS_DIR` at a directory containing `bin/exac
 ```sh
 bun exact.mjs check
 ../experiments/demo.zsh
+../experiments/duo-layout.zsh
 xcrun swiftc modules/lexy-host/ios/HTTP.swift ../experiments/HTTPCheck.swift -o "$TMPDIR/lexy-http-check"
 "$TMPDIR/lexy-http-check"
 ../../../exact/target/debug/exact check ios

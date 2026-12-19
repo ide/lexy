@@ -1,0 +1,58 @@
+// Hostless layout fixture for StatusScreen and SpecsScreen across iPhone and iPhone Duo postures.
+use StatusScreen from "./status.contract"
+use SpecsScreen from "./specs.contract"
+use Car, Garage, Status, Tires, Tire, Climate, Viewport, Spec, SpecItem, Services, Service, Section from "./model.contract"
+
+fn demoCar() -> Car = Car(
+  vin="JTJAAA00000000001", brand="LEXUS", generation="17CYPLUS", region="US",
+  asiCode="US", hwType="DCM", nickName="Demo Vehicle", modelName="IS 350 F SPORT",
+  modelYear="2025", description="2025 Lexus IS 350 F SPORT", color="Cloudburst Gray",
+  image="https://example.com/car.png", fuelType="GAS", grade="F SPORT", modelCode="9450",
+  capabilities=["doorLockUnlockCapable", "remoteEngineStartStop", "trunkLockUnlockCapable", "hazardCapable", "lightsCapable", "buzzerCapable", "hornCapable"],
+)
+
+component DuoLayoutFixture:
+  resource viewport = exactViewport() as shape Viewport
+  derive book = viewport.devicePosture == "folded" && viewport.horizontalViewportSegments == 2
+  derive wide = viewport.width >= 700 || viewport.horizontalViewportSegments == 2
+  state tab = "status"
+  action showSpecs:
+    tab = "specs"
+  action noop:
+    tab = tab
+  action noopStr(s: string):
+    tab = tab
+  action noopBool(b: bool):
+    tab = tab
+  action noopNum(n: number):
+    tab = tab
+  view:
+    main width="100%" height="100%" display="flex" flex-direction="column":
+      if tab == "status":
+        StatusScreen(
+          capabilities=demoCar().capabilities, offlineReady=true, warning="", warningsVisible=false, warningConfirmation=0,
+          garage=Garage(ok=true, status=200, error="", car=demoCar(), carCount=1, askedMs=0),
+          status=Status(ok=true, status=200, error="", occurredMs=1000, fetchedMs=1000, fuel=62, range=214, rangeUnit="mi", odometer=12482, odometerUnit="mi", caution=0, latitude=37.33, longitude=-122.01, tripA=272, tripB=735, sections=[Section(section="Front Passenger", category="Window", values=["Open"], at=1000)], closuresStaleMs=0, askedMs=0),
+          tires=Tires(ok=true, status="ok", unit="psi", tires=[Tire(position="flTirePressure", value=35, low=false), Tire(position="frTirePressure", value=35, low=false), Tire(position="rlTirePressure", value=35, low=false), Tire(position="rrTirePressure", value=35, low=false)]),
+          climate=Climate(ok=true, raw="", on=true, temperature=72, unit="F", min=60, max=85, step=1, front=true, frontEnabled=true, rear=true, rearEnabled=false),
+          engineRunning=false, canLock=true, canUnlock=true, canStart=true, canStop=true,
+          enginePending=false, engineTarget="", lockPending=false, lockTarget="", doorLock="locked", hazardsOn=false,
+          busy=false, refreshing=false, loading=false, retrying=false, developer=false, still=true, firstLoad=false, notice="", checkedAt=1000,
+          moreOpen=true, wide=wide, book=book, closuresOpen=false, climateLoading=false, climateWriting=false, utcOffset=0, online=true,
+          temperature=72, dragTemperature=noopNum, climateWanted=true, frontDefrost=true, rearDefrost=false,
+          reload=noop, prepare=noop, run=noopStr, openMap=noop, toggleMore=noop, toggleClosures=noop,
+          setClimateOn=noopBool, setTemperature=noopNum, toggleDefrost=noopStr, engineKnown=true, engineLoading=false,
+          signOut=noop, signingOut=false, reportProblem=noopStr, entry=0
+        )
+      else:
+        SpecsScreen(
+          offlineReady=true, warning="", warningsVisible=false, warningConfirmation=0,
+          garage=Garage(ok=true, status=200, error="", car=demoCar(), carCount=1, askedMs=0),
+          spec=Spec(ok=true, items=[SpecItem(name="Grade", value="F SPORT"), SpecItem(name="Transmission", value="8-Speed Automatic")]),
+          services=Services(ok=true, items=[Service(name="Safety Connect", status="Active", bucket="active", endMs=1800000000000), Service(name="Remote Connect", status="Active", bucket="trial", endMs=1800000000000)]),
+          specLoading=false, servicesLoading=false, utcOffset=0, reload=noop, refreshing=false,
+          loading=false, retrying=false, developer=false, still=true, online=true, manage=noop,
+          wide=wide, book=book, signOut=noop, signingOut=false, reportProblem=noopStr, entry=0
+        )
+      button press=showSpecs testId="go-specs":
+        text "Specs"

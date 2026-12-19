@@ -1,0 +1,292 @@
+// Hostless regression check for StatusScreen and SpecsScreen margins, safe-area scroll credit,
+// and horizontal bounds across iPhone and iPhone Duo postures.
+use exact_core_engine::CoreEngine;
+use exact_engine_api::{
+    Acknowledgement, Answered, Engine, Event, LayoutRegions, Question, SafeAreaInsets, SegmentRect,
+    Verdict, Viewport, ViewportFold, ViewportSample,
+};
+use exact_plan::Plan;
+use exact_scene::{ClipRect, ScrollExtent, Snapshot};
+
+fn host(viewport: Viewport) -> exact_core_engine::HostInputs {
+    struct Monospace;
+    impl exact_engine_api::StyledPlatform for Monospace {
+        fn measure(&self, request: &exact_scene::text::Measurement<'_>) -> exact_engine_api::Metrics {
+            let width = match request.width {
+                exact_scene::text::AxisOffer::Definite(w) => w,
+                exact_scene::text::AxisOffer::MinContent => 0.,
+                exact_scene::text::AxisOffer::MaxContent => f32::INFINITY,
+            };
+            let text: String = request.runs.iter().map(|run| run.text.as_ref()).collect();
+            let size = request.runs[0].style.font_size;
+            let advance = size * 0.55;
+            let wrap = ((width / advance).floor() as usize).max(1);
+            let (mut widest, mut lines) = (0, 0);
+            for line in text.split('\n') {
+                let count = line.chars().count();
+                widest = widest.max(count.min(wrap));
+                lines += count.max(1).div_ceil(wrap);
+            }
+            exact_engine_api::Metrics::new(
+                (advance * widest as f32).min(width),
+                size * 1.2 * lines as f32,
+                size,
+            )
+        }
+    }
+    exact_core_engine::HostInputs {
+        viewport,
+        platform: Box::new(Monospace),
+        column: exact_kernel_style::style::metrics::Column::Web,
+    }
+}
+
+fn sync(engine: &mut CoreEngine, scene: &mut Snapshot) {
+    if let Some(revision) = engine.take_revision().expect("take revision") {
+        let ack = Acknowledgement::new(
+            revision.header.session,
+            revision.header.revision,
+            revision.header.generation,
+        );
+        scene.apply(&revision).expect("apply revision");
+        assert_eq!(engine.acknowledge(ack), Verdict::Accepted);
+    }
+}
+
+fn find(engine: &mut CoreEngine, test_id: &str) -> u32 {
+    match engine
+        .sync(Question::Find {
+            test_id: test_id.into(),
+        })
+        .expect("find node")
+    {
+        Answered::Node(Some(id)) => id,
+        other => panic!("missing testId={test_id}: {other:?}"),
+    }
+}
+
+fn frame_in_scroll(scene: &Snapshot, scroll_id: u32, target_id: u32) -> (f32, f32) {
+    fn walk(scene: &Snapshot, id: u32, target_id: u32, ox: f32) -> Option<(f32, f32)> {
+        let item = scene.item(id)?;
+        let x = ox + item.node.x;
+        if id == target_id {
+            return Some((x, item.node.width));
+        }
+        for &child in &item.children {
+            if let Some(found) = walk(scene, child, target_id, x) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let root = scene.item(scroll_id).expect("scroll item");
+    for &child in &root.children {
+        if let Some(found) = walk(scene, child, target_id, 0.) {
+            return found;
+        }
+    }
+    panic!("node {target_id} not under scroll {scroll_id}");
+}
+
+fn assert_children_within(
+    label: &str,
+    scene: &Snapshot,
+    id: u32,
+    ox: f32,
+    min_x: f32,
+    max_x: f32,
+    depth: usize,
+) {
+    let Some(item) = scene.item(id) else { return };
+    let x = if depth == 0 { 0. } else { ox + item.node.x };
+    let right = x + item.node.width;
+    if depth > 0 && item.node.width > 0. {
+        assert!(
+            x >= min_x - 0.5 && right <= max_x + 0.5,
+            "{label}: descendant id={id} kind={} spans {x:.1}..{right:.1}, outside [{min_x:.1}, {max_x:.1}]",
+            item.node.kind
+        );
+    }
+    if depth == 0 || scene.row::<ClipRect>(id).is_none() {
+        for &child in &item.children {
+            assert_children_within(label, scene, child, x, min_x, max_x, depth + 1);
+        }
+    }
+}
+
+struct Posture {
+    name: &'static str,
+    width: f32,
+    height: f32,
+    safe_area: SafeAreaInsets,
+    margin_left: f32,
+    margin_right: f32,
+    fold: ViewportFold,
+}
+
+fn check_posture(plan: &Plan, posture: &Posture, specs: bool) {
+    let label = format!("{} ({})", posture.name, if specs { "Specs" } else { "Status" });
+    let mut sample = ViewportSample::from_viewport(Viewport {
+        width: posture.width,
+        height: posture.height,
+        font: 17.,
+    });
+    sample.safe_area = posture.safe_area;
+    sample.regions = LayoutRegions::some([[
+        posture.safe_area.top,
+        posture.margin_right,
+        posture.safe_area.bottom,
+        posture.margin_left,
+    ]; 5]);
+    sample.fold = posture.fold;
+
+    let mut engine = CoreEngine::new(plan, 1, host(sample.viewport())).expect("engine");
+    engine.open("/").expect("open");
+    let mut scene = Snapshot::default();
+    sync(&mut engine, &mut scene);
+    assert_eq!(engine.resize_with_sample(sample), Verdict::Accepted);
+    sync(&mut engine, &mut scene);
+
+    if specs {
+        let button = find(&mut engine, "go-specs");
+        let _ = engine.post(Event::Press { node: button });
+        let _ = engine.run();
+        sync(&mut engine, &mut scene);
+    }
+
+    let scroll_tid = if specs { "specs-scroll" } else { "status-scroll" };
+    let scroll_id = find(&mut engine, scroll_tid);
+    let scroll_node = scene.item(scroll_id).expect("scroll node").node;
+    assert_eq!(scroll_node.width, posture.width, "{label}: scroll width");
+
+    // 1. Clipped horizontal scroll extent stays bounded at the port width (zero horizontal overflow).
+    let extent = scene
+        .row::<ScrollExtent>(scroll_id)
+        .expect("scroll extent")
+        .0;
+    assert!(
+        extent.width <= posture.width + 0.5,
+        "{label}: horizontal extent {:.1} exceeds port {:.1}",
+        extent.width,
+        posture.width
+    );
+
+    // 2. Document layout-margins padding credits the matching safe-area edges (zero duplicate side inset).
+    let clearance = engine
+        .scroll_clearance(scene.header.revision, scroll_id)
+        .expect("scroll clearance");
+    assert_eq!(
+        clearance.credit.right, posture.safe_area.right,
+        "{label}: right safe-area band must be fully credited by document margin padding"
+    );
+    assert_eq!(
+        clearance.credit.left, posture.safe_area.left,
+        "{label}: left safe-area band credit mismatch"
+    );
+
+    // 3. Primary cards sit cleanly inside [margin_left, width - margin_right] (never flush 0..width).
+    let max_x = posture.width - posture.margin_right;
+    let body_tid = if specs { "specs-body" } else { "status-body" };
+    let body_id = find(&mut engine, body_tid);
+    let (bx, bw) = frame_in_scroll(&scene, scroll_id, body_id);
+    assert!(
+        (bx - posture.margin_left).abs() < 0.5 && (bx + bw - max_x).abs() < 0.5,
+        "{label}: {body_tid} spans {bx:.1}..{:.1}, expected {:.1}..{max_x:.1}",
+        bx + bw,
+        posture.margin_left
+    );
+    assert_children_within(&label, &scene, scroll_id, 0., posture.margin_left, max_x, 0);
+
+    // 4. Book mode keeps leading and trailing columns on opposite sides of the hinge.
+    if posture.fold.posture == 1 && posture.fold.cols == 2 {
+        let lead_tid = if specs { "specs-vehicle" } else { "hero" };
+        let trail_tid = if specs { "specs-right" } else { "controls-column" };
+        let (lx, lw) = frame_in_scroll(&scene, scroll_id, find(&mut engine, lead_tid));
+        let (rx, rw) = frame_in_scroll(&scene, scroll_id, find(&mut engine, trail_tid));
+        assert!(
+            (lx - posture.margin_left).abs() < 0.5 && lx + lw <= posture.fold.hinge_x + 0.5,
+            "{label}: {lead_tid} spans {lx:.1}..{:.1}, crosses hinge at {}",
+            lx + lw,
+            posture.fold.hinge_x
+        );
+        let hinge_end = posture.fold.hinge_x + posture.fold.hinge_w;
+        assert!(
+            rx >= hinge_end - 0.5 && rx + rw <= max_x + 0.5,
+            "{label}: {trail_tid} spans {rx:.1}..{:.1}, expected inside [{hinge_end:.1}, {max_x:.1}]",
+            rx + rw
+        );
+    }
+}
+
+#[test]
+fn status_and_specs_keep_margins_and_zero_horizontal_overflow_across_duo_postures() {
+    let plan_path = std::env::var("LEXY_DUO_LAYOUT_PLAN").expect("LEXY_DUO_LAYOUT_PLAN");
+    let plan = Plan::decode(&std::fs::read(&plan_path).expect("read plan")).expect("decode plan");
+    let postures = [
+        Posture {
+            name: "iPhone portrait",
+            width: 390.,
+            height: 844.,
+            safe_area: SafeAreaInsets { top: 59., bottom: 34., ..Default::default() },
+            margin_left: 16.,
+            margin_right: 16.,
+            fold: ViewportFold::default(),
+        },
+        Posture {
+            name: "Folded Duo portrait (84pt right rail)",
+            width: 466.,
+            height: 678.,
+            safe_area: SafeAreaInsets { right: 84., bottom: 34., ..Default::default() },
+            margin_left: 20.,
+            margin_right: 84.,
+            fold: ViewportFold::default(),
+        },
+        Posture {
+            name: "Unfolded Duo portrait continuous",
+            width: 669.,
+            height: 951.,
+            safe_area: SafeAreaInsets { top: 82., bottom: 34., ..Default::default() },
+            margin_left: 20.,
+            margin_right: 20.,
+            fold: ViewportFold::default(),
+        },
+        Posture {
+            name: "Unfolded Duo landscape continuous (84pt right rail)",
+            width: 951.,
+            height: 669.,
+            safe_area: SafeAreaInsets { right: 84., bottom: 34., ..Default::default() },
+            margin_left: 20.,
+            margin_right: 84.,
+            fold: ViewportFold::default(),
+        },
+        Posture {
+            name: "Unfolded Duo book mode",
+            width: 669.,
+            height: 951.,
+            safe_area: SafeAreaInsets { top: 82., bottom: 34., ..Default::default() },
+            margin_left: 20.,
+            margin_right: 20.,
+            fold: ViewportFold {
+                posture: 1,
+                cols: 2,
+                rows: 1,
+                separating: true,
+                hinge_x: 320.,
+                hinge_w: 29.,
+                hinge_y: 0.,
+                hinge_h: 0.,
+                segment_count: 2,
+                segments: [
+                    SegmentRect::new(0., 0., 320., 951.),
+                    SegmentRect::new(349., 0., 320., 951.),
+                    SegmentRect::new(0., 0., 0., 0.),
+                    SegmentRect::new(0., 0., 0., 0.),
+                ],
+            },
+        },
+    ];
+    for posture in &postures {
+        check_posture(&plan, posture, false);
+        check_posture(&plan, posture, true);
+    }
+}
