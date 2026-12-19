@@ -24,7 +24,7 @@ component SectionHeader:
   props:
     title: string
   view:
-    text title class=SectionTitle hatch="headline" margin-bottom=4
+    text title class=SectionTitle role="heading" aria-level=2 margin-bottom=4
 
 component SectionFooter:
   props:
@@ -141,7 +141,7 @@ component RenameScreen:
         // section.tsx: the footer 8 under its field, 16 to what follows.
         column gap=8:
           row class=Card min-height=44 padding-left=16 padding-right=8 align-items="center":
-            input appearance="none" hatch="focus-field"
+            input appearance="none"
               id="name-input"
               value=name
               input=setName

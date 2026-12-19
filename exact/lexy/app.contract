@@ -54,6 +54,8 @@ fn authStep(name: string) -> string = (name == "authCode" || name == "loginCode"
 // App Review / public TestFlight demo account: works directly from the sign-in
 // form without turning on Developer Mode.
 fn isDemoAccount(email: string) -> bool = email.trim().toLowerCase() == "demo@example.com"
+fn isDeveloperScheme(url: string) -> bool = url == "lexy://developer" || url == "lexy://developer/" || url == "lexy://settings?developer=1" || url == "lexy://settings?developer=on" || url == "lexy://settings/?developer=1" || url == "lexy://settings/?developer=on"
+fn isDeveloperParam(raw: string) -> bool = raw == "1" || raw == "on" || isDeveloperScheme(raw.toLowerCase())
 
 routes nav:
   tab status "/":
@@ -63,7 +65,7 @@ routes nav:
     feedback "/feedback" modal detents="large"
   tab specs "/specs":
     specsFeedback "/specs/feedback" modal detents="large"
-  // LexyModule maps `lexy://developer` to the same query as the web link
+  // `protocol_handlers` maps `lexy://` links to `/settings?developer=%s`, the same query as the web link
   tab settings "/settings":
     rename "/settings/name"
     settingsFeedback "/settings/feedback"
@@ -325,7 +327,7 @@ component Lexy:
   mutation developerSet as shape Done refreshes developer then afterDeveloperSet
   // A developer link lands on Settings itself, so a launch from one has no
   // screen to leave; `followLink` handles links received after launch
-  task unlock when top(nav).name == "settings" && searchParam(top(nav), "developer") != "":
+  task unlock when top(nav).name == "settings" && isDeveloperParam(searchParam(top(nav), "developer")):
     after(1, unlockDeveloper)
   mutation opened as shape Opened then afterOpen
   derive openError = match opened { case some(o) => o.error, case none => "" }
@@ -1279,11 +1281,12 @@ component Lexy:
     nav = back(nav)
   action followLink(url: string):
     let to = go(nav, url)
+    let dev = searchParam(top(to), "developer")
     // Turn developer mode on for a developer link instead of going to its
     // location, which would push a second Settings
-    if top(to).name == "settings" && searchParam(top(to), "developer") != "":
+    if top(to).name == "settings" && isDeveloperParam(dev):
       unlockDeveloper()
-    else:
+    elif !(top(to).name == "settings" && dev.toLowerCase().startsWith("lexy:")):
       nav = to
   action editName:
     // vehicle-mapping.ts: no nickname reads as the model's name.

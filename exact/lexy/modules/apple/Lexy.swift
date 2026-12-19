@@ -7,19 +7,6 @@ import Network
 import UIKit
 
 final class LexyModule: ExactModule {
-    override class func location(for url: URL) -> String {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == "lexy",
-              parts.user == nil, parts.password == nil, parts.port == nil,
-              parts.path.isEmpty || parts.path == "/" else { return super.location(for: url) }
-        let enabled = parts.queryItems?.contains { $0.name == "developer" && ($0.value == "1" || $0.value == "on") } == true
-        let host = parts.host?.lowercased()
-        if host == "developer" || (host == "settings" && enabled) {
-            return "exact3:///settings?developer=1"
-        }
-        return super.location(for: url)
-    }
-
     private lazy var presentation = Presentation(context: context)
 
     override func updateHatch(_ name: String, view: UIView, data: [String: String]) {

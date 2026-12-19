@@ -191,7 +191,7 @@ component SpecsScreen:
           // Above the banners, which it covers as they come and go
           column hatch="body-glide" data-still=still z-index=1 box-sizing="border-box" padding-top=16 class=PanelGrid align-items=(wide ? "start" : "stretch") testId=(car.vin == "" ? "specs-skeleton" : "specs-body"):
             column gap=8 testId="specs-vehicle" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-              text "Vehicle" class=SectionTitle hatch="headline"
+              text "Vehicle" class=SectionTitle role="heading" aria-level=2
               column class=Card padding-left=16 padding-right=16 hatch="presentation" data-pulse=(car.vin == "" && online ? "skeletonPulse" : ""):
                 InfoRow(label="VIN", value=car.vin, last=false, waiting=car.vin == "")
                 InfoRow(label="Model Code", value=car.modelCode, last=false, waiting=car.vin == "")
@@ -243,7 +243,7 @@ component SpecsScreen:
             column testId="specs-right" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1" : "auto") margin-left=trailingSegmentStart(book):
               // src/data/vehicle-mapping.ts lists the same capabilities for every car.
               column gap=8:
-                text "Remote Capabilities" class=SectionTitle hatch="headline"
+                text "Remote Capabilities" class=SectionTitle role="heading" aria-level=2
                 row class=Card flex-wrap="wrap" padding=16 gap=16:
                   Capability(symbol="lock.fill", label="Lock & unlock")
                   Capability(symbol="power", label="Engine start")
@@ -251,7 +251,7 @@ component SpecsScreen:
                   Capability(symbol="location.fill", label="Location")
               if waitingForServices || (car.vin != "" && services.items.length > 0):
                 column gap=8:
-                  text "Connected Services" class=SectionTitle hatch="headline"
+                  text "Connected Services" class=SectionTitle role="heading" aria-level=2
                   column class=Card testId=(waitingForServices ? "services-skeleton" : "services-card") hatch="presentation" data-pulse=(waitingForServices && online ? "skeletonPulse" : ""):
                     // Inset only the service rows. UIKit supplies the button’s own content insets.
                     column padding-left=16 padding-right=16:

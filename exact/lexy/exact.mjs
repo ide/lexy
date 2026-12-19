@@ -87,7 +87,6 @@ if (command === 'ios' || command === 'device') {
   compileAssets(bundle, manifest, command === 'ios' ? 'iphonesimulator' : 'iphoneos');
   set('UILaunchScreen', '-json', JSON.stringify({ UIColorName: 'LaunchBackground' }));
   set('CFBundleDisplayName', '-string', 'Lexy');
-  set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
   // Exact3 builds for iOS 16 on iPhone and iPad; apply the host that app.json names

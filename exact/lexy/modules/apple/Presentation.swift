@@ -37,10 +37,6 @@ final class Presentation {
                let title = data["title"], let message = data["message"] {
                 failures.append(view, title, message)
             }
-        case "headline":
-            if let label = view as? UILabel {
-                label.accessibilityTraits.insert(.header)
-            }
         case "field-group":
             if let message = data["message"], !message.isEmpty, message != old?["message"] {
                 // Let Exact finish laying out the notice before asking UIKit to reveal it
@@ -82,60 +78,58 @@ final class Presentation {
                 dates[key] = RelativeText(view, data, context)
             }
             dates[key]?.refresh()
-        case "vertical", "form-scroll":
+        case "vertical":
             guard let scroll = view as? UIScrollView else { return }
             guard old == nil else { return }
-            // The skeleton compiles Swift for iOS 16 before exact.mjs applies Lexy’s minimum.
-            guard #available(iOS 26, *) else { preconditionFailure("Lexy requires iOS 26.") }
-            let edges = data["screen"] == "status" ? [scroll.topEdgeEffect, scroll.bottomEdgeEffect] : []
-            let styles = edges.map { $0.style }
             let bounce = scroll.alwaysBounceVertical
             scroll.alwaysBounceVertical = true
-            // Remove the form override once the Exact pin applies keyboardDismissMode (1bc0fe227)
-            let dismissal = scroll.keyboardDismissMode
-            if name == "form-scroll" { scroll.keyboardDismissMode = .interactive }
             // A drag that starts and ends inside a full-width row can otherwise
             // reach touchUpInside when the scroll view only scrolls vertically.
             let rows = RowDrag()
             scroll.addGestureRecognizer(rows.gesture)
-            for edge in edges { edge.style = .soft }
             cleanup[key] = { [weak scroll] in
                 scroll?.alwaysBounceVertical = bounce
-                if name == "form-scroll" { scroll?.keyboardDismissMode = dismissal }
                 rows.gesture.view?.removeGestureRecognizer(rows.gesture)
-                for (edge, style) in zip(edges, styles) { edge.style = style }
             }
         case "vehicle-image":
-            guard let image = view as? SceneImageView, data != old else { return }
-            // Only fade an image that arrives after the dashboard appears
-            if data["still"] == "true" {
-                image.firstImageAnimation = nil
-            } else {
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = 0
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                image.firstImageAnimation = fade
+            guard let image = view as? UIImageView, data != old else { return }
+            // Only fade an image that arrives after the dashboard appears.
+            cleanup.removeValue(forKey: key)?()
+            if data["still"] != "true" {
+                let isEmpty: (Any??) -> Bool = { raw in
+                    guard let outer = raw, let value = outer else { return true }
+                    return value is NSNull
+                }
+                let observation = image.layer.observe(\.contents, options: [.old, .new]) { [weak image] layer, change in
+                    MainActor.assumeIsolated {
+                        guard let image else { return }
+                        let wasEmpty = isEmpty(change.oldValue)
+                        let nowEmpty = isEmpty(change.newValue)
+                        if wasEmpty && !nowEmpty && image.window != nil {
+                            let fade = CABasicAnimation(keyPath: "opacity")
+                            fade.fromValue = 0
+                            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                            layer.add(fade, forKey: "lexy.firstImage")
+                        } else if nowEmpty {
+                            layer.removeAnimation(forKey: "lexy.firstImage")
+                        }
+                    }
+                }
+                cleanup[key] = { [weak image] in
+                    observation.invalidate()
+                    image?.layer.removeAnimation(forKey: "lexy.firstImage")
+                }
             }
-            cleanup[key] = { [weak image] in image?.firstImageAnimation = nil }
-        case "temperature":
-            guard old == nil, let slider = view as? UISlider else { return }
-            // A cancelled drag ends at the last input, just like lifting a finger.
-            let finish = UIAction { [weak slider] _ in
-                slider?.sendActions(for: .valueChanged)
-                slider?.sendActions(for: .touchUpInside)
-            }
-            slider.addAction(finish, for: .touchCancel)
-            cleanup[key] = { [weak slider] in slider?.removeAction(finish, for: .touchCancel) }
-        case "focus-field", "login-field":
+        case "login-field":
             guard let field = view as? UITextField else { return }
-            let opening = old == nil && (name == "focus-field" || data["open"] == "true")
+            let opening = old == nil && data["open"] == "true"
             if opening || (data["refresh"] == "true" && old?["refresh"] != "true") {
                 DispatchQueue.main.async { [weak self, weak field] in
                     guard self?.states[key] == data, let field, field.window != nil else { return }
                     field.becomeFirstResponder()
                 }
             }
-            guard old == nil, name == "login-field" else { return }
+            guard old == nil else { return }
             let next = UIAction { [weak field] _ in
                 field?.enclosingScroll?.formField(where: { $0.textContentType == .password })?.becomeFirstResponder()
             }

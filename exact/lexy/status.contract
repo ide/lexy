@@ -628,7 +628,7 @@ component StatusScreen:
   derive showEngine = canEngine && (engineKnown || enginePending)
   derive awaitingEngine = firstLoad ? (canEngine || capabilities.length == 0) : (canEngine && engineLoading && !showEngine)
   view:
-    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" data-screen="status":
+    scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" -exact-scroll-edge-effect-style="top bottom soft":
       column box-sizing="border-box" min-height="100%":
         column box-sizing="border-box" padding-top=16 gap=16 flex-grow=(car.vin == "" && !loading ? 1 : 0):
           // Banners (src/components/ui/status-banner.tsx)
@@ -806,7 +806,7 @@ component StatusScreen:
                   // words do. Keep room for “Unlocking” and “Stopping” throughout confirmation.
                   row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
                     text "Remote Controls"
-                      class=SectionTitle hatch="headline"
+                      class=SectionTitle role="heading" aria-level=2
                       margin-left=0
                       margin-top=4
                     row gap=8 align-items="center" flex-wrap="wrap" hatch="normal-tint":
@@ -938,7 +938,7 @@ component StatusScreen:
                           width=17
                           height=17
                         text "Remote Start Climate"
-                          font-size="1rem" font-weight=600 line-height=1.294 hatch="headline"
+                          font-size="1rem" font-weight=600 line-height=1.294 role="heading" aria-level=2
                           color="-exact-secondary-label"
                       if awaitingClimate:
                         box class=ClimateSwitch border-radius=14 background-color="-exact-tertiary-fill" testId="switch-placeholder"
@@ -963,7 +963,7 @@ component StatusScreen:
                               box height=6 border-radius=3 background-color="-exact-tertiary-fill"
                             box class=TemperatureValue height="1lh" border-radius=6 background-color="-exact-tertiary-fill" testId="temperature-placeholder"
                           else:
-                            input type="range" hatch="temperature" disabled=!climateEnabled
+                            input type="range" disabled=!climateEnabled
                               min=climate.min
                               max=climate.max
                               step=climate.step
@@ -991,7 +991,7 @@ component StatusScreen:
               if firstLoad || rows.length > 0:
                 column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   text "Doors & Windows"
-                    class=SectionTitle hatch="headline"
+                    class=SectionTitle role="heading" aria-level=2
                     margin-top=4
                   column class=Card hatch="disclosure":
                     button hatch="disclosure-label" text-align="left" press=toggleClosures disabled=firstLoad opacity=(firstLoad ? 0 : 1) testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
@@ -1099,7 +1099,7 @@ component StatusScreen:
                       text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
               // Odometer (odometer-card.tsx)
               column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                text "Odometer" class=SectionTitle hatch="headline" margin-top=4
+                text "Odometer" class=SectionTitle role="heading" aria-level=2 margin-top=4
                 row class=Card padding=16 align-items="center" gap=8 flex-wrap="wrap":
                   column flex-grow=1 flex-basis="5.5rem" gap=4 opacity=(firstLoad ? 0 : 1):
                     row gap=4 align-items="center":
@@ -1139,7 +1139,7 @@ component StatusScreen:
               // Tire pressure (tire-pressure-card.tsx)
               if firstLoad || (tires.ok && pressures.length > 0):
                 column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
-                  text "Tire Pressure" class=SectionTitle hatch="headline" margin-top=4
+                  text "Tire Pressure" class=SectionTitle role="heading" aria-level=2 margin-top=4
                   // Full width like the other cards; the readings keep together at its leading edge
                   column class=Card padding=16:
                     row gap=32 flex-wrap="wrap" opacity=(firstLoad ? 0 : 1):

@@ -23,13 +23,9 @@
   },
   "data": ["session", "screen", "expanded", "pulse", "still", "open", "selected", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
-    "focus-field": ["ios"],
-    "temperature": ["ios"],
     "vehicle-image": ["ios"],
-    "headline": ["ios"],
     "field-group": ["ios"],
     "vertical": ["ios"],
-    "form-scroll": ["ios"],
     "route-clock": ["ios"],
     "login-field": ["ios"],
     "presentation": ["ios"],
