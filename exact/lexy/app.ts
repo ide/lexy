@@ -2,8 +2,7 @@ import { sessionSource, sources } from './data';
 
 // Include the loopback demo token server only in development
 // Keep the legacy session and file grants until their contents migrate
-export const grants = `timers
-crypto.random
+export const grants = `crypto.random
 clock
 net.fetch https://login.lexusdriverslogin.com
 net.fetch https://onecdn.telematicsct.com
@@ -14,7 +13,6 @@ secret.keep lexy.demo
 secret.keep lexy.demo.session
 secret.keep lexy.session
 secret.keep lexy.maps
-sqlite.open app:/data/lexy.db
 fs.read app:/data/lexy
 fs.write app:/data/lexy`;
 

@@ -100,9 +100,6 @@ if (command === 'ios' || command === 'device') {
   set('CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLSchemes: ['lexy'] }]));
   set('UIStatusBarHidden', '-bool', 'NO');
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
-  const bundleId = run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', plist], app, true).trim();
-  set('UIBackgroundModes', '-json', JSON.stringify(['fetch']));
-  set('BGTaskSchedulerPermittedIdentifiers', '-json', JSON.stringify([`${bundleId}.refresh`]));
   // Exact3 builds for iOS 16 on iPhone and iPad; apply the host that app.json names
   const ios = manifest.host?.ios ?? {};
   if (ios.minimumOS) {

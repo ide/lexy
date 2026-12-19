@@ -91,11 +91,11 @@ component Lexy:
       visibility = "visible"
       resumeDue = true
       mapsRev = mapsRev + 1
+      if account.signedIn:
+        bgSynced = true
+        refresh bgSaved
     if event == "online" || event == "offline":
       connected = event == "online"
-    if event == "background-synced":
-      bgSynced = true
-      refresh bgSaved
   task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
   // Run the foreground resume check right away instead of waiting for the 5 s tick
@@ -236,8 +236,8 @@ component Lexy:
   // Use the shape’s stand-in when neither the live nor saved answer belongs
   // to this session. In particular, never issue reads with a previous VIN.
   resource blank = savedVehicle() when false as shape SavedVehicle else empty()
-  // Registered for iOS BGAppRefreshTask (invoked by the host carrier, never by the UI).
-  resource bgRefresh = backgroundRefresh() when false as shape Done else empty()
+  // Registered for Exact background_tasks (invoked by the host carrier, never by the UI).
+  resource bgRefresh = backgroundRefresh() when false as shape bool else empty()
   state bgSynced = false
   resource bgSaved = savedVehicle() when bgSynced && account.signedIn as shape SavedVehicle else empty()
   derive garage = current(liveGarage) ? liveGarage : (current(saved) ? saved.garage : blank.garage)

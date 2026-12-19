@@ -1667,7 +1667,7 @@ async function developerMode(): Promise<Result<'developerMode'>> {
 async function backgroundRefresh(store: Store, at: number): Promise<Result<'backgroundRefresh'>> {
   const s = await session(store, at, false);
   if (!s.signedIn || s.demo) {
-    return { ok: true, status: 200, error: '' };
+    return true;
   }
   const saved = await savedVehicle(store);
   let car = saved.garage.car;
@@ -1676,7 +1676,7 @@ async function backgroundRefresh(store: Store, at: number): Promise<Result<'back
     car = discovered.car;
     if (!car.vin) {
       logSession(at, 'background refresh', discovered.ok ? 'no vehicle on account' : `garage failed (${httpStatus(discovered.status)})`);
-      return { ok: discovered.ok, status: discovered.status, error: discovered.error };
+      return discovered.ok;
     }
   }
   // Server-cache GETs only — never POST /refresh-status, so the car stays asleep.
@@ -1698,7 +1698,7 @@ async function backgroundRefresh(store: Store, at: number): Promise<Result<'back
   ];
   logSession(at, 'background refresh', `${ok ? 'updated' : 'failed'}: ${parts.join(', ')}`);
   await sessionLogTurn;
-  return { ok, status: st.status, error: st.error };
+  return ok;
 }
 
 // --- Sources ---------------------------------------------------------------------

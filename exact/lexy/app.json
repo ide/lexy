@@ -58,6 +58,13 @@
     "lexy-mark",
     "lexy-page"
   ],
+  "background_tasks": [
+    {
+      "id": "refresh",
+      "kind": "refresh",
+      "handler": "backgroundRefresh"
+    }
+  ],
   "host": {
     "ios": {
       "minimumOS": "26.0",

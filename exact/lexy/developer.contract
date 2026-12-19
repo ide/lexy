@@ -106,7 +106,7 @@ component FactRow:
 
 component Divider:
   view:
-    box margin-left=16 height="-exact-hairline" background-color="-exact-separator"
+    box margin-left=16 border-top-width="-exact-hairline" border-top-style="solid" border-color="-exact-separator"
 
 // update-diagnostics-screen.ios.tsx, for Exact's update store: what is
 // running, what it shipped with, and whether a newer bundle waits.

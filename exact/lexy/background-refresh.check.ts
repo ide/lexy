@@ -71,14 +71,14 @@ const { storage } = memoryStorage();
 // 1. Signed-out session makes zero network requests
 const emptyStore = memoryStore();
 const skippedOut = await answer('backgroundRefresh', [], emptyStore, storage, null);
-assert.equal(skippedOut.ok, true);
+assert.equal(skippedOut, true);
 assert.equal(seen.length, 0, 'signed-out background refresh must not call Lexus');
 
 // 2. Demo session makes zero network requests
 const demoStore = memoryStore();
 demoStore.set('lexy.demo', '1');
 const skippedDemo = await answer('backgroundRefresh', [], demoStore, storage, null);
-assert.equal(skippedDemo.ok, true);
+assert.equal(skippedDemo, true);
 assert.equal(seen.length, 0, 'demo background refresh must not call Lexus');
 
 // 3. Signed-in session refreshes server-cached telemetry and never wakes the car
@@ -89,8 +89,7 @@ assert.equal(g.ok, true);
 seen.length = 0;
 
 const refreshed = await answer('backgroundRefresh', [], store, storage, null);
-assert.equal(refreshed.ok, true);
-assert.equal(refreshed.status, 200);
+assert.equal(refreshed, true);
 assert.equal(seen.some(r => r.path.includes('refresh-status')), false, 'background refresh must never wake the car');
 assert.equal(seen.every(r => r.method === 'GET'), true, 'background refresh must only issue GET reads');
 assert.equal(seen.some(r => r.path.endsWith('/route/status')), true);
@@ -116,8 +115,7 @@ assert.equal(records.some(r => r.kind === 'background refresh' && r.detail.start
 seen.length = 0;
 statusCode = 503;
 const failed = await answer('backgroundRefresh', [], store, storage, null);
-assert.equal(failed.ok, false);
-assert.equal(failed.status, 503);
+assert.equal(failed, false);
 assert.equal(seen.some(r => r.path.includes('refresh-status')), false);
 const kept = await answer('savedVehicle', [], store, storage, null);
 assert.equal(kept.status.fuel, 74, 'failed background refresh must preserve saved telemetry');
