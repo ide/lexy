@@ -199,7 +199,8 @@ component LockScreen:
             // in rem so the cap grows with the text size; a delivery address wraps
             column testId="method-actions" position="relative" gap=12 width="100%" max-width="20rem" align-self="center":
               for m, i in choices key=m:
-                button press=choose(i) disabled=busy testId=`method-${i}` hatch="small" data-glyph=choiceSymbol(m) data-points=17 width="100%" appearance="auto" buttonStyle="tinted" accent-color=accent() min-height=52 padding=8 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
+                button press=choose(i) disabled=busy testId=`method-${i}` width="100%" appearance="auto" buttonStyle="tinted" -exact-control-size="small" accent-color=accent() min-height=52 padding=8 border-radius=16 display="flex" flex-direction="row" align-items="center" justify-content="center" text-align="left" gap=12:
+                  image `symbol:sf/${choiceSymbol(m)}` font-size=17
                   text m font-size=17 font-weight=600 color=accent() white-space="normal"
               // Centre the spinner below the methods, in the gap above the next
               // line (the column's gap and the footnote's 8 px top padding),

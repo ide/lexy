@@ -81,7 +81,8 @@ component CommandButton:
     column class=CommandTile flex=1 min-width="5.5rem" background-color=(inset ? "-exact-quaternary-fill" : "-exact-secondary-grouped-background"):
       if !waiting:
         // Block repeat commands without flashing the controls dim during submission
-        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare hatch="command-icon" data-glyph=symbol data-points=iconSize opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" accent-color=tint flex=1 width="100%" padding-left=6 padding-right=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+        button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" accent-color=tint flex=1 width="100%" padding=4 gap=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
+          image `symbol:sf/${symbol}` font-size=iconSize -exact-tint-color=tint
           text label font-size="0.765rem" font-weight=600 color="-exact-label"
 
 component CommandConfirmation:
@@ -743,7 +744,8 @@ component StatusScreen:
                   if firstLoad:
                     box class=ParkedAction background-color="-exact-tertiary-fill"
                   else:
-                    button press=openMap pointer-events="auto" testId="last-parked" hatch="small" data-glyph="map.fill" data-ink="accent" appearance="auto" buttonStyle="glass" class=ParkedAction display="flex" flex-direction="row" align-items="center" justify-content="center":
+                    button press=openMap pointer-events="auto" testId="last-parked" appearance="auto" buttonStyle="glass" -exact-control-size="small" gap=8 class=ParkedAction display="flex" flex-direction="row" align-items="center" justify-content="center":
+                      image "symbol:icon.map.fill" font-size=15 -exact-tint-color="light-dark(#e81c24, #ff4547)"
                       text "Last Parked" font-size="0.882rem" font-weight=600 color="-exact-label"
               // Fuel (fuel-bar.tsx)
               column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
@@ -982,11 +984,19 @@ component StatusScreen:
                             box class=DefrostAction background-color="-exact-tertiary-fill" testId="rear-placeholder"
                           else:
                             if climate.front:
-                              button disabled=!climateEnabled data-selected=frontDefrost press=toggleDefrost("front") testId="defrost-front" data-glyph="windshield.front.and.heat.waves" appearance="auto" buttonStyle="gray" hatch="small" class=DefrostAction:
-                                text "Front Defrost" font-size="0.882rem"
+                              button disabled=!climateEnabled aria-pressed=frontDefrost press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction:
+                                image "symbol:icon.windshield.front.and.heat.waves" font-size=15
+                                if frontDefrost:
+                                  text "Front Defrost" font-size="0.882rem"
+                                else:
+                                  text "Front Defrost" font-size="0.882rem" color="-exact-secondary-label"
                             if climate.rear:
-                              button disabled=!climateEnabled data-selected=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" data-glyph="windshield.rear.and.heat.waves" appearance="auto" buttonStyle="gray" hatch="small" class=DefrostAction:
-                                text "Rear Defrost" font-size="0.882rem"
+                              button disabled=!climateEnabled aria-pressed=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction:
+                                image "symbol:icon.windshield.rear.and.heat.waves" font-size=15
+                                if rearDefrost:
+                                  text "Rear Defrost" font-size="0.882rem"
+                                else:
+                                  text "Rear Defrost" font-size="0.882rem" color="-exact-secondary-label"
               // Doors & windows (closures-summary.ios.tsx)
               if firstLoad || rows.length > 0:
                 column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":

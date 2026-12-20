@@ -21,7 +21,7 @@
     "id": "app.ide.lexy.exact",
     "name": "Lexy"
   },
-  "data": ["session", "screen", "expanded", "pulse", "still", "open", "selected", "copyable", "glyph", "ink", "points", "alignment", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
+  "data": ["session", "screen", "expanded", "pulse", "still", "open", "copyable", "stamp", "phrase", "report", "serial", "title", "message", "refresh"],
   "hatches": {
     "vehicle-image": ["ios"],
     "field-group": ["ios"],
@@ -39,8 +39,6 @@
     "clipped": ["ios"],
     "list-row": ["ios"],
     "normal-tint": ["ios"],
-    "small": ["ios"],
-    "command-icon": ["ios"],
     "relative": ["ios"],
     "selection": ["ios"],
     "body-glide": ["ios"]
