@@ -432,20 +432,14 @@ fn exactTime(ms: number, offset: number) -> string = ms <= 0 ? "Unknown time" : 
 fn tenths(n: number) -> string = floor(n * 10 + 0.5) % 10 == 0 ? grouped(floor(n * 10 + 0.5) / 10) : `${grouped(floor(floor(n * 10 + 0.5) / 10))}.${floor(n * 10 + 0.5) % 10}`
 fn distanceUnit(wire: string) -> string = (wire.includes("K") || wire.includes("k")) ? "km" : "mi"
 fn pluralUnit(n: number, unit: string) -> string = `${n} ${unit}${n == 1 ? "" : "s"}`
-// Minute-level relative time shared by the status footer, map sheet, and Doors & Windows caveat.
-// Pairs hours with leftover minutes and days with leftover hours so close syncs stay distinguishable.
+// Single-unit relative time shared by the status footer, map sheet, and Doors & Windows caveat.
+// Minutes floor under an hour; hours and days round to the nearest whole unit.
 fn relativeTime(then: number, now: number) -> string = (
   then <= 0 ? "unknown" : (
     now - then < 60000 ? "just now" : (
       now - then < 3600000 ? `${pluralUnit(floor((now - then) / 60000), "minute")} ago` : (
-        now - then < 86400000 ? (
-          floor((now - then) / 60000) % 60 == 0
-            ? `${pluralUnit(floor((now - then) / 3600000), "hour")} ago`
-            : `${pluralUnit(floor((now - then) / 3600000), "hour")} ${pluralUnit(floor((now - then) / 60000) % 60, "minute")} ago`
-        ) : (
-          floor((now - then) / 3600000) % 24 == 0
-            ? `${pluralUnit(floor((now - then) / 86400000), "day")} ago`
-            : `${pluralUnit(floor((now - then) / 86400000), "day")} ${pluralUnit(floor((now - then) / 3600000) % 24, "hour")} ago`
+        now - then < 84600000 ? `${pluralUnit(round((now - then) / 3600000), "hour")} ago` : (
+          `${pluralUnit(round((now - then) / 86400000), "day")} ago`
         )
       )
     )

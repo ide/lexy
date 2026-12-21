@@ -1111,9 +1111,9 @@ component StatusScreen:
                   // Shown when the car's latest sync was partial (e.g. lock-only doors)
                   // and windows or openings are carried forward from an earlier full check.
                   if showClosuresStale:
-                    button commandfor="closures-stale-at" command="show-modal" testId="closures-stale" padding=0 display="flex" flex-direction="row" justify-content="center" align-items="center" gap=4:
+                    button commandfor="closures-stale-at" command="show-modal" testId="closures-stale" appearance="auto" buttonStyle="plain" margin-left=16 margin-right=16 padding=0 gap=4 display="flex" flex-direction="row" align-items="center" color="-exact-secondary-label" text-align="start" white-space="normal":
                       image "symbol:icon.clock.arrow.circlepath" font-size=12
-                      text `Last full check ${staleAgo}` font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
+                      text `Last full check ${staleAgo}` font-size="0.765rem" color="-exact-secondary-label" text-align="start"
               // Odometer (odometer-card.tsx)
               column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                 text "Odometer" class=SectionTitle role="heading" aria-level=2 margin-top=4
@@ -1170,10 +1170,10 @@ component StatusScreen:
             // Both sentences start at the cards' text edge. Each button
             // opens an alert with its exact time.
             column align-items="flex-start" gap=2 padding=16 testId="synced" hatch="reflow":
-              button commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" align-items="flex-start":
-                text syncedLine width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
-              button commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" align-items="flex-start":
-                text checkedLine width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
+              button commandfor="synced-at" command="show-modal" testId="synced-line" appearance="auto" buttonStyle="plain" width="100%" padding=0 color="-exact-secondary-label" text-align="start" white-space="normal":
+                text syncedLine font-size="0.765rem" color="-exact-secondary-label" text-align="start"
+              button commandfor="checked-at" command="show-modal" testId="checked-line" appearance="auto" buttonStyle="plain" width="100%" padding=0 color="-exact-secondary-label" text-align="start" white-space="normal":
+                text checkedLine font-size="0.765rem" color="-exact-secondary-label" text-align="start"
     // UIKit presents these above the route. Keeping them outside the scroll view
     // prevents their unwrapped messages from widening its content.
     SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)

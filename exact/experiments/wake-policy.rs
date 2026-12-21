@@ -621,16 +621,17 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     let min = 60_000.0;
     let hr = 3_600_000.0;
 
-    // 1. Partial snapshot (10m-old door sync, 6h-old full check) renders distinct, natural text with no "unknown"
+    // 1. Partial snapshot (10m-old door sync, 7h 19m-old full check) renders single-unit text
+    // as native left-aligned buttons whose symbol inherits the button's secondary-label foreground.
     let mut h = Harness::new(&plan, T0 - 10. * min);
-    h.custom_status = Some((T0 - 10. * min, T0 - 6. * hr));
+    h.custom_status = Some((T0 - 10. * min, T0 - (7. * hr + 19. * min)));
     h.pump_calls();
     h.advance(10.);
 
     let stale_id = h.find("closures-stale");
     let synced_id = h.find("synced-line");
     let checked_id = h.find("checked-line");
-    assert_eq!(h.subtree_text(stale_id), "Last full check 6 hours ago");
+    assert_eq!(h.subtree_text(stale_id), "Last full check 7 hours ago");
     assert_eq!(
         h.subtree_text(synced_id),
         "Vehicle last synced with Lexus 10 minutes ago."
@@ -640,12 +641,54 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         "Lexy checked for data just now."
     );
 
+    let (images, _) = h.engine.image_and_vector_rows().unwrap();
+    for (name, id) in [
+        ("closures-stale", stale_id),
+        ("synced-line", synced_id),
+        ("checked-line", checked_id),
+    ] {
+        let item = h.scene.item(id).unwrap();
+        assert_eq!(
+            item.node.kind,
+            exact_scene::Kind::Button as u32,
+            "{name} must lower as a native button so UIKit applies ButtonFace alignment and foreground"
+        );
+        assert_eq!(
+            item.node.x, 16.0,
+            "{name} must align with the cards' 16 pt leading text edge"
+        );
+        let (face, _) = h
+            .scene
+            .row::<exact_scene::ButtonFace>(id)
+            .unwrap_or_else(|| panic!("{name} must publish a ButtonFace row"));
+        assert_eq!(face.style, 1, "{name} must use plain buttonStyle");
+        assert_eq!(face.text_align, 1, "{name} must project leading horizontal alignment");
+        assert_eq!(face.line_break, 2, "{name} must allow word wrapping");
+        assert_eq!(
+            (face.inset_top, face.inset_right, face.inset_bottom, face.inset_left),
+            (0.0, 0.0, 0.0, 0.0),
+            "{name} must zero contentInsets"
+        );
+    }
+    let stale_children = &h.scene.item(stale_id).unwrap().children;
+    let stale_icon = stale_children
+        .iter()
+        .find_map(|&cid| images.iter().find(|img| img.node == cid))
+        .expect("closures-stale must include its symbol image");
+    assert_eq!(stale_icon.source, "clock.arrow.circlepath");
+    assert_eq!(
+        (stale_icon.tint, stale_icon.tint_role),
+        (None, None),
+        "closures-stale symbol must defer tinting to UIButton.Configuration.baseForegroundColor"
+    );
+
     // 2. Simulate 3 hours of iOS sleep (wall clock advances +3h while monotonic performanceNow() pauses)
     // with a fresh 30s-old background refresh snapshot carrying the same car timestamps.
+    // Rounding 7h 19m + 3h = 10h 19m -> 10 hours; 10m + 3h = 3h 10m -> 3 hours.
     h.send_page("hidden");
     h.wall_sleep_ms += 3. * hr;
     let wake_now = h.now_ms();
-    h.custom_saved_status = Some((wake_now - 30_000., T0 - 10. * min, T0 - 6. * hr));
+    h.custom_saved_status = Some((wake_now - 30_000., T0 - 10. * min, T0 - (7. * hr + 19. * min)));
     let status_before_wake = h.count("status");
     h.send_page("visible");
     h.advance(5.);
@@ -658,21 +701,21 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     let stale_after = h.find("closures-stale");
     let synced_after = h.find("synced-line");
     let checked_after = h.find("checked-line");
-    assert_eq!(h.subtree_text(stale_after), "Last full check 9 hours ago");
+    assert_eq!(h.subtree_text(stale_after), "Last full check 10 hours ago");
     assert_eq!(
         h.subtree_text(synced_after),
-        "Vehicle last synced with Lexus 3 hours 10 minutes ago."
+        "Vehicle last synced with Lexus 3 hours ago."
     );
     assert_eq!(
         h.subtree_text(checked_after),
         "Lexy checked for data just now."
     );
 
-    // 3. Simulate another 2-minute sleep where monotonic time stays frozen: wallClock sync must still
-    // trigger the 60-second staleness reread, and a full snapshot (closuresStaleMs = 0) hides closures-stale.
+    // 3. Half-hour rounding boundary and day rounding: 7h 45m -> 8 hours ago; 36h -> 2 days ago.
     h.send_page("hidden");
     h.wall_sleep_ms += 2. * min;
-    h.custom_status = Some((h.now_ms() - 5. * min, 0.));
+    let now3 = h.now_ms();
+    h.custom_status = Some((now3 - (7. * hr + 45. * min), now3 - 36. * hr));
     let status_before_stale_sleep = h.count("status");
     h.send_page("visible");
     h.advance(5.);
@@ -681,22 +724,36 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         status_before_stale_sleep + 1,
         "post-sleep wall clock must still trigger >=60s server-cache reread when monotonic clock paused"
     );
+    let stale3 = h.find("closures-stale");
+    let synced3 = h.find("synced-line");
+    assert_eq!(h.subtree_text(stale3), "Last full check 2 days ago");
+    assert_eq!(
+        h.subtree_text(synced3),
+        "Vehicle last synced with Lexus 8 hours ago."
+    );
+
+    // 4. Full snapshot (closuresStaleMs = 0) hides closures-stale.
+    h.send_page("hidden");
+    h.wall_sleep_ms += 2. * min;
+    h.custom_status = Some((h.now_ms() - 5. * min, 0.));
+    h.send_page("visible");
+    h.advance(5.);
     assert_eq!(
         h.find_opt("closures-stale"),
         None,
         "full snapshot with closuresStaleMs=0 must hide Last full check"
     );
-    let synced_full = h.find("synced-line");
+    let synced4 = h.find("synced-line");
     assert_eq!(
-        h.subtree_text(synced_full),
+        h.subtree_text(synced4),
         "Vehicle last synced with Lexus 5 minutes ago."
     );
 
-    // 4. Stale timestamp within the same displayed minute as syncedMs hides the redundant caveat
+    // 5. Stale timestamp rounding to the same displayed unit as syncedMs hides the redundant caveat.
     h.send_page("hidden");
     h.wall_sleep_ms += 2. * min;
-    let now4 = h.now_ms();
-    h.custom_status = Some((now4 - 5. * min, now4 - 5. * min - 20_000.));
+    let now5 = h.now_ms();
+    h.custom_status = Some((now5 - (7. * hr + 10. * min), now5 - (7. * hr + 20. * min)));
     h.send_page("visible");
     h.advance(5.);
     assert_eq!(
