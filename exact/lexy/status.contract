@@ -984,14 +984,15 @@ component StatusScreen:
                             box class=DefrostAction background-color="-exact-tertiary-fill" testId="rear-placeholder"
                           else:
                             if climate.front:
-                              button disabled=!climateEnabled aria-pressed=frontDefrost press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction:
+                              // Nudge the top-heavy defrost SF Symbols down 1 pt for optical centering
+                              button disabled=!climateEnabled aria-pressed=frontDefrost press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset" data-offset="1":
                                 image "symbol:icon.windshield.front.and.heat.waves" font-size=15
                                 if frontDefrost:
                                   text "Front Defrost" font-size="0.882rem"
                                 else:
                                   text "Front Defrost" font-size="0.882rem" color="-exact-secondary-label"
                             if climate.rear:
-                              button disabled=!climateEnabled aria-pressed=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction:
+                              button disabled=!climateEnabled aria-pressed=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset" data-offset="1":
                                 image "symbol:icon.windshield.rear.and.heat.waves" font-size=15
                                 if rearDefrost:
                                   text "Rear Defrost" font-size="0.882rem"

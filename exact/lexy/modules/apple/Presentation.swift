@@ -9,6 +9,7 @@ final class Presentation {
     private let activity = ActivityPulse()
     private let context: ExactModuleContext
     private var dates: [ObjectIdentifier: RelativeText] = [:]
+    private var iconOffsets: [ObjectIdentifier: (base: UIImage, shifted: UIImage, offset: CGFloat)] = [:]
 
     init(context: ExactModuleContext) {
         self.context = context
@@ -205,6 +206,38 @@ final class Presentation {
                 cleanup[key] = { [weak view] in view?.tintAdjustmentMode = mode }
             }
             view.tintAdjustmentMode = .normal
+        case "icon-offset":
+            guard let button = view as? UIButton, var configuration = button.configuration,
+                  let image = configuration.image else { return }
+            let offset = Double(data["offset"] ?? "").flatMap { $0.isFinite ? CGFloat($0) : nil } ?? 0
+            let base: UIImage
+            if let existing = iconOffsets[key], image === existing.shifted {
+                if existing.offset == offset { return }
+                base = existing.base
+            } else {
+                base = image
+            }
+            let insets = base.alignmentRectInsets
+            let shifted = offset == 0 ? base : base.withAlignmentRectInsets(
+                UIEdgeInsets(top: insets.top - offset, left: insets.left, bottom: insets.bottom + offset, right: insets.right)
+            )
+            if offset == 0 {
+                iconOffsets.removeValue(forKey: key)
+            } else {
+                iconOffsets[key] = (base, shifted, offset)
+                if cleanup[key] == nil {
+                    cleanup[key] = { [weak self, weak button] in
+                        guard let entry = self?.iconOffsets.removeValue(forKey: key),
+                              let button, var configuration = button.configuration,
+                              configuration.image === entry.shifted else { return }
+                        configuration.image = entry.base
+                        button.configuration = configuration
+                    }
+                }
+            }
+            guard shifted !== image else { return }
+            configuration.image = shifted
+            button.configuration = configuration
         case "presentation", "body-glide", "reflow":
             let pulse = data["pulse"] ?? ""
             let minimum: Float? = pulse.isEmpty ? nil : (pulse == "climateWriting" ? 0.6 : 0.4)
