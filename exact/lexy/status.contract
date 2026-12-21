@@ -593,7 +593,7 @@ component StatusScreen:
   // or rounds to the same relative time as the footer.
   derive showClosuresStale = !firstLoad && status.closuresStaleMs > 0 && staleAgo != "" && staleAgo != syncedAgo
   derive syncedLine = syncedAgo != "" ? `Vehicle last synced with Lexus ${syncedAgo}.` : "Vehicle sync time unavailable."
-  derive checkedLine = checkedAgo != "" ? `Lexy checked for data ${checkedAgo}.` : "Last check time unavailable."
+  derive checkedLine = checkedAgo != "" ? `Lexy last checked ${checkedAgo}.` : "Last check time unavailable."
   derive engineWord = enginePending ? (engineTarget == "running" ? "Starting" : "Stopping") : (engineRunning ? "Started" : "Stopped")
   derive rows = status.sections.filter(s => s.category != "Trip Details" && reports(s))
   derive corners = rows.filter(s => isCorner(s))
@@ -1198,13 +1198,13 @@ component TimestampPopovers:
     column id="full-check-details" popover="auto" testId="full-check-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=6:
       text "Last full check" font-size="0.941rem" font-weight=600 color="-exact-label"
       text exactTime(staleMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-      text "Recent updates only reported door locks. Window and other opening states are from the last full report. Pull down to refresh for a live check." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+      text "Your car’s latest update only included the door locks. The windows and everything else in this section are from this earlier check. Pull down to ask your car for a fresh update." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
     column id="sync-details" popover="auto" testId="sync-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=12:
       column gap=4:
         text "Vehicle last synced" font-size="0.941rem" font-weight=600 color="-exact-label"
         text exactTime(syncedMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-        text "Your vehicle sends updates to Lexus when you park, lock, or pull down to refresh." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+        text "Your car sends its status to Lexus when you park or lock it, or when you pull down to refresh." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
       column gap=4:
         text "Lexy last checked" font-size="0.941rem" font-weight=600 color="-exact-label"
         text exactTime(checkedAt, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-        text "Lexy checks Lexus’s servers for the latest saved update without waking your vehicle." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+        text "Lexy checks Lexus for the latest status your car has sent, without waking your car." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"

@@ -55,7 +55,7 @@ function checkClimate(file, on) {
   assert.equal(syncAction.AXLabel, label.AXLabel, `Stale accessibility label for sync-status in ${file}`);
   assert.doesNotMatch(syncAction.AXLabel, /unknown/i, `Missing demo time for sync-status in ${file}`);
   assert.match(syncAction.AXLabel, /Vehicle last synced with Lexus/, `Missing vehicle sync sentence in ${file}`);
-  assert.match(syncAction.AXLabel, /Lexy checked for data/, `Missing app check sentence in ${file}`);
+  assert.match(syncAction.AXLabel, /Lexy last checked/, `Missing app check sentence in ${file}`);
   const syncFrame = syncAction.frame;
   const footer = get('synced').frame;
   assert(Math.abs(footer.y + footer.height - (syncFrame.y + syncFrame.height) - 16) < 1, `Unexpected footer bottom padding in ${file}`);

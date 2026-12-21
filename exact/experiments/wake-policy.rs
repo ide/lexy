@@ -633,7 +633,7 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     assert_eq!(h.subtree_text(stale_id), "Last full check 7 hours ago");
     assert_eq!(
         h.subtree_text(sync_id),
-        "Vehicle last synced with Lexus 10 minutes ago.\nLexy checked for data just now."
+        "Vehicle last synced with Lexus 10 minutes ago.\nLexy last checked just now."
     );
 
     let (images, _) = h.engine.image_and_vector_rows().unwrap();
@@ -696,12 +696,16 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
             .scene
             .row::<exact_scene::Dialog>(id)
             .unwrap_or_else(|| panic!("{name} must publish a Dialog row"));
-        assert_eq!(dialog.kind, 3, "{name} must lower as a native UIKit popover (kind=3)");
+        assert_eq!(
+            (dialog.kind, dialog.closedby),
+            (3, 2),
+            "{name} must lower as a light-dismissible native UIKit popover (kind=3, closedby=2)"
+        );
     }
     let full_check_text = h.subtree_text(full_check_popover);
     assert!(
         full_check_text.contains("Last full check")
-            && full_check_text.contains("Recent updates only reported door locks.")
+            && full_check_text.contains("Your car’s latest update only included the door locks.")
             && !full_check_text.contains("Unknown time"),
         "full-check-popover copy mismatch: {full_check_text}"
     );
@@ -709,7 +713,7 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     assert!(
         sync_popover_text.contains("Vehicle last synced")
             && sync_popover_text.contains("Lexy last checked")
-            && sync_popover_text.contains("without waking your vehicle.")
+            && sync_popover_text.contains("without waking your car.")
             && !sync_popover_text.contains("Unknown time"),
         "sync-popover copy mismatch: {sync_popover_text}"
     );
@@ -735,7 +739,7 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     assert_eq!(h.subtree_text(stale_after), "Last full check 10 hours ago");
     assert_eq!(
         h.subtree_text(sync_after),
-        "Vehicle last synced with Lexus 3 hours ago.\nLexy checked for data just now."
+        "Vehicle last synced with Lexus 3 hours ago.\nLexy last checked just now."
     );
 
     // 3. Half-hour rounding boundary and day rounding: 7h 45m -> 8 hours ago; 36h -> 2 days ago.
@@ -756,7 +760,7 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     assert_eq!(h.subtree_text(stale3), "Last full check 2 days ago");
     assert_eq!(
         h.subtree_text(sync3),
-        "Vehicle last synced with Lexus 8 hours ago.\nLexy checked for data just now."
+        "Vehicle last synced with Lexus 8 hours ago.\nLexy last checked just now."
     );
 
     // 4. Full snapshot (closuresStaleMs = 0) hides closures-stale.
@@ -773,7 +777,7 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     let sync4 = h.find("sync-status");
     assert_eq!(
         h.subtree_text(sync4),
-        "Vehicle last synced with Lexus 5 minutes ago.\nLexy checked for data just now."
+        "Vehicle last synced with Lexus 5 minutes ago.\nLexy last checked just now."
     );
 
     // 5. Stale timestamp rounding to the same displayed unit as syncedMs hides the redundant caveat.
