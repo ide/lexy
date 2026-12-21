@@ -1,6 +1,8 @@
 // bun exact/lexy/background-refresh.check.ts
 // Periodic background refresh reads Lexus server caches without waking the car.
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { lexusRealm, memoryStorage, memoryStore, signIn } from './check-support';
 
 const seen: { method: string; path: string }[] = [];
@@ -120,4 +122,35 @@ assert.equal(seen.some(r => r.path.includes('refresh-status')), false);
 const kept = await answer('savedVehicle', [], store, storage, null);
 assert.equal(kept.status.fuel, 74, 'failed background refresh must preserve saved telemetry');
 
-console.log('PASS background-refresh: signed-out/demo skip, server-cache GETs only (zero car wakes), SQLite persistence, and failure retention');
+// 5. Contract and iOS host wake/visibility policy: no automatic launch/resume wakes,
+// foreground resume waits for bgSaved, and background-created scenes report hidden.
+const appContract = readFileSync(resolve(import.meta.dirname, 'app.contract'), 'utf8');
+const primeLines = appContract
+  .split('\n')
+  .map((line, index) => ({ line: line.trim(), number: index + 1 }))
+  .filter(({ line }) => /\bprime\(/.test(line));
+assert.equal(
+  primeLines.length,
+  3,
+  `Expected exactly 3 prime() sites (sign-in, lock reconciliation, pull-to-refresh); got ${JSON.stringify(primeLines)}`,
+);
+assert.equal(appContract.includes('primeLaunch'), false, 'cold launch must never auto-wake the car');
+assert.equal(appContract.includes('primeResume'), false, 'foreground resume must never auto-wake the car');
+const resumeTask = appContract.split('\n').find(line => line.includes('task resumeRefresh when '));
+assert(resumeTask && resumeTask.includes('!pending(bgSaved)'), 'resumeRefresh must wait for bgSaved to settle');
+const resumesLine = appContract.split('\n').find(line => line.includes('let resumes = '));
+assert(resumesLine && resumesLine.includes('!pending(bgSaved)'), 'tick resumes check must wait for bgSaved to settle');
+const pullBlock = appContract.slice(appContract.indexOf('action pullRefresh:'), appContract.indexOf('action afterPrime:'));
+assert(pullBlock.includes('!pending(primed)'), 'pullRefresh must not stack concurrent prime requests');
+
+const lexySwift = readFileSync(resolve(import.meta.dirname, 'modules/apple/Lexy.swift'), 'utf8');
+assert(
+  lexySwift.includes('"lexy-page": ExactNativeFactory(for: LexyModule.self, firstFrame: true)'),
+  'lexy-page must mount on the first frame so background scene launches report hidden immediately',
+);
+assert(
+  lexySwift.includes('UIApplication.shared.applicationState == .background') && lexySwift.includes('events.message("hidden")'),
+  'PageEvents must emit hidden when UIKit creates a scene in the background',
+);
+
+console.log('PASS background-refresh: signed-out/demo skip, server-cache GETs only (zero car wakes), SQLite persistence, failure retention, and Contract/iOS wake-policy invariants');

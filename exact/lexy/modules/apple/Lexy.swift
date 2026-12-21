@@ -21,7 +21,7 @@ final class LexyModule: ExactModule, ExactHatchProvider {
 
     override class var views: [String: ExactNativeFactory] {
         [
-            "lexy-page": ExactNativeFactory(for: LexyModule.self) { _, _, events in PageEvents(events: events) },
+            "lexy-page": ExactNativeFactory(for: LexyModule.self, firstFrame: true) { _, _, events in PageEvents(events: events) },
             "lexy-list": ExactNativeFactory(for: LexyModule.self) { _, props, events in SettingsList(props: props, events: events) },
             "lexy-map": ExactNativeFactory(for: LexyModule.self) { _, props, events in MapView(props: props, events: events) },
             "lexy-mark": ExactNativeFactory(for: LexyModule.self) { _, _, events in LexyMark(events: events) },
@@ -41,6 +41,10 @@ private final class PageEvents: ExactNativeInstance {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(visible), name: UIApplication.willEnterForegroundNotification, object: nil)
+        // Report background scene creation immediately because Contract starts with visibility = "visible"
+        if UIApplication.shared.applicationState == .background {
+            events.message("hidden")
+        }
         LexyBackgroundRefresh.syncSchedule()
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {

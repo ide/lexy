@@ -16,9 +16,8 @@ enum LexyBackgroundRefresh {
         guard let app = UIApplication.shared.delegate as? AppDelegate,
               let coordinator = exactBackgroundHost(for: app)?.coordinator
         else { return }
-        let signedIn = hasRealSession()
         DispatchQueue.global(qos: .utility).async {
-            if signedIn {
+            if hasRealSession() {
                 try? coordinator.registerSync(
                     ExactBackgroundSyncRequest(
                         taskId: taskId,
