@@ -1,5 +1,5 @@
 // Hostless layout fixture for StatusScreen and SpecsScreen across iPhone and iPhone Duo postures.
-use StatusScreen from "./status.contract"
+use StatusScreen, TimestampPopovers from "./status.contract"
 use SpecsScreen from "./specs.contract"
 use Car, Garage, Status, Tires, Tire, Climate, Viewport, Spec, SpecItem, Services, Service, Section from "./model.contract"
 
@@ -56,3 +56,8 @@ component DuoLayoutFixture:
         )
       button press=showSpecs testId="go-specs":
         text "Specs"
+      TimestampPopovers(
+        status=Status(ok=true, status=200, error="", occurredMs=1000, fetchedMs=1000, fuel=62, range=214, rangeUnit="mi", odometer=12482, odometerUnit="mi", caution=0, latitude=37.33, longitude=-122.01, tripA=272, tripB=735, sections=[], closuresStaleMs=0, askedMs=0),
+        checkedAt=1000,
+        utcOffset=0
+      )

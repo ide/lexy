@@ -258,6 +258,31 @@ fn check_posture(plan: &Plan, posture: &Posture, specs: bool) {
         "{label}: {body_tid} ignored local view margins: spans {lx:.1}..{:.1}, expected {local_left:.1}..{expected_right:.1}",
         lx + lw
     );
+
+    // 6. Timestamp popovers stay bounded within the layout-margin safe width at both default and
+    //    XXL Dynamic Type sizes so UIKit never clips prose on narrow screens or Duo's 84pt rail.
+    if !specs {
+        let usable = posture.width - posture.margin_left - posture.margin_right;
+        for font in [17., 21.] {
+            if font != sample.font {
+                let mut sized = sample;
+                sized.font = font;
+                assert_eq!(engine.resize_with_sample(sized), Verdict::Accepted);
+                sync(&mut engine, &mut scene);
+            }
+            for tid in ["full-check-popover", "sync-popover"] {
+                let pop_id = find(&mut engine, tid);
+                let pop = scene.item(pop_id).expect("popover item").node;
+                let cap = usable.min(21. * font);
+                assert!(
+                    pop.width > 0. && pop.width <= cap + 0.5,
+                    "{label} (font={font}): {tid} width {:.1} exceeds safe cap {cap:.1}",
+                    pop.width
+                );
+                assert_children_within(&format!("{label} {tid} font={font}"), &scene, pop_id, 0., 0., pop.width, 0);
+            }
+        }
+    }
 }
 
 #[test]

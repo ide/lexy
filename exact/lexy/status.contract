@@ -1111,7 +1111,7 @@ component StatusScreen:
                   // Shown when the car's latest sync was partial (e.g. lock-only doors)
                   // and windows or openings are carried forward from an earlier full check.
                   if showClosuresStale:
-                    button commandfor="closures-stale-at" command="show-modal" testId="closures-stale" appearance="auto" buttonStyle="plain" margin-left=16 margin-right=16 padding=0 gap=4 display="flex" flex-direction="row" align-items="center" color="-exact-secondary-label" text-align="start" white-space="normal":
+                    button popovertarget="full-check-details" testId="closures-stale" hatch="reflow" appearance="auto" buttonStyle="plain" align-self="flex-start" margin-left=16 margin-right=16 padding=0 border-radius=0 gap=4 display="flex" flex-direction="row" align-items="center" color="-exact-secondary-label" text-align="start" white-space="normal":
                       image "symbol:icon.clock.arrow.circlepath" font-size=12
                       text `Last full check ${staleAgo}` font-size="0.765rem" color="-exact-secondary-label" text-align="start"
               // Odometer (odometer-card.tsx)
@@ -1167,13 +1167,11 @@ component StatusScreen:
                         for t in pressures.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
                           TireReading(tire=t, unit=tires.unit)
           if car.vin != "" && !firstLoad:
-            // Both sentences start at the cards' text edge. Each button
-            // opens an alert with its exact time.
-            column align-items="flex-start" gap=2 padding=16 testId="synced" hatch="reflow":
-              button commandfor="synced-at" command="show-modal" testId="synced-line" appearance="auto" buttonStyle="plain" width="100%" padding=0 color="-exact-secondary-label" text-align="start" white-space="normal":
-                text syncedLine font-size="0.765rem" color="-exact-secondary-label" text-align="start"
-              button commandfor="checked-at" command="show-modal" testId="checked-line" appearance="auto" buttonStyle="plain" width="100%" padding=0 color="-exact-secondary-label" text-align="start" white-space="normal":
-                text checkedLine font-size="0.765rem" color="-exact-secondary-label" text-align="start"
+            // Both sentences start at the cards' text edge as one tappable footer
+            // opening an anchored popover that explains both timestamps.
+            column align-items="flex-start" padding=16 testId="synced" hatch="reflow":
+              button popovertarget="sync-details" testId="sync-status" appearance="auto" buttonStyle="plain" max-width="100%" padding=0 border-radius=0 color="-exact-secondary-label" text-align="start" white-space="pre-wrap":
+                text `${syncedLine}\n${checkedLine}` font-size="0.765rem" color="-exact-secondary-label" text-align="start"
     // UIKit presents these above the route. Keeping them outside the scroll view
     // prevents their unwrapped messages from widening its content.
     SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)
@@ -1185,15 +1183,28 @@ component StatusScreen:
         run=run,
         entry=entry
       )
-      dialog id="closures-stale-at" role="alertdialog" aria-label="Last full check":
-        text exactTime(staleMs, utcOffset) font-size=16
-        button commandfor="closures-stale-at" command="close":
-          text "OK"
-      dialog id="synced-at" role="alertdialog" aria-label="Last synced":
-        text exactTime(syncedMs, utcOffset) font-size=16
-        button commandfor="synced-at" command="close":
-          text "OK"
-      dialog id="checked-at" role="alertdialog" aria-label="Last checked":
-        text exactTime(checkedAt, utcOffset) font-size=16
-        button commandfor="checked-at" command="close":
-          text "OK"
+
+// Native anchored popovers explaining the vehicle sync, app check, and full-check
+// timestamps. Mounted unconditionally at the root of `main` so UIKit presents them
+// with its default Liquid Glass chrome and automatic fit-content sizing.
+component TimestampPopovers:
+  props:
+    status: Status
+    checkedAt: number
+    utcOffset: number
+  derive syncedMs = checkedAt > 0 ? min(status.occurredMs, checkedAt) : status.occurredMs
+  derive staleMs = checkedAt > 0 ? min(status.closuresStaleMs, checkedAt) : status.closuresStaleMs
+  view:
+    column id="full-check-details" popover="auto" testId="full-check-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=6:
+      text "Last full check" font-size="0.941rem" font-weight=600 color="-exact-label"
+      text exactTime(staleMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
+      text "Recent updates only reported door locks. Window and other opening states are from the last full report. Pull down to refresh for a live check." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+    column id="sync-details" popover="auto" testId="sync-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=12:
+      column gap=4:
+        text "Vehicle last synced" font-size="0.941rem" font-weight=600 color="-exact-label"
+        text exactTime(syncedMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
+        text "Your vehicle sends updates to Lexus when you park, lock, or pull down to refresh." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+      column gap=4:
+        text "Lexy last checked" font-size="0.941rem" font-weight=600 color="-exact-label"
+        text exactTime(checkedAt, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
+        text "Lexy checks Lexus’s servers for the latest saved update without waking your vehicle." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"

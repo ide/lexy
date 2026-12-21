@@ -42,7 +42,7 @@ fn host() -> exact_core_engine::HostInputs {
             font: 17.,
         },
         platform: Box::new(Monospace),
-        column: exact_kernel_style::style::metrics::Column::Web,
+        column: exact_kernel_style::style::metrics::Column::Ios,
     }
 }
 
@@ -629,24 +629,15 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
     h.advance(10.);
 
     let stale_id = h.find("closures-stale");
-    let synced_id = h.find("synced-line");
-    let checked_id = h.find("checked-line");
+    let sync_id = h.find("sync-status");
     assert_eq!(h.subtree_text(stale_id), "Last full check 7 hours ago");
     assert_eq!(
-        h.subtree_text(synced_id),
-        "Vehicle last synced with Lexus 10 minutes ago."
-    );
-    assert_eq!(
-        h.subtree_text(checked_id),
-        "Lexy checked for data just now."
+        h.subtree_text(sync_id),
+        "Vehicle last synced with Lexus 10 minutes ago.\nLexy checked for data just now."
     );
 
     let (images, _) = h.engine.image_and_vector_rows().unwrap();
-    for (name, id) in [
-        ("closures-stale", stale_id),
-        ("synced-line", synced_id),
-        ("checked-line", checked_id),
-    ] {
+    for (name, id) in [("closures-stale", stale_id), ("sync-status", sync_id)] {
         let item = h.scene.item(id).unwrap();
         assert_eq!(
             item.node.kind,
@@ -669,7 +660,18 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
             (0.0, 0.0, 0.0, 0.0),
             "{name} must zero contentInsets"
         );
+        assert_eq!(
+            (face.corner_style, face.corner_radius),
+            (6, 0.0),
+            "{name} must fix corner radius to 0 so capsule masking does not clip leading glyphs"
+        );
     }
+    let (_, stale_hatch) = h
+        .scene
+        .row::<exact_scene::Hatch>(stale_id)
+        .expect("closures-stale must carry hatch=reflow so collapsing Doors & Windows animates it");
+    assert_eq!(stale_hatch.split('\0').next(), Some("reflow"));
+
     let stale_children = &h.scene.item(stale_id).unwrap().children;
     let stale_icon = stale_children
         .iter()
@@ -680,6 +682,36 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         (stale_icon.tint, stale_icon.tint_role),
         (None, None),
         "closures-stale symbol must defer tinting to UIButton.Configuration.baseForegroundColor"
+    );
+
+    // Both timestamp popovers are mounted unconditionally as native anchored popovers (kind == 3)
+    // explaining the timestamps in user-friendly prose.
+    let full_check_popover = h.find("full-check-popover");
+    let sync_popover = h.find("sync-popover");
+    for (name, id) in [
+        ("full-check-popover", full_check_popover),
+        ("sync-popover", sync_popover),
+    ] {
+        let (dialog, _) = h
+            .scene
+            .row::<exact_scene::Dialog>(id)
+            .unwrap_or_else(|| panic!("{name} must publish a Dialog row"));
+        assert_eq!(dialog.kind, 3, "{name} must lower as a native UIKit popover (kind=3)");
+    }
+    let full_check_text = h.subtree_text(full_check_popover);
+    assert!(
+        full_check_text.contains("Last full check")
+            && full_check_text.contains("Recent updates only reported door locks.")
+            && !full_check_text.contains("Unknown time"),
+        "full-check-popover copy mismatch: {full_check_text}"
+    );
+    let sync_popover_text = h.subtree_text(sync_popover);
+    assert!(
+        sync_popover_text.contains("Vehicle last synced")
+            && sync_popover_text.contains("Lexy last checked")
+            && sync_popover_text.contains("without waking your vehicle.")
+            && !sync_popover_text.contains("Unknown time"),
+        "sync-popover copy mismatch: {sync_popover_text}"
     );
 
     // 2. Simulate 3 hours of iOS sleep (wall clock advances +3h while monotonic performanceNow() pauses)
@@ -699,16 +731,11 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         "fresh 30s-old bgSaved after 3h sleep must avoid redundant status GET"
     );
     let stale_after = h.find("closures-stale");
-    let synced_after = h.find("synced-line");
-    let checked_after = h.find("checked-line");
+    let sync_after = h.find("sync-status");
     assert_eq!(h.subtree_text(stale_after), "Last full check 10 hours ago");
     assert_eq!(
-        h.subtree_text(synced_after),
-        "Vehicle last synced with Lexus 3 hours ago."
-    );
-    assert_eq!(
-        h.subtree_text(checked_after),
-        "Lexy checked for data just now."
+        h.subtree_text(sync_after),
+        "Vehicle last synced with Lexus 3 hours ago.\nLexy checked for data just now."
     );
 
     // 3. Half-hour rounding boundary and day rounding: 7h 45m -> 8 hours ago; 36h -> 2 days ago.
@@ -725,11 +752,11 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         "post-sleep wall clock must still trigger >=60s server-cache reread when monotonic clock paused"
     );
     let stale3 = h.find("closures-stale");
-    let synced3 = h.find("synced-line");
+    let sync3 = h.find("sync-status");
     assert_eq!(h.subtree_text(stale3), "Last full check 2 days ago");
     assert_eq!(
-        h.subtree_text(synced3),
-        "Vehicle last synced with Lexus 8 hours ago."
+        h.subtree_text(sync3),
+        "Vehicle last synced with Lexus 8 hours ago.\nLexy checked for data just now."
     );
 
     // 4. Full snapshot (closuresStaleMs = 0) hides closures-stale.
@@ -743,10 +770,10 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         None,
         "full snapshot with closuresStaleMs=0 must hide Last full check"
     );
-    let synced4 = h.find("synced-line");
+    let sync4 = h.find("sync-status");
     assert_eq!(
-        h.subtree_text(synced4),
-        "Vehicle last synced with Lexus 5 minutes ago."
+        h.subtree_text(sync4),
+        "Vehicle last synced with Lexus 5 minutes ago.\nLexy checked for data just now."
     );
 
     // 5. Stale timestamp rounding to the same displayed unit as syncedMs hides the redundant caveat.

@@ -47,20 +47,18 @@ function checkClimate(file, on) {
   for (const id of ['climate-temperature', 'defrost-front', 'defrost-rear']) {
     assert.equal(get(id).enabled, on, `${id} disagrees with the climate switch in ${file}`);
   }
-  for (const id of ['synced-line', 'checked-line']) {
-    const action = get(id);
-    assert.equal(action.role, 'AXButton');
-    assert(action.enabled);
-    const label = action.children.find(child => child.role === 'AXStaticText');
-    assert(label && Math.abs(action.frame.height - label.frame.height) < 1, `Unexpected space around ${id} in ${file}`);
-    assert.equal(action.AXLabel, label.AXLabel, `Stale accessibility label for ${id} in ${file}`);
-    assert.doesNotMatch(action.AXLabel, /unknown/i, `Missing demo time for ${id} in ${file}`);
-  }
-  const synced = get('synced-line').frame;
-  const checked = get('checked-line').frame;
+  const syncAction = get('sync-status');
+  assert.equal(syncAction.role, 'AXButton');
+  assert(syncAction.enabled);
+  const label = syncAction.children.find(child => child.role === 'AXStaticText');
+  assert(label && Math.abs(syncAction.frame.height - label.frame.height) < 1, `Unexpected space around sync-status in ${file}`);
+  assert.equal(syncAction.AXLabel, label.AXLabel, `Stale accessibility label for sync-status in ${file}`);
+  assert.doesNotMatch(syncAction.AXLabel, /unknown/i, `Missing demo time for sync-status in ${file}`);
+  assert.match(syncAction.AXLabel, /Vehicle last synced with Lexus/, `Missing vehicle sync sentence in ${file}`);
+  assert.match(syncAction.AXLabel, /Lexy checked for data/, `Missing app check sentence in ${file}`);
+  const syncFrame = syncAction.frame;
   const footer = get('synced').frame;
-  assert(Math.abs(checked.y - (synced.y + synced.height) - 2) < 1, `Unexpected timestamp gap in ${file}`);
-  assert(Math.abs(footer.y + footer.height - (checked.y + checked.height) - 16) < 1, `Unexpected footer bottom padding in ${file}`);
+  assert(Math.abs(footer.y + footer.height - (syncFrame.y + syncFrame.height) - 16) < 1, `Unexpected footer bottom padding in ${file}`);
 }
 
 function checkEngine(files) {

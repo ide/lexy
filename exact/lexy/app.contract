@@ -4,7 +4,7 @@ use LockScreen from "./sign-in.contract"
 use appVersion, exactVersion from "./exact-version.contract"
 use FeedbackScreen from "./feedback.contract"
 use DiagnosticPreview, FeedbackResult, FlushResult from "./model.contract"
-use StatusScreen from "./status.contract"
+use StatusScreen, TimestampPopovers from "./status.contract"
 use SpecsScreen from "./specs.contract"
 use SettingsScreen from "./settings.contract"
 use MapSheet from "./map.contract"
@@ -1653,3 +1653,5 @@ component Lexy:
 
       if previewScenario != "":
         LoginScenarioChooser(chooseScenario=chooseScenario)
+
+      TimestampPopovers(status=status, checkedAt=status.fetchedMs, utcOffset=time.utcOffset)
