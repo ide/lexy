@@ -55,3 +55,5 @@ export const status = sessionSource(sources.status);
 export const submitFeedback = sessionSource(sources.submitFeedback);
 export const tires = sessionSource(sources.tires);
 export const useDemo = sessionSource(sources.useDemo);
+// Read the host wall clock without taking TurnGate so foreground wake sync never queues behind HTTP
+export const wallClock = (): number => Date.now();

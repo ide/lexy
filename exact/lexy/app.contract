@@ -36,7 +36,7 @@ use failureText from "./model.contract"
 use otpCallback from "./model.contract"
 use vehicleName from "./model.contract"
 use any from "./model.contract"
-use orEpoch from "./model.contract"
+use orEpoch, wallNow from "./model.contract"
 use UpdatesScreen from "./developer.contract"
 use DataStateScreen from "./developer.contract"
 use LoginPreviewScreen, LoginScenarioChooser from "./developer.contract"
@@ -93,15 +93,18 @@ component Lexy:
       visibility = "visible"
       resumeDue = true
       mapsRev = mapsRev + 1
+      send wallSynced = wallClock()
       if account.signedIn:
         bgSynced = true
         refresh bgSaved
+    if event == "clock":
+      send wallSynced = wallClock()
     if event == "online" || event == "offline":
       connected = event == "online"
   task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
-  // Run the foreground resume check once any SQLite background refresh read settles
-  task resumeRefresh when visibility == "visible" && connected && resumeDue && !restoring && !primeOnSignIn && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(bgSaved) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed):
+  // Run the foreground resume check once wall-clock sync and any SQLite background refresh read settle
+  task resumeRefresh when visibility == "visible" && connected && resumeDue && !restoring && !primeOnSignIn && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(wallSynced) && !pending(bgSaved) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed):
     after(1, tick)
   resource viewport = exactViewport() as shape Viewport
   // UIKit reports both panels even when the inner display is flat. Only an
@@ -124,8 +127,13 @@ component Lexy:
     after(1, finishEntering)
 
   // --- Clock -----------------------------------------------------------------
-  // Contract's performanceNow() counts from the runner's zero; the epoch is time's.
+  // Contract's performanceNow() pauses while iOS sleeps; wallBase/wallMono re-anchor
+  // against host Date.now() on foreground resume and significant time changes.
   state clock = 0
+  state wallBase = 0
+  state wallMono = 0
+  mutation wallSynced as shape number then afterWallSync
+  derive displayNow = max(orEpoch(clock, time.epochAtZero), status.fetchedMs)
   task ticker mount:
     every(5000, tick)
   task boot mount:
@@ -484,7 +492,7 @@ component Lexy:
     after(1500, triggerReportsFlush)
 
   action triggerReportsFlush:
-    let now = time.epochAtZero + performanceNow()
+    let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
     lastReportsFlushAt = now
     reportsFlushTick = reportsFlushTick + 1
     send reportsFlushed = flushReports(appVersion(), exactVersion(), now)
@@ -530,7 +538,7 @@ component Lexy:
     if !pending(feedbackSent):
       feedbackCopied = false
       let vehicleText = feedbackVehicleEdited ? feedbackVehicle : (feedbackVehicle != "" ? feedbackVehicle : diagPreview.defaultCar)
-      send feedbackSent = submitFeedback(feedbackCategory, feedbackNote, vehicleText, feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), time.epochAtZero + performanceNow())
+      send feedbackSent = submitFeedback(feedbackCategory, feedbackNote, vehicleText, feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   action afterFeedbackSend:
     match feedbackSent:
       some(r):
@@ -567,9 +575,19 @@ component Lexy:
     // An action reads the state it started with, so this is the time
     // itself, not `clock` (still 0 here). The launch's asks need nothing
     // from here: an `…At` of 0 asks at the launch's own time (below).
-    clock = time.epochAtZero + performanceNow()
-    lastTick = time.epochAtZero + performanceNow()
+    let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
+    clock = now
+    lastTick = now
     launchEpoch = time.epochAtZero
+  action afterWallSync:
+    match wallSynced:
+      some(ms):
+        if ms > 0:
+          wallBase = ms
+          wallMono = performanceNow()
+          clock = ms
+      none:
+        wallBase = wallBase
   action refreshRestored:
     launchPhase = account.signedIn ? "refresh" : "live"
     refreshSource = account.signedIn && car.vin != "" && status.ok ? "background" : ""
@@ -588,7 +606,7 @@ component Lexy:
 
   action recordVehicleState:
     lastVehicleState = vehicleState
-    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, statusIssue, status.fetchedMs, time.epochAtZero + performanceNow())
+    send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, statusIssue, status.fetchedMs, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   action confirmWarning:
     warningConfirmation = warningConfirmation + 1
   // Wake the vehicle once the first dashboard has settled. A manual pull
@@ -599,14 +617,15 @@ component Lexy:
     if awaitingReport:
       refreshSource = "sign-in"
     primeOnSignIn = false
-    send primed = prime(car, time.epochAtZero + performanceNow(), true)
+    send primed = prime(car, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()), true)
 
   action tick:
+    let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
     let visible = visibility == "visible"
     let resumedFromEvent = resumeDue
     let primeLock = visible && lockPending && !pending(liveStatus) && !pending(sent) && lockPolls == 5
-    let resumes = visible && connected && !primeOnSignIn && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden)) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(bgSaved) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
-    let rereads = resumes && (time.epochAtZero + performanceNow() - status.fetchedMs >= 60000 || (statusIssue && status.status != 401))
+    let resumes = visible && connected && !primeOnSignIn && (resumeDue || (lastTick > 0 && now - lastTick > 15000 || wasHidden)) && lockTarget == "" && account.signedIn && car.vin != "" && !pending(account) && !pending(wallSynced) && !pending(bgSaved) && !pending(liveStatus) && !pending(primed) && !pending(lockPrimed)
+    let rereads = resumes && (now - status.fetchedMs >= 60000 || (statusIssue && status.status != 401))
     let nextStatusRev = statusRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
@@ -617,53 +636,53 @@ component Lexy:
     if tempHeld && !(climateUnwritten || pending(climateSaved) || pending(liveClimate)) && (tempSaving || climate.temperature == tempDraft):
       tempHeld = false
       tempSaving = false
-    if notice != "" && time.epochAtZero + performanceNow() - noticeAt > 6000:
+    if notice != "" && now - noticeAt > 6000:
       notice = ""
-    let timedOut = visible && ((lockPending && !pending(liveStatus) && !pending(sent) && lockPolls >= 10) || (enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine) && enginePolls >= 4))
+    let timedOut = visible && ((lockPending && !pending(liveStatus) && !pending(sent) && lockPolls >= 10) || (enginePending && now - engineAt >= 20000 && !pending(sent) && !pending(liveEngine) && enginePolls >= 4))
     if visible && lockPending && !pending(liveStatus) && !pending(sent):
       if lockPolls >= 10:
         lockTarget = ""
       else:
         lockPolls = lockPolls + 1
         statusRev = nextStatusRev
-        statusAt = clock
-    if visible && enginePending && clock - engineAt >= 20000 && !pending(sent) && !pending(liveEngine):
+        statusAt = now
+    if visible && enginePending && now - engineAt >= 20000 && !pending(sent) && !pending(liveEngine):
       if enginePolls >= 4:
         engineTarget = ""
       else:
         enginePolls = enginePolls + 1
         engineRev = engineRev + 1
-        engineAt = clock
+        engineAt = now
     if timedOut:
       send felt = feel("error")
     // Back from the background, read Lexus's server cache when data is at least
     // a minute old or the last read failed. Never wake the vehicle automatically
     // on launch or resume; only pull-to-refresh, sign-in, and lock reconciliation
     // send POST /refresh-status.
-    if visible && (resumeDue || (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden)) && !account.signedIn:
+    if visible && (resumeDue || (lastTick > 0 && now - lastTick > 15000 || wasHidden)) && !account.signedIn:
       resumeDue = false
     if resumes:
       resumeDue = false
       if garageIssue && garage.status != 401 && !pending(liveGarage):
         refreshSource = "background"
         garageRev = garageRev + 1
-        garageAt = time.epochAtZero + performanceNow()
+        garageAt = now
       if rereads:
         refreshSource = "background"
         statusRev = nextStatusRev
-        statusAt = time.epochAtZero + performanceNow()
+        statusAt = now
         climateRev = climateRev + 1
     // Back from the background: maps apps may have come or gone.
-    if visible && !resumedFromEvent && (lastTick > 0 && time.epochAtZero + performanceNow() - lastTick > 15000 || wasHidden):
+    if visible && !resumedFromEvent && (lastTick > 0 && now - lastTick > 15000 || wasHidden):
       mapsRev = mapsRev + 1
     if primeLock:
-      send lockPrimed = prime(car, time.epochAtZero + performanceNow(), false)
-    clock = time.epochAtZero + performanceNow()
+      send lockPrimed = prime(car, now, false)
+    clock = now
     // Seen hidden at this tick: the next tick that sees the page again is
     // a return to the foreground, however the clock moved meanwhile (a
     // host that kept ticking in the background shows no gap).
     wasHidden = visibility == "hidden"
-    lastTick = time.epochAtZero + performanceNow()
+    lastTick = now
 
   // Sign-in: one press walks start → email → password, then lands on the
   // delivery-method choice or the code, as the tree decides.
@@ -829,7 +848,7 @@ component Lexy:
           else:
             let step = stepOf(n.done, n.types, n.asksCode)
             if step == "complete":
-              send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
+              send finished = authFinish(authAttempt, previewScenario, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
             elif step == "otp":
               lastChoiceLabel = ""
               showCode(n.raw, n.types)
@@ -899,7 +918,7 @@ component Lexy:
           if !n.ok:
             signInFailed(n.status)
           elif n.done:
-            send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow())
+            send finished = authFinish(authAttempt, previewScenario, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
           elif stepOf(n.done, n.types, n.asksCode) == "otp":
             showCode(n.raw, n.types)
             signInfo = "Lexus requested another code. Enter the latest code you received."
@@ -926,11 +945,12 @@ component Lexy:
             clearVehicle()
             entering = true
             authAction = ""
+            let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
             garageRev = garageRev + 1
-            garageAt = time.epochAtZero + performanceNow()
+            garageAt = now
             statusRev = statusRev + 1
-            statusAt = time.epochAtZero + performanceNow()
-            engineAt = time.epochAtZero + performanceNow()
+            statusAt = now
+            engineAt = now
             primeOnSignIn = true
           else:
             startOver()
@@ -969,7 +989,7 @@ component Lexy:
       none:
         notifyFailure("Couldn’t save Developer Mode", "Lexy couldn’t update its settings. Reopen Lexy and try again.")
   action signOut:
-    send left = signOut(time.epochAtZero + performanceNow())
+    send left = signOut(wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   // Clear credentials after the session hands off to the dashboard
   action finishEntering:
     if entered:
@@ -1018,13 +1038,14 @@ component Lexy:
     updatingSlow = false
     holdSpinner = false
   action pullRefresh:
+    let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
     beginPull("pull-status")
     if car.vin != "":
       if !pending(primed):
-        send primed = prime(car, time.epochAtZero + performanceNow(), true)
+        send primed = prime(car, now, true)
     else:
       statusRev = statusRev + 1
-      statusAt = time.epochAtZero + performanceNow()
+      statusAt = now
     garageRev = garageRev + 1
   action afterPrime:
     rereadStatus()
@@ -1033,7 +1054,7 @@ component Lexy:
   // stamp the read before the report it asked for.
   action rereadStatus:
     statusRev = statusRev + 1
-    statusAt = time.epochAtZero + performanceNow()
+    statusAt = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
   action forgetClimateWritten:
     climateWritten = none
   action reloadGarage:
@@ -1105,7 +1126,7 @@ component Lexy:
     send felt = feel("impact-medium")
     submitting = command
     commandVIN = car.vin
-    send sent = command(car, command, time.epochAtZero + performanceNow())
+    send sent = command(car, command, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   action afterCommand:
     submitting = ""
     if sameVehicle:
@@ -1115,7 +1136,7 @@ component Lexy:
       some(c):
         noticeAt = clock
         if c.ok && c.returnCode == "000000":
-          let acceptedAt = time.epochAtZero + performanceNow()
+          let acceptedAt = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
           statusRev = statusRev + 1
           statusAt = acceptedAt
           if c.command == "door-lock" || c.command == "door-unlock":
@@ -1191,7 +1212,7 @@ component Lexy:
       climateUnwritten = true
   action writeClimate:
     climateUnwritten = false
-    send climateSaved = setClimate(car, climate.raw, shownClimateOn, shownTemperature, shownFront, shownRear, time.epochAtZero + performanceNow())
+    send climateSaved = setClimate(car, climate.raw, shownClimateOn, shownTemperature, shownFront, shownRear, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   action toggleDefrost(which: string):
     send felt = feel("selection")
     defrostFront = (which == "front" ? !shownFront : shownFront)
@@ -1276,7 +1297,7 @@ component Lexy:
   // vehicle-name-screen.ios.tsx: only a real change, and not twice.
   action saveName:
     if draftName.trim() != "" && draftName.trim() != carName && !pending(renamed):
-      send renamed = rename(car, draftName.trim(), time.epochAtZero + performanceNow())
+      send renamed = rename(car, draftName.trim(), wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
   action afterRename:
     match renamed:
       some(r):
@@ -1431,6 +1452,7 @@ component Lexy:
                       firstLoad=firstLoad,
                       notice=notice,
                       checkedAt=status.fetchedMs,
+                      nowMs=displayNow,
                       moreOpen=moreOpen,
                       closuresOpen=closuresOpen,
                       online=shownOnline,
@@ -1463,6 +1485,7 @@ component Lexy:
                   if e.name == "map":
                     MapSheet(
                       status=status,
+                      nowMs=displayNow,
                       name=carName,
                       address=(current(address) ? address.line : ""),
                       provider=mapsResolved(shownMaps),

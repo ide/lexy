@@ -8,7 +8,6 @@ final class Presentation {
     private let failures = FailureQueue()
     private let activity = ActivityPulse()
     private let context: ExactModuleContext
-    private var dates: [ObjectIdentifier: RelativeText] = [:]
     private var iconOffsets: [ObjectIdentifier: (base: UIImage, shifted: UIImage, offset: CGFloat)] = [:]
 
     init(context: ExactModuleContext) {
@@ -66,20 +65,6 @@ final class Presentation {
                 center.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main, using: reveal),
             ]
             cleanup[key] = { observers.forEach { center.removeObserver($0) } }
-        case "relative":
-            if #available(iOS 17, *), old == nil {
-                // Exact attaches the title after creating the button. Read it at the time of the accessibility query.
-                view.accessibilityLabelBlock = { [weak view] in
-                    let label = view as? UILabel ?? view?.subviews.first { $0 is UILabel } as? UILabel
-                    return label?.text
-                }
-                cleanup[key] = { [weak view] in view?.accessibilityLabelBlock = nil }
-            }
-            guard view is UILabel else { return }
-            if data != old {
-                dates[key] = RelativeText(view, data, context)
-            }
-            dates[key]?.refresh()
         case "vertical":
             guard let scroll = view as? UIScrollView else { return }
             guard old == nil else { return }
@@ -317,7 +302,6 @@ final class Presentation {
         if let pulse = states.removeValue(forKey: key)?["pulse"], !pulse.isEmpty {
             activity.remove(view.layer)
         }
-        dates[key] = nil
         cleanup.removeValue(forKey: key)?()
         if name == "route-clock" { failures.clear() }
         if name == "banner", view.window != nil, let parent = view.superview,
@@ -363,40 +347,6 @@ final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
         let children = view.subviews.flatMap { words($0) }
         if children.isEmpty, let text = view.accessibilityLabel { return [text] }
         return children
-    }
-}
-
-@MainActor
-private final class RelativeText {
-    private weak var view: UIView?
-    private let context: ExactModuleContext
-    private let date: Date?
-    private let phrase: String
-    private var tick: ExactTicket?
-
-    init(_ view: UIView, _ data: [String: String], _ context: ExactModuleContext) {
-        self.view = view
-        self.context = context
-        let ms = Double(data["stamp"] ?? "") ?? 0
-        date = ms > 0 ? Date(timeIntervalSince1970: ms / 1000) : nil
-        phrase = data["phrase"] ?? ""
-    }
-
-    func refresh() {
-        guard let view else { return }
-        let now = Date()
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        formatter.dateTimeStyle = .named
-        let relative = date.map { formatter.localizedString(fromTimeInterval: ($0.timeIntervalSince(now) / 60).rounded(.towardZero) * 60) } ?? "unknown"
-        let text = "\(phrase) \(relative)" + (phrase.hasPrefix("Location") ? "" : ".")
-        (view as? UILabel)?.text = text
-        guard let date, tick == nil else { return }
-        let elapsed = max(0, now.timeIntervalSince(date))
-        tick = context.after(1000 * (60 - elapsed.truncatingRemainder(dividingBy: 60))) { [weak self] in
-            self?.tick = nil
-            self?.refresh()
-        }
     }
 }
 

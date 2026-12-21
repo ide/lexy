@@ -1130,7 +1130,7 @@ function hasReading(value: unknown): boolean {
 // drive), so each section's position and lock are kept as last observed,
 // newest observation winning per field, and nothing a full snapshot
 // established disappears. A section's `at` is its oldest shown reading, so
-// the screen can say "Some readings as of" rather than present an old one
+// the screen can say "Last full check" rather than present an old one
 // as current. A different VIN starts fresh.
 type Field = { value: string; at: number };
 type Held = { category: string; section: string; position?: Field; lock?: Field; order: number };
@@ -1831,6 +1831,7 @@ export const sources: Sources = {
   submitFeedback: (category, userNote, userCar, route, warning, online, appVersion, exactVersion, at) =>
     submitFeedback(requireStore(), category, userNote, userCar, route, warning, online, appVersion, exactVersion, at),
   flushReports: (appVersion, exactVersion, at) => flushReports(appVersion, exactVersion, at),
+  wallClock: (): number => Date.now(),
 };
 
 // --- Diagnostics, auto-filing & feedback reporting (Snapback 6) --------------

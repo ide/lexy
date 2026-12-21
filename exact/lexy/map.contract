@@ -1,7 +1,7 @@
 use accent from "./model.contract"
 // The Last Parked sheet (src/screens/status-map-screen.ios.tsx): the street
 // the car is on, when it was there, the map, and a way into a maps app.
-use Status from "./model.contract"
+use Status, relativeTime from "./model.contract"
 use Small from "./model.contract"
 use mapsName from "./model.contract"
 use MapsApp from "./model.contract"
@@ -38,6 +38,7 @@ component MapsChooser:
 component MapSheet:
   props:
     status: Status
+    nowMs: number
     name: string
     address: string
     provider: string
@@ -66,9 +67,9 @@ component MapSheet:
             line-height="22px"
             font-weight=600
           if locatedMs > 0:
-            text "Location as of unknown" hatch="relative" data-phrase="Location as of" data-stamp=locatedMs class=Small color="-exact-secondary-label"
+            text `Located ${relativeTime(locatedMs, nowMs)}` class=Small color="-exact-secondary-label"
           else:
-            text "Location as of unknown" class=Small color="-exact-secondary-label"
+            text "Location time unavailable" class=Small color="-exact-secondary-label"
         lexy-map testId="map" flex=1 min-height=0 margin-left=16 margin-right=16
           latitude=status.latitude
           longitude=status.longitude

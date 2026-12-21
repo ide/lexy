@@ -41,6 +41,7 @@ private final class PageEvents: ExactNativeInstance {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(visible), name: UIApplication.willEnterForegroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(clockChanged), name: UIApplication.significantTimeChangeNotification, object: nil)
         // Report background scene creation immediately because Contract starts with visibility = "visible"
         if UIApplication.shared.applicationState == .background {
             events.message("hidden")
@@ -61,6 +62,9 @@ private final class PageEvents: ExactNativeInstance {
     @objc private func visible() {
         LexyBackgroundRefresh.syncSchedule()
         events.message("visible")
+    }
+    @objc private func clockChanged() {
+        events.message("clock")
     }
 
     override func destroy() {

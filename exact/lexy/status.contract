@@ -26,7 +26,7 @@ use any from "./model.contract"
 use round from "./model.contract"
 use grouped from "./model.contract"
 use tenths from "./model.contract"
-use exactTime from "./model.contract"
+use exactTime, relativeTime from "./model.contract"
 use distanceUnit from "./model.contract"
 use tireLabel from "./model.contract"
 use failureSummary from "./model.contract"
@@ -544,6 +544,7 @@ component StatusScreen:
     firstLoad: bool
     notice: string
     checkedAt: number
+    nowMs: number
     moreOpen: bool
     wide: bool
     book: bool
@@ -584,6 +585,15 @@ component StatusScreen:
   derive failureNote = developer ? (!garage.ok ? failureDetail("Vehicle list", garage.status, garage.error) : failureDetail("Status", status.status, status.error)) : ""
   // The car's own stamp, clamped to the read that brought it.
   derive syncedMs = checkedAt > 0 ? min(status.occurredMs, checkedAt) : status.occurredMs
+  derive staleMs = checkedAt > 0 ? min(status.closuresStaleMs, checkedAt) : status.closuresStaleMs
+  derive syncedAgo = status.ok && syncedMs > 0 ? relativeTime(syncedMs, nowMs) : ""
+  derive checkedAgo = checkedAt > 0 ? relativeTime(checkedAt, nowMs) : ""
+  derive staleAgo = status.closuresStaleMs > 0 ? relativeTime(staleMs, nowMs) : ""
+  // Hide the Doors & Windows caveat when every reading came from the latest sync
+  // or rounds to the same relative time as the footer.
+  derive showClosuresStale = !firstLoad && status.closuresStaleMs > 0 && staleAgo != "" && staleAgo != syncedAgo
+  derive syncedLine = syncedAgo != "" ? `Vehicle last synced with Lexus ${syncedAgo}.` : "Vehicle sync time unavailable."
+  derive checkedLine = checkedAgo != "" ? `Lexy checked for data ${checkedAgo}.` : "Last check time unavailable."
   derive engineWord = enginePending ? (engineTarget == "running" ? "Starting" : "Stopping") : (engineRunning ? "Started" : "Stopped")
   derive rows = status.sections.filter(s => s.category != "Trip Details" && reports(s))
   derive corners = rows.filter(s => isCorner(s))
@@ -1098,16 +1108,12 @@ component StatusScreen:
                                 tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
                                 words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
                               )
-                  // closures-summary.ios.tsx StaleNote: some readings weren't in the
-                  // latest snapshot (windows after a drive), so say how old.
-                  if !firstLoad && status.closuresStaleMs > 0:
-                    row testId="closures-stale" justify-content="center" align-items="center" gap=4:
+                  // Shown when the car's latest sync was partial (e.g. lock-only doors)
+                  // and windows or openings are carried forward from an earlier full check.
+                  if showClosuresStale:
+                    button commandfor="closures-stale-at" command="show-modal" testId="closures-stale" padding=0 display="flex" flex-direction="row" justify-content="center" align-items="center" gap=4:
                       image "symbol:icon.clock.arrow.circlepath" font-size=12
-                        color="-exact-secondary-label"
-                        object-fit="scale-down"
-                        width=12
-                        height=12
-                      text "Some readings as of unknown" hatch="relative" data-stamp=status.closuresStaleMs data-phrase="Some readings as of" font-size=13 line-height="18px" color="-exact-secondary-label"
+                      text `Last full check ${staleAgo}` font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
               // Odometer (odometer-card.tsx)
               column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                 text "Odometer" class=SectionTitle role="heading" aria-level=2 margin-top=4
@@ -1164,10 +1170,10 @@ component StatusScreen:
             // Both sentences start at the cards' text edge. Each button
             // opens an alert with its exact time.
             column align-items="flex-start" gap=2 padding=16 testId="synced" hatch="reflow":
-              button hatch="relative" commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" align-items="flex-start":
-                text "Vehicle last synced with Lexus unknown." hatch="relative" data-stamp=(status.ok && syncedMs > 0 ? syncedMs : 0) data-phrase="Vehicle last synced with Lexus" width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
-              button hatch="relative" commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" align-items="flex-start":
-                text "Lexy checked for data unknown." hatch="relative" data-stamp=(checkedAt > 0 ? checkedAt : 0) data-phrase="Lexy checked for data" width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
+              button commandfor="synced-at" command="show-modal" testId="synced-line" padding=0 display="flex" width="100%" align-items="flex-start":
+                text syncedLine width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
+              button commandfor="checked-at" command="show-modal" testId="checked-line" padding=0 display="flex" width="100%" align-items="flex-start":
+                text checkedLine width="100%" font-size="0.765rem" line-height=1.153 color="-exact-secondary-label" text-align="start"
     // UIKit presents these above the route. Keeping them outside the scroll view
     // prevents their unwrapped messages from widening its content.
     SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)
@@ -1179,11 +1185,15 @@ component StatusScreen:
         run=run,
         entry=entry
       )
+      dialog id="closures-stale-at" role="alertdialog" aria-label="Last full check":
+        text exactTime(staleMs, utcOffset) font-size=16
+        button commandfor="closures-stale-at" command="close":
+          text "OK"
       dialog id="synced-at" role="alertdialog" aria-label="Last synced":
         text exactTime(syncedMs, utcOffset) font-size=16
-        button hatch="relative" commandfor="synced-at" command="close":
+        button commandfor="synced-at" command="close":
           text "OK"
       dialog id="checked-at" role="alertdialog" aria-label="Last checked":
         text exactTime(checkedAt, utcOffset) font-size=16
-        button hatch="relative" commandfor="checked-at" command="close":
+        button commandfor="checked-at" command="close":
           text "OK"

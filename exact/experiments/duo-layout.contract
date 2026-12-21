@@ -37,7 +37,7 @@ component DuoLayoutFixture:
           climate=Climate(ok=true, raw="", on=true, temperature=72, unit="F", min=60, max=85, step=1, front=true, frontEnabled=true, rear=true, rearEnabled=false),
           engineRunning=false, canLock=true, canUnlock=true, canStart=true, canStop=true,
           enginePending=false, engineTarget="", lockPending=false, lockTarget="", doorLock="locked", hazardsOn=false,
-          busy=false, refreshing=false, loading=false, retrying=false, developer=false, still=true, firstLoad=false, notice="", checkedAt=1000,
+          busy=false, refreshing=false, loading=false, retrying=false, developer=false, still=true, firstLoad=false, notice="", checkedAt=1000, nowMs=1000,
           moreOpen=true, wide=wide, book=book, closuresOpen=false, climateLoading=false, climateWriting=false, utcOffset=0, online=true,
           temperature=72, dragTemperature=noopNum, climateWanted=true, frontDefrost=true, rearDefrost=false,
           reload=noop, prepare=noop, run=noopStr, openMap=noop, toggleMore=noop, toggleClosures=noop,

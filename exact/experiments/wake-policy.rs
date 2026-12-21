@@ -134,27 +134,53 @@ fn garage_value(plan: &Plan, asked_ms: f64) -> Value {
     )
 }
 
-fn status_value(plan: &Plan, fetched_ms: f64) -> Value {
+fn status_value_with(
+    plan: &Plan,
+    fetched_ms: f64,
+    occurred_ms: f64,
+    closures_stale_ms: f64,
+) -> Value {
     let ty = source_ty(plan, "status");
+    let section_ty = field_ty(plan, ty, "sections");
+    // Plan lists wrap an item type; build one door section so Doors & Windows renders
+    let section_item_ty = plan.types[section_ty.0 as usize].elem.expect("section elem");
+    let door = build_record(
+        plan,
+        section_item_ty,
+        &[
+            ("category", Value::str("Driver Side")),
+            ("section", Value::str("Door")),
+            ("values", Value::list(vec![Value::str("Closed"), Value::str("Locked")])),
+            ("at", Value::Number(occurred_ms)),
+        ],
+    );
     build_record(
         plan,
         ty,
         &[
             ("ok", Value::Bool(true)),
             ("status", Value::Number(200.)),
-            ("occurredMs", Value::Number(fetched_ms - 5_000.)),
+            ("occurredMs", Value::Number(occurred_ms)),
             ("fetchedMs", Value::Number(fetched_ms)),
             ("fuel", Value::Number(80.)),
             ("range", Value::Number(250.)),
             ("rangeUnit", Value::str("Mile")),
             ("odometer", Value::Number(2200.)),
             ("odometerUnit", Value::str("Mile")),
+            ("latitude", Value::Number(37.33)),
+            ("longitude", Value::Number(-122.01)),
+            ("sections", Value::list(vec![door])),
+            ("closuresStaleMs", Value::Number(closures_stale_ms)),
             ("askedMs", Value::Number(fetched_ms)),
         ],
     )
 }
 
-fn saved_vehicle_value(plan: &Plan, status_fetched_ms: f64) -> Value {
+fn status_value(plan: &Plan, fetched_ms: f64) -> Value {
+    status_value_with(plan, fetched_ms, fetched_ms - 5_000., 0.)
+}
+
+fn saved_vehicle_value_with(plan: &Plan, status: Value) -> Value {
     let ty = source_ty(plan, "savedVehicle");
     let climate_ty = source_ty(plan, "climate");
     let tires_ty = source_ty(plan, "tires");
@@ -178,11 +204,15 @@ fn saved_vehicle_value(plan: &Plan, status_fetched_ms: f64) -> Value {
         ty,
         &[
             ("garage", garage_value(plan, 0.)),
-            ("status", status_value(plan, status_fetched_ms)),
+            ("status", status),
             ("tires", tires),
             ("climate", climate),
         ],
     )
+}
+
+fn saved_vehicle_value(plan: &Plan, status_fetched_ms: f64) -> Value {
+    saved_vehicle_value_with(plan, status_value(plan, status_fetched_ms))
 }
 
 struct Harness<'a> {
@@ -190,7 +220,10 @@ struct Harness<'a> {
     engine: CoreEngine,
     scene: Snapshot,
     elapsed_ms: f64,
+    wall_sleep_ms: f64,
     saved_status_ms: f64,
+    custom_status: Option<(f64, f64)>,
+    custom_saved_status: Option<(f64, f64, f64)>,
     hold_bg_saved: bool,
     hold_prime: bool,
     held_bg_saved: Vec<Call<exact_core_engine::Capability>>,
@@ -210,7 +243,10 @@ impl<'a> Harness<'a> {
             engine,
             scene,
             elapsed_ms: 0.,
+            wall_sleep_ms: 0.,
             saved_status_ms,
+            custom_status: None,
+            custom_saved_status: None,
             hold_bg_saved: false,
             hold_prime: false,
             held_bg_saved: Vec::new(),
@@ -236,14 +272,14 @@ impl<'a> Harness<'a> {
     }
 
     fn now_ms(&self) -> f64 {
-        T0 + self.elapsed_ms
+        T0 + self.elapsed_ms + self.wall_sleep_ms
     }
 
     fn count(&self, source: &str) -> usize {
         *self.counts.get(source).unwrap_or(&0)
     }
 
-    fn find(&mut self, test_id: &str) -> u32 {
+    fn find_opt(&mut self, test_id: &str) -> Option<u32> {
         match self
             .engine
             .sync(Question::Find {
@@ -251,9 +287,32 @@ impl<'a> Harness<'a> {
             })
             .expect("find")
         {
-            Answered::Node(Some(id)) => id,
-            other => panic!("missing testId={test_id}: {other:?}"),
+            Answered::Node(id) => id,
+            other => panic!("unexpected find result for testId={test_id}: {other:?}"),
         }
+    }
+
+    fn find(&mut self, test_id: &str) -> u32 {
+        self.find_opt(test_id)
+            .unwrap_or_else(|| panic!("missing testId={test_id}"))
+    }
+
+    fn subtree_text(&self, id: u32) -> String {
+        let mut parts = Vec::new();
+        let mut stack = vec![id];
+        while let Some(node_id) = stack.pop() {
+            if let Some((_, text)) = self.scene.row::<exact_scene::Text>(node_id) {
+                if !text.is_empty() {
+                    parts.push(text.clone());
+                }
+            }
+            if let Some(item) = self.scene.item(node_id) {
+                for &child in item.children.iter().rev() {
+                    stack.push(child);
+                }
+            }
+        }
+        parts.join(" ")
     }
 
     fn lexy_page_target(&mut self) -> Target {
@@ -328,9 +387,19 @@ impl<'a> Harness<'a> {
                     ("expiresAt", Value::Number(now + 3_600_000.)),
                 ],
             ),
-            "savedVehicle" => saved_vehicle_value(self.plan, self.saved_status_ms),
+            "savedVehicle" => match self.custom_saved_status {
+                Some((fetched, occurred, stale)) => saved_vehicle_value_with(
+                    self.plan,
+                    status_value_with(self.plan, fetched, occurred, stale),
+                ),
+                None => saved_vehicle_value(self.plan, self.saved_status_ms),
+            },
             "garage" => garage_value(self.plan, now),
-            "status" => status_value(self.plan, now),
+            "status" => match self.custom_status {
+                Some((occurred, stale)) => status_value_with(self.plan, now, occurred, stale),
+                None => status_value(self.plan, now),
+            },
+            "wallClock" => Value::Number(now),
             "tires" => build_record(self.plan, ty, &[("ok", Value::Bool(true))]),
             "engine" => build_record(
                 self.plan,
@@ -543,5 +612,96 @@ fn background_scene_hidden_at_boot_never_wakes_or_runs_foreground_resumes() {
         h.count("status"),
         status_after_boot,
         "hidden background scene must not run foreground resume rereads"
+    );
+}
+
+#[test]
+fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
+    let plan = load_plan();
+    let min = 60_000.0;
+    let hr = 3_600_000.0;
+
+    // 1. Partial snapshot (10m-old door sync, 6h-old full check) renders distinct, natural text with no "unknown"
+    let mut h = Harness::new(&plan, T0 - 10. * min);
+    h.custom_status = Some((T0 - 10. * min, T0 - 6. * hr));
+    h.pump_calls();
+    h.advance(10.);
+
+    let stale_id = h.find("closures-stale");
+    let synced_id = h.find("synced-line");
+    let checked_id = h.find("checked-line");
+    assert_eq!(h.subtree_text(stale_id), "Last full check 6 hours ago");
+    assert_eq!(
+        h.subtree_text(synced_id),
+        "Vehicle last synced with Lexus 10 minutes ago."
+    );
+    assert_eq!(
+        h.subtree_text(checked_id),
+        "Lexy checked for data just now."
+    );
+
+    // 2. Simulate 3 hours of iOS sleep (wall clock advances +3h while monotonic performanceNow() pauses)
+    // with a fresh 30s-old background refresh snapshot carrying the same car timestamps.
+    h.send_page("hidden");
+    h.wall_sleep_ms += 3. * hr;
+    let wake_now = h.now_ms();
+    h.custom_saved_status = Some((wake_now - 30_000., T0 - 10. * min, T0 - 6. * hr));
+    let status_before_wake = h.count("status");
+    h.send_page("visible");
+    h.advance(5.);
+
+    assert_eq!(
+        h.count("status"),
+        status_before_wake,
+        "fresh 30s-old bgSaved after 3h sleep must avoid redundant status GET"
+    );
+    let stale_after = h.find("closures-stale");
+    let synced_after = h.find("synced-line");
+    let checked_after = h.find("checked-line");
+    assert_eq!(h.subtree_text(stale_after), "Last full check 9 hours ago");
+    assert_eq!(
+        h.subtree_text(synced_after),
+        "Vehicle last synced with Lexus 3 hours 10 minutes ago."
+    );
+    assert_eq!(
+        h.subtree_text(checked_after),
+        "Lexy checked for data just now."
+    );
+
+    // 3. Simulate another 2-minute sleep where monotonic time stays frozen: wallClock sync must still
+    // trigger the 60-second staleness reread, and a full snapshot (closuresStaleMs = 0) hides closures-stale.
+    h.send_page("hidden");
+    h.wall_sleep_ms += 2. * min;
+    h.custom_status = Some((h.now_ms() - 5. * min, 0.));
+    let status_before_stale_sleep = h.count("status");
+    h.send_page("visible");
+    h.advance(5.);
+    assert_eq!(
+        h.count("status"),
+        status_before_stale_sleep + 1,
+        "post-sleep wall clock must still trigger >=60s server-cache reread when monotonic clock paused"
+    );
+    assert_eq!(
+        h.find_opt("closures-stale"),
+        None,
+        "full snapshot with closuresStaleMs=0 must hide Last full check"
+    );
+    let synced_full = h.find("synced-line");
+    assert_eq!(
+        h.subtree_text(synced_full),
+        "Vehicle last synced with Lexus 5 minutes ago."
+    );
+
+    // 4. Stale timestamp within the same displayed minute as syncedMs hides the redundant caveat
+    h.send_page("hidden");
+    h.wall_sleep_ms += 2. * min;
+    let now4 = h.now_ms();
+    h.custom_status = Some((now4 - 5. * min, now4 - 5. * min - 20_000.));
+    h.send_page("visible");
+    h.advance(5.);
+    assert_eq!(
+        h.find_opt("closures-stale"),
+        None,
+        "closuresStaleMs rounding to the same relative time as syncedMs must not repeat the footer"
     );
 }
