@@ -48,7 +48,7 @@ cache_keys() {
     } | shasum -a 256 | cut -c1-16
   )
   archive_prefix="exact-archive-v1-${EXACT_COMMIT:0:12}-${rust}-"
-  output tools_key "exact-tools-v1-${rust}-${tools_sig}"
+  output tools_key "exact-tools-v2-${rust}-${tools_sig}"
   output archive_key "${archive_prefix}${contracts_sig}"
   output archive_restore_prefix "$archive_prefix"
 }
@@ -71,12 +71,15 @@ ensure_bun_and_rustup() {
 }
 
 install_rust_toolchain() {
-  local rust=$1
+  local rust=$1 installed
   log "Rust $rust"
-  # Only install rustc/cargo + aarch64-apple-ios; RUSTUP_TOOLCHAIN bypasses rust-toolchain.toml
-  # so rustup does not pull unused components (rustfmt, clippy, llvm-tools, wasm32).
-  if ! rustup target list --installed --toolchain "$rust" 2>/dev/null | grep -qx 'aarch64-apple-ios'; then
-    rustup toolchain install "$rust" --profile minimal --target aarch64-apple-ios >&2
+  # Install rustc/cargo with both aarch64-apple-ios and wasm32-unknown-unknown (required by
+  # exact-static-web's build script when building exact-apple-tool). RUSTUP_TOOLCHAIN bypasses
+  # rust-toolchain.toml so rustup skips unused components (rustfmt, clippy, llvm-tools).
+  installed=$(rustup target list --installed --toolchain "$rust" 2>/dev/null || true)
+  if ! printf '%s\n' "$installed" | grep -qx 'aarch64-apple-ios' ||
+     ! printf '%s\n' "$installed" | grep -qx 'wasm32-unknown-unknown'; then
+    rustup toolchain install "$rust" --profile minimal --target aarch64-apple-ios,wasm32-unknown-unknown >&2
   fi
 }
 
@@ -116,7 +119,7 @@ has_cached_tools() {
 
 install_exact_tools() {
   local tools=$STATE/ts-tools
-  local save_tools=false
+  SAVE_TOOLS=false
   mkdir -p "$EXACT/target/debug"
   if has_cached_tools; then
     log "Restoring Exact3 host tools from cache"
@@ -141,10 +144,9 @@ install_exact_tools() {
       "$TOOLS_CACHE/"
     rm -f "$tools/bin/exact-ts-build"
     tar -cf "$TOOLS_CACHE/ts-tools.tar" -C "$tools" .
-    save_tools=true
+    SAVE_TOOLS=true
   fi
   ln -sfn "$EXACT/target/debug/exact-ts-build" "$tools/bin/exact-ts-build"
-  printf '%s' "$save_tools"
 }
 
 write_deps_env() {
@@ -182,13 +184,13 @@ deps() {
   wait "$ts_pid" || status=$?
   [ "$status" -eq 0 ] || { wait "$pnpm_pid" || true; exit "$status"; }
 
-  local save_tools
-  save_tools=$(install_exact_tools)
+  # Call install_exact_tools directly so set -e stays active under macOS Bash 3.2
+  install_exact_tools
   wait "$pnpm_pid" || status=$?
   [ "$status" -eq 0 ] || exit "$status"
 
   write_deps_env "$rust"
-  output save_tools "$save_tools"
+  output save_tools "$SAVE_TOOLS"
 }
 
 prepare() {
@@ -216,9 +218,9 @@ prepare() {
     exit 1
   fi
 
-  local save_tools
+  # Call install_exact_tools directly so set -e stays active under macOS Bash 3.2
   if has_cached_tools; then
-    save_tools=$(install_exact_tools)
+    install_exact_tools
     wait "$rust_pid" || rust_status=$?
     if [ "$rust_status" -eq 0 ] && [ ! -d "${CARGO_HOME:-$HOME/.cargo}/git/checkouts" ]; then
       log "Fetching Cargo dependencies for iOS core"
@@ -231,7 +233,7 @@ prepare() {
       wait "$pnpm_pid" || true
       exit "$rust_status"
     fi
-    save_tools=$(install_exact_tools)
+    install_exact_tools
     wait "$pnpm_pid" || pnpm_status=$?
   fi
 
@@ -242,7 +244,7 @@ prepare() {
   write_deps_env "$rust"
   log "Xcode"
   xcodebuild -version >&2
-  output save_tools "$save_tools"
+  output save_tools "$SAVE_TOOLS"
 }
 
 signing() {
