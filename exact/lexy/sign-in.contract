@@ -98,6 +98,7 @@ component LockScreen:
     // A native navigation title already labels this form
     embedded: bool
     compact: bool
+    tabletop: bool
     book: bool
     // The preview scenario, or "" for the real sign-in flow
     banner: string
@@ -108,7 +109,7 @@ component LockScreen:
     scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" -exact-scroll-inset-adjustment="automatic" width="100%" height="100%" class=SafeScroll hatch="vertical":
       // Keep the fields above the keyboard when it occupies the lower panel; UIKit supplies top and bottom safe areas
       column testId="sign-in-column" box-sizing="border-box" width=(book ? "auto" : "100%") margin-left=trailingSegmentStart(book)
-        padding-top=(embedded || compact ? 16 : 64)
+        padding-top=(embedded || compact ? 16 : 36)
         padding-bottom=16
         gap=(compact ? 16 : 24)
         if banner != "":
@@ -118,16 +119,12 @@ component LockScreen:
         // Hero: the step's symbol, title and what to do.
         column align-items="center" gap=8:
           // Keep room for feedback above the tabletop hinge even after keyboard dismissal
-          if compact:
-            if !embedded:
-              LexyMark(size=32)
-          else:
-            if step == "credentials":
-              LexyMark(size=76)
-            if step != "credentials":
-              image `symbol:sf/${heroSymbol(step, method)}` font-size=44 width=54 height=48 object-fit="contain"
-                color=accent()
-                margin-bottom=4
+          if step == "credentials" && (!compact || !embedded):
+            LexyMark(size=(tabletop ? 32 : (compact ? 96 : 120)))
+          if step != "credentials" && !compact:
+            image `symbol:sf/${heroSymbol(step, method)}` font-size=44 width=54 height=48 object-fit="contain"
+              color=accent()
+              margin-bottom=4
           text heroTitle(step, method) testId="sign-in-title" font-weight=400
             role="heading"
             aria-level=(embedded ? 2 : 1)

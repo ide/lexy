@@ -218,6 +218,7 @@ component LoginPreviewScreen:
   props:
     book: bool
     compact: bool
+    tabletop: bool
     scenario: string
     done: bool
     runAgain: action
@@ -246,6 +247,7 @@ component LoginPreviewScreen:
     if !done || step != "credentials":
       LockScreen(
         compact=compact,
+        tabletop=tabletop,
         developer=false,
         step=step,
         email=email,

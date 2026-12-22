@@ -1367,6 +1367,7 @@ component Lexy:
                           text "Sign In" role="heading" aria-level=2
                       LockScreen(
                         compact=compactForm,
+                        tabletop=tabletop,
                         developer=developer.on,
                         step=authStep(e.name),
                         email=email,
@@ -1565,6 +1566,7 @@ component Lexy:
                     LoginPreviewScreen(
                       book=book,
                       compact=compactForm,
+                      tabletop=tabletop,
                       scenario=previewScenario,
                       done=previewDone,
                       runAgain=runPreviewAgain,

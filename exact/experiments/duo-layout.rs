@@ -336,6 +336,22 @@ fn check_vertical_scroll_invariants(plan: &Plan, posture: &Posture) {
         "{} (Login): sign-in-column height {col_h:.1} exceeds safe viewport height {safe_h:.1}",
         posture.name
     );
+    let mark = scene.item(find(&mut engine, "lexy-mark")).expect("lexy-mark").node;
+    let is_tabletop = posture.fold.posture == 1 && posture.fold.rows == 2;
+    let expected_mark = if is_tabletop {
+        32.
+    } else if posture.height < 700. {
+        96.
+    } else {
+        120.
+    };
+    assert!(
+        (mark.width - expected_mark).abs() < 0.5 && (mark.height - expected_mark).abs() < 0.5,
+        "{} (Login): lexy-mark is {:.1}x{:.1}, expected {expected_mark:.1}x{expected_mark:.1}",
+        posture.name,
+        mark.width,
+        mark.height
+    );
     let demo_y = scene.item(try_demo).expect("try-demo").node.y;
     assert!(
         (demo_y - 4.).abs() < 0.5,
@@ -457,4 +473,30 @@ fn status_and_specs_keep_margins_and_zero_horizontal_overflow_across_duo_posture
         check_posture(&plan, posture, true);
         check_vertical_scroll_invariants(&plan, posture);
     }
+    let tabletop = Posture {
+        name: "Unfolded Duo tabletop",
+        width: 951.,
+        height: 669.,
+        safe_area: SafeAreaInsets { right: 84., bottom: 34., ..Default::default() },
+        margin_left: 20.,
+        margin_right: 84.,
+        fold: ViewportFold {
+            posture: 1,
+            cols: 1,
+            rows: 2,
+            separating: true,
+            hinge_x: 0.,
+            hinge_w: 0.,
+            hinge_y: 320.,
+            hinge_h: 29.,
+            segment_count: 2,
+            segments: [
+                SegmentRect::new(0., 0., 951., 320.),
+                SegmentRect::new(0., 349., 951., 320.),
+                SegmentRect::new(0., 0., 0., 0.),
+                SegmentRect::new(0., 0., 0., 0.),
+            ],
+        },
+    };
+    check_vertical_scroll_invariants(&plan, &tabletop);
 }

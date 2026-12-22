@@ -79,7 +79,7 @@ component DuoLayoutFixture:
           choices=[], prompt="", method="", setEmail=noopStr, setPassword=noopStr, setCode=noopStr,
           signIn=noop, choose=noopNum, verify=noop, resend=noop, tryDemo=noop, developer=true,
           getLexusApp=noop, reportProblem=noopStr, canVerify=false, embedded=false,
-          compact=compactForm, book=book, banner="", bannerSymbol=""
+          compact=compactForm, tabletop=tabletop, book=book, banner="", bannerSymbol=""
         )
       if tab == "feedback":
         FeedbackScreen(
