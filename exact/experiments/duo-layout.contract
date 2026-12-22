@@ -49,7 +49,7 @@ component DuoLayoutFixture:
     main width="100%" height="100%" display="flex" flex-direction="column":
       if tab == "status" || tab == "status-empty":
         StatusScreen(
-          capabilities=(tab == "status" ? demoCar().capabilities : []), offlineReady=true, warning="", warningsVisible=false, warningConfirmation=0,
+          capabilities=(tab == "status" ? demoCar().capabilities : []), warning="",
           garage=(tab == "status" ? Garage(ok=true, status=200, error="", car=demoCar(), carCount=1, askedMs=0) : Garage(ok=true, status=200, error="", car=emptyCar(), carCount=0, askedMs=0)),
           status=Status(ok=true, status=200, error="", occurredMs=1000, fetchedMs=1000, fuel=62, range=214, rangeUnit="mi", odometer=12482, odometerUnit="mi", caution=0, latitude=37.33, longitude=-122.01, tripA=272, tripB=735, sections=[Section(section="Front Passenger", category="Window", values=["Open"], at=1000)], closuresStaleMs=0, askedMs=0),
           tires=Tires(ok=true, status="ok", unit="psi", tires=[Tire(position="flTirePressure", value=35, low=false), Tire(position="frTirePressure", value=35, low=false), Tire(position="rlTirePressure", value=35, low=false), Tire(position="rrTirePressure", value=35, low=false)]),
@@ -65,7 +65,7 @@ component DuoLayoutFixture:
         )
       if tab == "specs" || tab == "specs-empty":
         SpecsScreen(
-          offlineReady=true, warning="", warningsVisible=false, warningConfirmation=0,
+          warning="",
           garage=(tab == "specs" ? Garage(ok=true, status=200, error="", car=demoCar(), carCount=1, askedMs=0) : Garage(ok=true, status=200, error="", car=emptyCar(), carCount=0, askedMs=0)),
           spec=Spec(ok=true, items=[SpecItem(name="Grade", value="F SPORT"), SpecItem(name="Transmission", value="8-Speed Automatic")]),
           services=Services(ok=true, items=[Service(name="Safety Connect", status="Active", bucket="active", endMs=1800000000000), Service(name="Remote Connect", status="Active", bucket="trial", endMs=1800000000000)]),

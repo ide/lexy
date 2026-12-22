@@ -82,11 +82,8 @@ component SpecsScreen:
     // Reduce Motion: banners fade without moving, and nothing glides
     still: bool
     online: bool
-    // The warning app.contract derives for this screen (model.contract `specsWarning`)
+    // The settled warning banner app.contract decides to show for this screen
     warning: string
-    warningsVisible: bool
-    warningConfirmation: number
-    offlineReady: bool
     specLoading: bool
     servicesLoading: bool
     manage: action
@@ -114,10 +111,8 @@ component SpecsScreen:
           // the commit's changes, so a column that dropped its padding in that
           // commit would move the banner up as it starts to fade (to revisit in
           // Exact, then go back to one padded column)
-          if warningsVisible && warning == "offline":
+          if warning == "offline":
             WarningBanner(
-              immediate=offlineReady,
-              confirmation=warningConfirmation,
               id="specs-offline",
               still=still,
               above="16px",
@@ -128,10 +123,8 @@ component SpecsScreen:
               detail=""
             )
           // use-vehicle-screen.tsx: "Couldn't refresh" over data already shown.
-          if warningsVisible && warning == "garage-error":
+          if warning == "garage-error":
             WarningBanner(
-              immediate=false,
-              confirmation=warningConfirmation,
               id="specs-garage-error",
               still=still,
               above="16px",
@@ -143,10 +136,8 @@ component SpecsScreen:
             ):
               ReportProblemButton(press=reportProblem("car-data"), id="specs-garage-report")
           // Offer Sign Out when Lexus refused the session, which stays until the person signs out
-          if warningsVisible && warning == "session":
+          if warning == "session":
             WarningBanner(
-              immediate=false,
-              confirmation=warningConfirmation,
               id="specs-session-refused",
               still=still,
               above="16px",

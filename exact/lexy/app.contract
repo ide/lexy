@@ -86,6 +86,7 @@ component Lexy:
   state visibility = "visible"
   state connected = true
   action pageChanged(event: string):
+    pruneWarningConfirmations()
     if event == "hidden":
       visibility = "hidden"
       offlineReady = false
@@ -101,6 +102,9 @@ component Lexy:
       send wallSynced = wallClock()
     if event == "online" || event == "offline":
       connected = event == "online"
+      if event == "offline":
+        statusWarningConfirmed = ""
+        specsWarningConfirmed = ""
   task foregroundGrace when visibility == "visible" && !offlineReady:
     after(1000, allowOffline)
   // Run the foreground resume check once wall-clock sync and any SQLite background refresh read settle
@@ -443,10 +447,26 @@ component Lexy:
   derive specsLoading = !retrying && (dataState == "live" ? (restoring || pending(liveGarage) || !account.signedIn) : forcedLoading)
   derive specsWarned = specsWarning(shownOnline, shownGarage, launchEpoch)
   derive warningCandidate = top(nav).name == "status" ? warning : (top(nav).name == "specs" ? specsWarned : "")
-  state warningConfirmation = 0
-  // Give a failure over saved content or a session refusal one visible second to clear
-  task warningSettled when visibility == "visible" && (warningCandidate == "garage-error" || warningCandidate == "session") key=`${top(nav).id}|${warningCandidate}`:
-    after(1000, confirmWarning)
+  state statusWarningConfirmed = ""
+  state specsWarningConfirmed = ""
+  // Confirm refresh failures over saved content and session refusals after one continuous
+  // visible second in the foreground, independent of the selected tab so unrealized tabs
+  // inherit the settled state and visited tabs keep their banners mounted in place
+  derive statusBanner = (
+    warning == "offline" ? (offlineReady ? "offline" : "") :
+    (warning == "garage-error" && !status.ok ? "garage-error" :
+    (warning != "" && statusWarningConfirmed == warning ? warning : ""))
+  )
+  derive specsBanner = (
+    specsWarned == "offline" ? (offlineReady ? "offline" : "") :
+    (specsWarned != "" && specsWarningConfirmed == specsWarned ? specsWarned : "")
+  )
+  task statusWarningSettled when shell && visibility == "visible" && (warning == "garage-error" || warning == "session") && statusWarningConfirmed != warning key=warning:
+    after(1000, confirmStatusWarning)
+  task specsWarningSettled when shell && visibility == "visible" && (specsWarned == "garage-error" || specsWarned == "session") && specsWarningConfirmed != specsWarned key=specsWarned:
+    after(1000, confirmSpecsWarning)
+  task warningConfirmationCleared when (statusWarningConfirmed != "" && warning != statusWarningConfirmed) || (specsWarningConfirmed != "" && specsWarned != specsWarningConfirmed):
+    after(1, pruneWarningConfirmations)
   // Log the vehicle state while Status or Specs has a warning condition, at each change of what the screen shows, its
   // visibility, connectivity or the reads' state, and once when the condition clears: a warning can leave before its
   // text is read, and a tab switch or a read while nothing warns explains nothing
@@ -607,8 +627,17 @@ component Lexy:
   action recordVehicleState:
     lastVehicleState = vehicleState
     send vehicleLogged = logVehicleState(top(nav).name, dataState, visibility, shownOnline, warningTitle(warningCandidate), pending(liveGarage), pending(liveStatus), garage.ok, garage.status, status.status, statusIssue, status.fetchedMs, wallNow(wallBase, wallMono, time.epochAtZero, performanceNow()))
-  action confirmWarning:
-    warningConfirmation = warningConfirmation + 1
+  action confirmStatusWarning:
+    if warning == "garage-error" || warning == "session":
+      statusWarningConfirmed = warning
+  action confirmSpecsWarning:
+    if specsWarned == "garage-error" || specsWarned == "session":
+      specsWarningConfirmed = specsWarned
+  action pruneWarningConfirmations:
+    if warning != statusWarningConfirmed:
+      statusWarningConfirmed = ""
+    if specsWarned != specsWarningConfirmed:
+      specsWarningConfirmed = ""
   // Wake the vehicle once the first dashboard has settled. A manual pull
   // takes over this request if it arrives first.
   task signInReport when primeOnSignIn && account.signedIn && !pending(left) && car.vin != "" && !waitingForDashboard && !refreshingVehicle && !pending(lockPrimed):
@@ -1027,6 +1056,8 @@ component Lexy:
     refreshSource = ""
     updatingSlow = false
     holdSpinner = false
+    statusWarningConfirmed = ""
+    specsWarningConfirmed = ""
     clearCommands()
 
   // Status: a pull asks the car to report and then re-reads. A pull re-reads
@@ -1038,6 +1069,7 @@ component Lexy:
     updatingSlow = false
     holdSpinner = false
   action pullRefresh:
+    pruneWarningConfirmations()
     let now = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
     beginPull("pull-status")
     if car.vin != "":
@@ -1053,11 +1085,13 @@ component Lexy:
   // Re-read as of now: `clock` is the last tick's, up to 5 s old, which would
   // stamp the read before the report it asked for.
   action rereadStatus:
+    pruneWarningConfirmations()
     statusRev = statusRev + 1
     statusAt = wallNow(wallBase, wallMono, time.epochAtZero, performanceNow())
   action forgetClimateWritten:
     climateWritten = none
   action reloadGarage:
+    pruneWarningConfirmations()
     beginPull("pull-specs")
     garageRev = garageRev + 1
     garageAt = clock
@@ -1237,6 +1271,9 @@ component Lexy:
   action applyUpdate:
     deliveryActivate()
   action chooseDataState(kind: string):
+    if kind != dataState:
+      statusWarningConfirmed = ""
+      specsWarningConfirmed = ""
     dataState = kind
   action clearMaps:
     requestedMaps = ""
@@ -1425,10 +1462,7 @@ component Lexy:
                   if e.name == "status":
                     StatusScreen(
                       capabilities=car.capabilities,
-                      offlineReady=offlineReady,
-                      warning=warning,
-                      warningsVisible=(visibility == "visible" && top(nav).name == "status"),
-                      warningConfirmation=warningConfirmation,
+                      warning=statusBanner,
                       garage=shownGarage,
                       status=status,
                       tires=tires,
@@ -1499,10 +1533,7 @@ component Lexy:
                     )
                   if e.name == "specs":
                     SpecsScreen(
-                      offlineReady=offlineReady,
-                      warning=specsWarned,
-                      warningsVisible=(visibility == "visible" && top(nav).name == "specs"),
-                      warningConfirmation=warningConfirmation,
+                      warning=specsBanner,
                       garage=shownGarage,
                       spec=spec,
                       services=services,

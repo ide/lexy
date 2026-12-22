@@ -1,4 +1,4 @@
-// Hostless behavioral regression test for Lexy's compiled app.plan wake, visibility, and resume policy
+// Hostless behavioral regression test for Lexy's compiled app.plan wake, visibility, resume, and warning banner policy
 use exact_core_engine::CoreEngine;
 use exact_engine_api::{
     Acknowledgement, Answered, Call, Calls, Engine, Event, Question, Reply, Verdict, Viewport,
@@ -119,26 +119,49 @@ fn car_value(plan: &Plan) -> Value {
     )
 }
 
-fn garage_value(plan: &Plan, asked_ms: f64) -> Value {
+fn garage_value_with(
+    plan: &Plan,
+    asked_ms: f64,
+    ok: bool,
+    status: f64,
+    error: &str,
+    has_car: bool,
+) -> Value {
     let ty = source_ty(plan, "garage");
+    let car_ty = field_ty(plan, ty, "car");
     build_record(
         plan,
         ty,
         &[
-            ("ok", Value::Bool(true)),
-            ("status", Value::Number(200.)),
-            ("car", car_value(plan)),
-            ("carCount", Value::Number(1.)),
+            ("ok", Value::Bool(ok)),
+            ("status", Value::Number(status)),
+            ("error", Value::str(error)),
+            (
+                "car",
+                if has_car {
+                    car_value(plan)
+                } else {
+                    default_value(plan, car_ty)
+                },
+            ),
+            ("carCount", Value::Number(if has_car { 1. } else { 0. })),
             ("askedMs", Value::Number(asked_ms)),
         ],
     )
 }
 
-fn status_value_with(
+fn garage_value(plan: &Plan, asked_ms: f64) -> Value {
+    garage_value_with(plan, asked_ms, true, 200., "", true)
+}
+
+fn status_value_full(
     plan: &Plan,
     fetched_ms: f64,
     occurred_ms: f64,
     closures_stale_ms: f64,
+    status_code: f64,
+    error: &str,
+    asked_ms: f64,
 ) -> Value {
     let ty = source_ty(plan, "status");
     let section_ty = field_ty(plan, ty, "sections");
@@ -159,7 +182,8 @@ fn status_value_with(
         ty,
         &[
             ("ok", Value::Bool(true)),
-            ("status", Value::Number(200.)),
+            ("status", Value::Number(status_code)),
+            ("error", Value::str(error)),
             ("occurredMs", Value::Number(occurred_ms)),
             ("fetchedMs", Value::Number(fetched_ms)),
             ("fuel", Value::Number(80.)),
@@ -171,9 +195,18 @@ fn status_value_with(
             ("longitude", Value::Number(-122.01)),
             ("sections", Value::list(vec![door])),
             ("closuresStaleMs", Value::Number(closures_stale_ms)),
-            ("askedMs", Value::Number(fetched_ms)),
+            ("askedMs", Value::Number(asked_ms)),
         ],
     )
+}
+
+fn status_value_with(
+    plan: &Plan,
+    fetched_ms: f64,
+    occurred_ms: f64,
+    closures_stale_ms: f64,
+) -> Value {
+    status_value_full(plan, fetched_ms, occurred_ms, closures_stale_ms, 200., "", fetched_ms)
 }
 
 fn status_value(plan: &Plan, fetched_ms: f64) -> Value {
@@ -224,6 +257,9 @@ struct Harness<'a> {
     saved_status_ms: f64,
     custom_status: Option<(f64, f64)>,
     custom_saved_status: Option<(f64, f64, f64)>,
+    garage_error: Option<(f64, &'static str)>,
+    status_error: Option<(f64, &'static str)>,
+    data_state: String,
     hold_bg_saved: bool,
     hold_prime: bool,
     held_bg_saved: Vec<Call<exact_core_engine::Capability>>,
@@ -247,6 +283,9 @@ impl<'a> Harness<'a> {
             saved_status_ms,
             custom_status: None,
             custom_saved_status: None,
+            garage_error: None,
+            status_error: None,
+            data_state: "live".into(),
             hold_bg_saved: false,
             hold_prime: false,
             held_bg_saved: Vec::new(),
@@ -345,6 +384,46 @@ impl<'a> Harness<'a> {
         self.pump_calls();
     }
 
+    fn node_y(&mut self, test_id: &str) -> f32 {
+        let id = self.find(test_id);
+        self.scene.item(id).expect("node item").node.y
+    }
+
+    fn press(&mut self, test_id: &str) {
+        let node = self.find(test_id);
+        assert_eq!(self.engine.post(Event::Press { node }), Verdict::Queued);
+        assert_eq!(self.engine.run(), Verdict::Accepted);
+        self.sync();
+        self.pump_calls();
+    }
+
+    fn send_change(&mut self, test_id: &str, value: &str) {
+        let node = self.find(test_id);
+        let gen = self.scene.item(node).expect("change item").node.generation;
+        let target = Target::new(self.scene.header.revision, node, gen);
+        assert_eq!(
+            self.engine.post(Event::Native {
+                target,
+                kind: NativeEvent::ControlChange,
+                request: 0,
+                value: value.to_owned(),
+            }),
+            Verdict::Queued
+        );
+        assert_eq!(self.engine.run(), Verdict::Accepted);
+        self.sync();
+        self.pump_calls();
+    }
+
+    fn choose_data_state(&mut self, kind: &str) {
+        self.data_state = kind.to_owned();
+        self.press("tab-settings");
+        if self.find_opt("data-state-scroll").is_none() {
+            self.send_change("settings-scroll", "/settings/data-state");
+        }
+        self.send_change("data-state-scroll", kind);
+    }
+
     fn pull_status(&mut self) {
         let scroll = self.find("status-scroll");
         let gen = self.scene.item(scroll).expect("scroll item").node.generation;
@@ -394,10 +473,35 @@ impl<'a> Harness<'a> {
                 ),
                 None => saved_vehicle_value(self.plan, self.saved_status_ms),
             },
-            "garage" => garage_value(self.plan, now),
-            "status" => match self.custom_status {
-                Some((occurred, stale)) => status_value_with(self.plan, now, occurred, stale),
-                None => status_value(self.plan, now),
+            "garage" => match self.garage_error {
+                Some((code, msg)) => garage_value_with(self.plan, now, false, code, msg, true),
+                None => garage_value(self.plan, now),
+            },
+            "debugGarage" => match self.data_state.as_str() {
+                "error-cached" => {
+                    garage_value_with(self.plan, now, false, 503., "Service Unavailable", true)
+                }
+                "loading" | "offline-empty" => garage_value_with(self.plan, now, true, 200., "", false),
+                "error-empty" => {
+                    garage_value_with(self.plan, now, false, 503., "Service Unavailable", false)
+                }
+                "no-vehicle" => garage_value_with(self.plan, now, true, 200., "", false),
+                _ => garage_value(self.plan, now),
+            },
+            "status" => match self.status_error {
+                Some((code, msg)) => status_value_full(
+                    self.plan,
+                    self.saved_status_ms,
+                    self.saved_status_ms - 5_000.,
+                    0.,
+                    code,
+                    msg,
+                    now,
+                ),
+                None => match self.custom_status {
+                    Some((occurred, stale)) => status_value_with(self.plan, now, occurred, stale),
+                    None => status_value(self.plan, now),
+                },
             },
             "wallClock" => Value::Number(now),
             "tires" => build_record(self.plan, ty, &[("ok", Value::Bool(true))]),
@@ -792,4 +896,301 @@ fn status_timestamps_render_accurately_and_reconcile_across_ios_sleep() {
         None,
         "closuresStaleMs rounding to the same relative time as syncedMs must not repeat the footer"
     );
+}
+
+#[test]
+fn offline_and_data_state_banners_stay_mounted_across_tabs_and_sheets() {
+    let plan = load_plan();
+    let mut h = Harness::new(&plan, T0 - 60_000.);
+    h.pump_calls();
+    h.advance(10.);
+
+    // 1. Active foreground offline shows immediately on Status and on Specs's first visit,
+    //    then never unmounts or shifts either body across tabs or modal sheets.
+    h.send_page("offline");
+    let offline_id = h.find("offline");
+    let status_body_y = h.node_y("status-body");
+
+    // First selection of Specs realizes its panel with the offline banner already mounted.
+    h.press("tab-specs");
+    let specs_offline_id = h.find("specs-offline");
+    let specs_body_y = h.node_y("specs-body");
+    assert_eq!(
+        h.find_opt("offline"),
+        Some(offline_id),
+        "Status offline banner must stay mounted on first switch to Specs"
+    );
+
+    for tab in ["tab-settings", "tab-status", "tab-specs", "tab-status"] {
+        h.press(tab);
+        assert_eq!(
+            h.find_opt("offline"),
+            Some(offline_id),
+            "Status offline banner must stay mounted across tab switch to {tab}"
+        );
+        assert_eq!(
+            h.find_opt("specs-offline"),
+            Some(specs_offline_id),
+            "Specs offline banner must stay mounted across tab switch to {tab}"
+        );
+        assert_eq!(
+            h.node_y("status-body"),
+            status_body_y,
+            "Status body must not shift vertically on tab switch to {tab}"
+        );
+        assert_eq!(
+            h.node_y("specs-body"),
+            specs_body_y,
+            "Specs body must not shift vertically on tab switch to {tab}"
+        );
+    }
+
+    h.press("last-parked");
+    assert_eq!(
+        h.find_opt("offline"),
+        Some(offline_id),
+        "Status offline banner must stay mounted behind Last Parked sheet"
+    );
+    h.press("close-map");
+    assert_eq!(
+        h.find_opt("offline"),
+        Some(offline_id),
+        "Closing Last Parked must keep the same Status offline banner node"
+    );
+
+    h.send_page("online");
+    assert_eq!(h.find_opt("offline"), None, "Status offline banner must clear on recovery");
+    assert_eq!(h.find_opt("specs-offline"), None, "Specs offline banner must clear on recovery");
+
+    // 2. Background return enforces one app-wide foreground grace second that tab switches do not reset.
+    h.send_page("hidden");
+    h.send_page("offline");
+    h.advance(10_000.);
+    assert_eq!(h.find_opt("offline"), None);
+    h.send_page("visible");
+    h.advance(500.);
+    assert_eq!(h.find_opt("offline"), None, "Offline stays hidden during foreground grace");
+    h.press("tab-specs");
+    h.advance(499.);
+    assert_eq!(h.find_opt("specs-offline"), None, "Grace window lasts a full 1000 ms");
+    h.advance(1.);
+    assert!(h.find_opt("offline").is_some(), "Status offline appears when foreground grace ends");
+    assert!(
+        h.find_opt("specs-offline").is_some(),
+        "Specs offline appears when foreground grace ends without tab switch reset"
+    );
+    h.send_page("online");
+    assert_eq!(h.find_opt("offline"), None);
+    assert_eq!(h.find_opt("specs-offline"), None);
+
+    // 3. Developer Data State "Offline — no cache" mounts both banners while on Settings and keeps
+    //    their node identities and skeleton positions stable across every tab switch.
+    h.choose_data_state("offline-empty");
+    let empty_offline_id = h.find("offline");
+    let empty_specs_offline_id = h.find("specs-offline");
+    assert!(
+        h.subtree_text(empty_offline_id).contains("Reconnect to see your vehicle."),
+        "offline-empty banner copy mismatch"
+    );
+    let skeleton_y = h.node_y("skeleton");
+    let specs_skeleton_y = h.node_y("specs-skeleton");
+
+    for tab in ["tab-status", "tab-specs", "tab-status", "tab-settings", "tab-status"] {
+        h.press(tab);
+        assert_eq!(
+            h.find_opt("offline"),
+            Some(empty_offline_id),
+            "offline-empty Status banner must not remount on tab switch to {tab}"
+        );
+        assert_eq!(
+            h.find_opt("specs-offline"),
+            Some(empty_specs_offline_id),
+            "offline-empty Specs banner must not remount on tab switch to {tab}"
+        );
+        assert_eq!(
+            h.node_y("skeleton"),
+            skeleton_y,
+            "offline-empty Status skeleton must not glide on tab switch to {tab}"
+        );
+        assert_eq!(
+            h.node_y("specs-skeleton"),
+            specs_skeleton_y,
+            "offline-empty Specs skeleton must not glide on tab switch to {tab}"
+        );
+    }
+
+    h.choose_data_state("live");
+    assert_eq!(h.find_opt("offline"), None);
+    assert_eq!(h.find_opt("specs-offline"), None);
+}
+
+#[test]
+fn refresh_and_session_warnings_confirm_once_and_stay_stable_across_tabs() {
+    let plan = load_plan();
+    let mut h = Harness::new(&plan, T0 - 60_000.);
+    h.pump_calls();
+    h.advance(10.);
+
+    // 1. A garage failure that confirms before Specs has ever been visited appears immediately on
+    //    Specs's very first tab selection (no stale per-view confirmation or extra 1 s wait).
+    h.garage_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    h.advance(999.);
+    assert_eq!(h.find_opt("garage-error"), None, "Warning must stay hidden before 1000 ms");
+    h.advance(1.);
+    let initial_status_err = h.find("garage-error");
+    h.press("tab-specs");
+    let initial_specs_err = h.find("specs-garage-error");
+    assert_eq!(
+        h.find_opt("garage-error"),
+        Some(initial_status_err),
+        "Status banner must stay mounted on first visit to Specs"
+    );
+    h.press("tab-status");
+    assert_eq!(h.find_opt("garage-error"), Some(initial_status_err));
+    assert_eq!(h.find_opt("specs-garage-error"), Some(initial_specs_err));
+
+    h.garage_error = None;
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None);
+    assert_eq!(h.find_opt("specs-garage-error"), None);
+
+    // 2. A transient status failure that clears before 1000 ms never shows a banner.
+    h.status_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None);
+    h.advance(999.);
+    assert_eq!(h.find_opt("garage-error"), None, "Warning must stay hidden before 1000 ms");
+    h.status_error = None;
+    h.pull_status();
+    h.advance(500.);
+    assert_eq!(h.find_opt("garage-error"), None, "Recovered transient failure must never appear");
+
+    // 3. A sustained status failure confirms at 1000 ms and stays mounted across tabs, sheets, and background return.
+    h.status_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    h.advance(999.);
+    assert_eq!(h.find_opt("garage-error"), None);
+    h.advance(1.);
+    let err_id = h.find("garage-error");
+    assert_eq!(h.find_opt("specs-garage-error"), None, "Status-only failure must not warn Specs");
+
+    for tab in ["tab-specs", "tab-settings", "tab-status", "tab-specs", "tab-status"] {
+        h.press(tab);
+        assert_eq!(
+            h.find_opt("garage-error"),
+            Some(err_id),
+            "Confirmed Status warning must stay mounted immediately across tab switch to {tab}"
+        );
+    }
+
+    h.press("last-parked");
+    assert_eq!(h.find_opt("garage-error"), Some(err_id));
+    h.press("close-map");
+    assert_eq!(h.find_opt("garage-error"), Some(err_id));
+
+    h.send_page("hidden");
+    h.send_page("visible");
+    assert_eq!(
+        h.find_opt("garage-error"),
+        Some(err_id),
+        "Already confirmed failure stays visible across foreground return until a read clears it"
+    );
+
+    // 4. Recovery clears immediately, and an immediate subsequent failure (0 ms later) waits a full 1000 ms.
+    h.status_error = None;
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None, "Recovery must dismiss the warning immediately");
+
+    h.status_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None, "A new failure must not reuse an earlier confirmation");
+    h.advance(999.);
+    assert_eq!(h.find_opt("garage-error"), None);
+    h.advance(1.);
+    assert!(h.find_opt("garage-error").is_some());
+
+    // 5. Backgrounding mid-quiescence cancels the pending timer; background time does not count.
+    h.status_error = None;
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None);
+
+    h.status_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    h.advance(500.);
+    assert_eq!(h.find_opt("garage-error"), None);
+    h.send_page("hidden");
+    h.advance(10_000.);
+    assert_eq!(h.find_opt("garage-error"), None, "Hidden time must never confirm a warning");
+    h.send_page("visible");
+    h.advance(999.);
+    assert_eq!(
+        h.find_opt("garage-error"),
+        None,
+        "Returning to foreground must restart the 1000 ms quiescence window"
+    );
+    h.advance(1.);
+    assert!(h.find_opt("garage-error").is_some());
+
+    // 6. Status and Specs confirm independently: Specs confirming garage-error at 1000 ms must not
+    //    prematurely confirm Status's session refusal that started at 500 ms.
+    h.status_error = None;
+    h.pull_status();
+    assert_eq!(h.find_opt("garage-error"), None);
+
+    h.garage_error = Some((503., "Service Unavailable"));
+    h.pull_status();
+    h.advance(500.);
+    assert_eq!(h.find_opt("garage-error"), None);
+    assert_eq!(h.find_opt("specs-garage-error"), None);
+
+    h.status_error = Some((401., "Unauthorized"));
+    h.pull_status();
+    h.advance(500.);
+    let specs_err_id = h.find("specs-garage-error");
+    assert_eq!(
+        h.find_opt("session-refused"),
+        None,
+        "Specs confirmation must not confirm Status's newer session refusal early"
+    );
+    h.advance(499.);
+    assert_eq!(h.find_opt("session-refused"), None);
+    h.advance(1.);
+    let session_id = h.find("session-refused");
+
+    for tab in ["tab-specs", "tab-status", "tab-settings", "tab-status"] {
+        h.press(tab);
+        assert_eq!(h.find_opt("session-refused"), Some(session_id));
+        assert_eq!(h.find_opt("specs-garage-error"), Some(specs_err_id));
+    }
+
+    // 7. Developer Data State "Fetch error — cached data" confirms once while on Settings and stays
+    //    mounted across Status and Specs tab switches with zero 1 s disappearance.
+    h.garage_error = None;
+    h.status_error = None;
+    h.pull_status();
+    assert_eq!(h.find_opt("session-refused"), None);
+    assert_eq!(h.find_opt("specs-garage-error"), None);
+
+    h.choose_data_state("error-cached");
+    h.advance(999.);
+    assert_eq!(h.find_opt("garage-error"), None);
+    assert_eq!(h.find_opt("specs-garage-error"), None);
+    h.advance(1.);
+    let forced_status_id = h.find("garage-error");
+    let forced_specs_id = h.find("specs-garage-error");
+
+    for tab in ["tab-status", "tab-specs", "tab-status", "tab-settings", "tab-status"] {
+        h.press(tab);
+        assert_eq!(
+            h.find_opt("garage-error"),
+            Some(forced_status_id),
+            "error-cached Status banner must stay mounted on tab switch to {tab}"
+        );
+        assert_eq!(
+            h.find_opt("specs-garage-error"),
+            Some(forced_specs_id),
+            "error-cached Specs banner must stay mounted on tab switch to {tab}"
+        );
+    }
 }

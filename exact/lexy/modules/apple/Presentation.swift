@@ -9,6 +9,9 @@ final class Presentation {
     private let activity = ActivityPulse()
     private let context: ExactModuleContext
     private var iconOffsets: [ObjectIdentifier: (base: UIImage, shifted: UIImage, offset: CGFloat)] = [:]
+    // Track vertical scrollers that completed their first layout pass so banners mounted
+    // with a newly realized screen or tab settle in place without fading in
+    private var laidOutScrolls: Set<ObjectIdentifier> = []
 
     init(context: ExactModuleContext) {
         self.context = context
@@ -24,8 +27,8 @@ final class Presentation {
             if let previous = old?["session"], !previous.isEmpty,
                let session = data["session"], !session.isEmpty, session != previous,
                !UIAccessibility.isReduceMotionEnabled,
-               let window = view.window, window.windowScene?.activationState == .foregroundActive,
-               let root = window.rootViewController?.viewIfLoaded {
+               view.isForegroundVisible,
+               let root = view.window?.rootViewController?.viewIfLoaded {
                 let transition = CATransition()
                 transition.type = .fade
                 transition.duration = CATransaction.animationDuration()
@@ -228,7 +231,8 @@ final class Presentation {
             let minimum: Float? = pulse.isEmpty ? nil : (pulse == "climateWriting" ? 0.6 : 0.4)
             activity.set(view.layer, minimum: minimum)
         case "banner":
-            guard old == nil else { return }
+            guard old == nil, view.isForegroundVisible else { return }
+            if let scroll = view.enclosingScroll, !laidOutScrolls.contains(ObjectIdentifier(scroll)) { return }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.duration = data["still"] == "true" ? 0.2 : 0.25
@@ -273,7 +277,12 @@ final class Presentation {
     }
 
     func frame(_ name: String, _ view: UIView, _ previous: CGRect) {
+        if name == "vertical" {
+            laidOutScrolls.insert(ObjectIdentifier(view))
+            return
+        }
         guard previous.width > 0, previous.width == view.frame.width,
+              view.isForegroundVisible,
               !UIAccessibility.isReduceMotionEnabled else { return }
         let layer = view.layer
         if name == "body-glide", previous.minY != view.frame.minY,
@@ -303,8 +312,9 @@ final class Presentation {
             activity.remove(view.layer)
         }
         cleanup.removeValue(forKey: key)?()
+        if name == "vertical" { laidOutScrolls.remove(key) }
         if name == "route-clock" { failures.clear() }
-        if name == "banner", view.window != nil, let parent = view.superview,
+        if name == "banner", view.isForegroundVisible, let parent = view.superview,
            let copy = view.snapshotView(afterScreenUpdates: false) {
             copy.frame = view.layer.presentation()?.frame ?? view.frame
             copy.isUserInteractionEnabled = false
@@ -389,6 +399,12 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
 }
 
 private extension UIView {
+    // Return true only inside an active foreground scene so inactive tabs and backgrounded
+    // scenes do not queue animations to replay when they appear
+    var isForegroundVisible: Bool {
+        window?.windowScene?.activationState == .foregroundActive
+    }
+
     var owner: UIViewController? {
         sequence(first: self as UIResponder, next: { $0.next }).first { $0 is UIViewController } as? UIViewController
     }
