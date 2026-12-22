@@ -285,6 +285,106 @@ fn check_posture(plan: &Plan, posture: &Posture, specs: bool) {
     }
 }
 
+fn press_tab(engine: &mut CoreEngine, scene: &mut Snapshot, button_tid: &str) {
+    let button = find(engine, button_tid);
+    let _ = engine.post(Event::Press { node: button });
+    let _ = engine.run();
+    sync(engine, scene);
+}
+
+fn check_vertical_scroll_invariants(plan: &Plan, posture: &Posture) {
+    let mut sample = ViewportSample::from_viewport(Viewport {
+        width: posture.width,
+        height: posture.height,
+        font: 17.,
+    });
+    sample.safe_area = posture.safe_area;
+    sample.regions = LayoutRegions::some([[
+        posture.safe_area.top,
+        posture.margin_right,
+        posture.safe_area.bottom,
+        posture.margin_left,
+    ]; 5]);
+    sample.fold = posture.fold;
+
+    let mut engine = CoreEngine::new(plan, 1, host(sample.viewport())).expect("engine");
+    engine.open("/").expect("open");
+    let mut scene = Snapshot::default();
+    sync(&mut engine, &mut scene);
+    assert_eq!(engine.resize_with_sample(sample), Verdict::Accepted);
+    sync(&mut engine, &mut scene);
+
+    // 1. Standalone LockScreen: UIKit owns vertical safe areas, content fits without phantom vertical
+    //    scroll on every posture, and Try Demo sits 4pt inside the safe top (never double-offset).
+    press_tab(&mut engine, &mut scene, "go-login");
+    let login_scroll = find(&mut engine, "sign-in");
+    let login_col = find(&mut engine, "sign-in-column");
+    let try_demo = find(&mut engine, "try-demo");
+    let login_clearance = engine
+        .scroll_clearance(scene.header.revision, login_scroll)
+        .expect("login scroll clearance");
+    assert_eq!(
+        (login_clearance.credit.top, login_clearance.credit.bottom),
+        (0., 0.),
+        "{} (Login): vertical safe areas belong to UIKit, not SafeScroll padding",
+        posture.name
+    );
+    let col_h = scene.item(login_col).expect("sign-in-column").node.height;
+    let safe_h = posture.height - posture.safe_area.top - posture.safe_area.bottom;
+    assert!(
+        col_h <= safe_h + 0.5,
+        "{} (Login): sign-in-column height {col_h:.1} exceeds safe viewport height {safe_h:.1}",
+        posture.name
+    );
+    let demo_y = scene.item(try_demo).expect("try-demo").node.y;
+    assert!(
+        (demo_y - 4.).abs() < 0.5,
+        "{} (Login): try-demo y={demo_y:.1}, expected 4.0 (no double safe-area top offset)",
+        posture.name
+    );
+
+    // 2. FeedbackScreen with collapsed Redacted Diagnostics: collapsed detail must not inflate ScrollExtent.
+    press_tab(&mut engine, &mut scene, "go-feedback");
+    let fb_scroll = find(&mut engine, "feedback-scroll");
+    let fb_col = find(&mut engine, "feedback-column");
+    let fb_col_h = scene.item(fb_col).expect("feedback-column").node.height;
+    let fb_extent = scene
+        .row::<ScrollExtent>(fb_scroll)
+        .expect("feedback scroll extent")
+        .0;
+    assert!(
+        fb_extent.height <= fb_col_h + 0.5,
+        "{} (Feedback): collapsed scroll extent {:.1} exceeds feedback-column height {fb_col_h:.1}",
+        posture.name,
+        fb_extent.height
+    );
+
+    // 3. Empty StatusScreen and SpecsScreen: scroll port shrinks to the safe height so min-height="100%"
+    //    centers the empty state with zero phantom vertical travel.
+    for (btn, scroll_tid, label) in [
+        ("go-status-empty", "status-scroll", "Status empty"),
+        ("go-specs-empty", "specs-scroll", "Specs empty"),
+    ] {
+        press_tab(&mut engine, &mut scene, btn);
+        let sid = find(&mut engine, scroll_tid);
+        let snode = scene.item(sid).expect("empty scroll node").node;
+        assert!(
+            (snode.height - safe_h).abs() < 0.5,
+            "{} ({label}): scroll height {:.1} should match safe viewport height {safe_h:.1}",
+            posture.name,
+            snode.height
+        );
+        let extent = scene.row::<ScrollExtent>(sid).expect("empty scroll extent").0;
+        assert!(
+            extent.height <= snode.height + 0.5,
+            "{} ({label}): empty scroll extent {:.1} exceeds port height {:.1}",
+            posture.name,
+            extent.height,
+            snode.height
+        );
+    }
+}
+
 #[test]
 fn status_and_specs_keep_margins_and_zero_horizontal_overflow_across_duo_postures() {
     let plan_path = std::env::var("LEXY_DUO_LAYOUT_PLAN").expect("LEXY_DUO_LAYOUT_PLAN");
@@ -355,5 +455,6 @@ fn status_and_specs_keep_margins_and_zero_horizontal_overflow_across_duo_posture
     for posture in &postures {
         check_posture(&plan, posture, false);
         check_posture(&plan, posture, true);
+        check_vertical_scroll_invariants(&plan, posture);
     }
 }

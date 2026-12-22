@@ -47,8 +47,21 @@ for (const file of contractFiles) {
       );
       scrollCount += 1;
     }
+    // Reject env(safe-area-inset-*) inside SafeScroll layouts to avoid double-counting UIKit safe areas
+    assert(
+      !trimmed.includes('env(safe-area-inset-'),
+      `${file}:${index + 1} must not hardcode env(safe-area-inset-*) inside SafeScroll layouts`,
+    );
   }
 }
+
+const signIn = readFileSync(resolve(root, 'sign-in.contract'), 'utf8');
+const signInScroll = signIn.split('\n').find(row => row.includes('id="sign-in-scroll"'));
+assert(signInScroll, 'sign-in.contract is missing id="sign-in-scroll"');
+assert(
+  signInScroll.includes('-exact-scroll-inset-adjustment="automatic"'),
+  'sign-in-scroll must opt into UIKit automatic scroll inset adjustment when navigationBar="none"',
+);
 
 assert(scrollCount > 0, 'Expected at least one SafeScroll declaration across *.contract');
 

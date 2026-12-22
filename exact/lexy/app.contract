@@ -113,7 +113,7 @@ component Lexy:
   derive tabletop = viewport.devicePosture == "folded" && viewport.verticalViewportSegments == 2
   derive wide = viewport.width >= 700 || viewport.horizontalViewportSegments == 2
   derive expandedTools = wide && !tabletop
-  derive compactForm = viewport.height < 600 || tabletop
+  derive compactForm = viewport.height < 700 || tabletop
   // Clear the expired-session notice when sign-in starts
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
@@ -1564,7 +1564,7 @@ component Lexy:
                   if e.name == "login" || e.name == "loginChoice" || e.name == "loginCode":
                     LoginPreviewScreen(
                       book=book,
-                      compact=(tabletop || viewport.height < 700),
+                      compact=compactForm,
                       scenario=previewScenario,
                       done=previewDone,
                       runAgain=runPreviewAgain,

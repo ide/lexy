@@ -129,17 +129,18 @@ component FeedbackScreen:
               button hatch="disclosure-label" text-align="left" press=togglePreview testId="feedback-toggle-preview" padding=16 display="flex" flex-direction="row" justify-content="space-between" align-items="center":
                 text "Redacted Diagnostics" font-size=17 color="-exact-label"
                 image "symbol:icon.chevron.right" font-size=14 font-weight=600 color="-exact-secondary-label" object-fit="scale-down" width=16 height=20 hatch="chevron" data-open=previewOpen
-              column box-sizing="border-box" height=(previewOpen ? "auto" : "0px") inert=(!previewOpen) testId="feedback-preview-detail":
-                box margin-left=16 border-top-width="-exact-hairline" border-top-style="solid" border-color="-exact-separator"
-                column padding=14 gap=10:
-                  text (shownPreview != "" ? shownPreview : (previewLoading ? "Preparing redacted diagnostics…" : "Diagnostics unavailable."))
-                    testId="feedback-preview-json"
-                    font-family="ui-monospace" font-size=11 line-height="15px" color="-exact-secondary-label"
-                    hatch="selection" data-copyable=(shownPreview != "")
-                  if shownPreview != "":
-                    row justify-content="flex-end":
-                      button press=copyDiagnostics testId="feedback-copy-preview" appearance="auto" buttonStyle="glass" min-height=36 padding-left=14 padding-right=14:
-                        text (copied ? "Copied" : "Copy Diagnostics") font-size=14 font-weight=600 color="-exact-label"
+              if previewOpen:
+                column box-sizing="border-box" testId="feedback-preview-detail":
+                  box margin-left=16 border-top-width="-exact-hairline" border-top-style="solid" border-color="-exact-separator"
+                  column padding=14 gap=10:
+                    text (shownPreview != "" ? shownPreview : (previewLoading ? "Preparing redacted diagnostics…" : "Diagnostics unavailable."))
+                      testId="feedback-preview-json"
+                      font-family="ui-monospace" font-size=11 line-height="15px" color="-exact-secondary-label"
+                      hatch="selection" data-copyable=(shownPreview != "")
+                    if shownPreview != "":
+                      row justify-content="flex-end":
+                        button press=copyDiagnostics testId="feedback-copy-preview" appearance="auto" buttonStyle="glass" min-height=36 padding-left=14 padding-right=14:
+                          text (copied ? "Copied" : "Copy Diagnostics") font-size=14 font-weight=600 color="-exact-label"
             column hatch="reflow":
               SectionFooter(words="Automatically removes passwords, tokens, cookies, email, phone, nickname, GPS location, and masks VINs.")
 

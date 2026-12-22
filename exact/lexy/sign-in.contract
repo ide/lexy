@@ -105,11 +105,11 @@ component LockScreen:
   // The control that shows a spinner: the request's, while this screen is busy
   derive spinnerAt = busy ? spinner : ""
   view:
-    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" width="100%" height="100%" class=SafeScroll hatch="vertical":
-      // Keep the fields above the keyboard when it occupies the lower panel
+    scroll id="sign-in-scroll" testId="sign-in" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" -exact-scroll-inset-adjustment="automatic" width="100%" height="100%" class=SafeScroll hatch="vertical":
+      // Keep the fields above the keyboard when it occupies the lower panel; UIKit supplies top and bottom safe areas
       column testId="sign-in-column" box-sizing="border-box" width=(book ? "auto" : "100%") margin-left=trailingSegmentStart(book)
-        padding-top=(embedded ? "16px" : (compact ? "calc(env(safe-area-inset-top) + 16px)" : "calc(env(safe-area-inset-top) + 64px)"))
-        padding-bottom=(embedded ? "16px" : "calc(env(safe-area-inset-bottom) + 16px)")
+        padding-top=(embedded || compact ? 16 : 64)
+        padding-bottom=16
         gap=(compact ? 16 : 24)
         if banner != "":
           row testId="preview-banner" align-self="center" gap=6 padding-left=12 padding-right=12 height=30 border-radius=15 background-color="-exact-secondary-grouped-background" align-items="center":
@@ -298,5 +298,5 @@ component LockScreen:
       // whatever the stored demo flag says: a flag left in the Keychain (it
       // outlives a reinstall) hid it on a signed-out launch.
       if developer && step == "credentials" && !embedded:
-        button press=tryDemo disabled=busy testId="try-demo" width=90 position="absolute" top="calc(env(safe-area-inset-top) + 4px)" right="calc(env(-exact-layout-margins-inset-right) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
+        button press=tryDemo disabled=busy testId="try-demo" width=90 position="absolute" top=4 right="calc(env(-exact-layout-margins-inset-right) - 8px)" height=44 padding-left=8 padding-right=8 display="flex" align-items="center" justify-content="center":
           text "Try Demo" font-size=17 color=accent()
