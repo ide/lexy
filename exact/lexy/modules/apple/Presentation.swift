@@ -27,8 +27,8 @@ final class Presentation {
             if let previous = old?["session"], !previous.isEmpty,
                let session = data["session"], !session.isEmpty, session != previous,
                !UIAccessibility.isReduceMotionEnabled,
-               view.isForegroundVisible,
-               let root = view.window?.rootViewController?.viewIfLoaded {
+               let window = view.window, window.windowScene?.activationState == .foregroundActive,
+               let root = window.rootViewController?.viewIfLoaded {
                 let transition = CATransition()
                 transition.type = .fade
                 transition.duration = CATransaction.animationDuration()
@@ -231,7 +231,7 @@ final class Presentation {
             let minimum: Float? = pulse.isEmpty ? nil : (pulse == "climateWriting" ? 0.6 : 0.4)
             activity.set(view.layer, minimum: minimum)
         case "banner":
-            guard old == nil, view.isForegroundVisible else { return }
+            guard old == nil, view.isOnscreen else { return }
             if let scroll = view.enclosingScroll, !laidOutScrolls.contains(ObjectIdentifier(scroll)) { return }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
@@ -282,7 +282,7 @@ final class Presentation {
             return
         }
         guard previous.width > 0, previous.width == view.frame.width,
-              view.isForegroundVisible,
+              view.isOnscreen,
               !UIAccessibility.isReduceMotionEnabled else { return }
         let layer = view.layer
         if name == "body-glide", previous.minY != view.frame.minY,
@@ -291,11 +291,12 @@ final class Presentation {
             glide.stiffness = 200
             glide.damping = 28
             glide.duration = glide.settlingDuration
-            glide.fromValue = (layer.presentation()?.frame.minY ?? previous.minY) + view.frame.height * layer.anchorPoint.y
+            let startMinY = (layer.animation(forKey: "lexy.glide") != nil ? layer.presentation()?.frame.minY : nil) ?? previous.minY
+            glide.fromValue = startMinY + view.frame.height * layer.anchorPoint.y
             layer.add(glide, forKey: "lexy.glide")
         } else if (name == "disclosure" && previous.height != view.frame.height)
                     || (name == "reflow" && previous.minY != view.frame.minY) {
-            let from = layer.presentation()?.frame ?? previous
+            let from = (layer.animation(forKey: "lexy.detail") != nil ? layer.presentation()?.frame : nil) ?? previous
             let height = CABasicAnimation(keyPath: "bounds.size.height")
             height.fromValue = from.height
             let position = CABasicAnimation(keyPath: "position.y")
@@ -314,16 +315,6 @@ final class Presentation {
         cleanup.removeValue(forKey: key)?()
         if name == "vertical" { laidOutScrolls.remove(key) }
         if name == "route-clock" { failures.clear() }
-        if name == "banner", view.isForegroundVisible, let parent = view.superview,
-           let copy = view.snapshotView(afterScreenUpdates: false) {
-            copy.frame = view.layer.presentation()?.frame ?? view.frame
-            copy.isUserInteractionEnabled = false
-            copy.accessibilityElementsHidden = true
-            parent.insertSubview(copy, belowSubview: view)
-            UIView.animate(withDuration: 0.25, delay: 0, options: .curveEaseIn) {
-                copy.alpha = 0
-            } completion: { _ in copy.removeFromSuperview() }
-        }
         for key in view.layer.animationKeys() ?? [] where key.hasPrefix("lexy.") {
             view.layer.removeAnimation(forKey: key)
         }
@@ -399,10 +390,12 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
 }
 
 private extension UIView {
-    // Return true only inside an active foreground scene so inactive tabs and backgrounded
-    // scenes do not queue animations to replay when they appear
-    var isForegroundVisible: Bool {
-        window?.windowScene?.activationState == .foregroundActive
+    // Return true while attached to a foreground scene (including `.foregroundInactive` under
+    // Control Center or system overlays) so inactive tabs and backgrounded scenes settle
+    // without queueing animations
+    var isOnscreen: Bool {
+        guard let state = window?.windowScene?.activationState else { return false }
+        return state == .foregroundActive || state == .foregroundInactive
     }
 
     var owner: UIViewController? {

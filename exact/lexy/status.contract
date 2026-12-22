@@ -362,6 +362,10 @@ component VehicleState:
       button press=report testId=`${id}-report` min-height=36 padding-left=12 padding-right=12:
         text "Report a Problem" font-size=15 font-weight=500 color=accent()
 
+// Fade a leaving banner out beneath the gliding dashboard
+keyframes bannerExit:
+  to opacity=0
+
 // status-banner.tsx's amber banner: a symbol, a bold line and a lighter one,
 // then the banner's own control, if it has one, centered below them.
 component WarningBanner:
@@ -381,7 +385,7 @@ component WarningBanner:
   slot
   view:
     // It comes and goes with its `if`, so its own exit plays
-    column testId=id margin-top=above class=Banner background-color=wash("-exact-system-orange") hatch="banner" data-still=still:
+    column testId=id margin-top=above class=Banner background-color=wash("-exact-system-orange") hatch="banner" data-still=still -exact-exit-animation="bannerExit 250ms ease-in forwards":
       row gap=8 align-items="center" align-self="stretch":
         if framed:
           image `symbol:sf/${symbol}` font-size=17
@@ -703,7 +707,7 @@ component StatusScreen:
                 id="vehicle-error"
               )
             if notice != "":
-              row testId="notice" class=Banner background-color=wash("-exact-system-blue") hatch="banner" data-still=still:
+              row testId="notice" class=Banner background-color=wash("-exact-system-blue") hatch="banner" data-still=still -exact-exit-animation="bannerExit 250ms ease-in forwards":
                 image "symbol:icon.checkmark.circle.fill" font-size=17
                   color="-exact-system-blue"
                   object-fit="scale-down"

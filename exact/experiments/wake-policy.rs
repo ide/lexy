@@ -906,15 +906,46 @@ fn offline_and_data_state_banners_stay_mounted_across_tabs_and_sheets() {
     h.advance(10.);
 
     // 1. Active foreground offline shows immediately on Status and on Specs's first visit,
-    //    then never unmounts or shifts either body across tabs or modal sheets.
+    //    shifts the existing body node without recreating it, emits exit animation metadata
+    //    for leaving banners, and never unmounts or shifts either body across tabs or sheets.
+    let status_body_id = h.find("status-body");
+    let online_status_body_y = h.node_y("status-body");
     h.send_page("offline");
     let offline_id = h.find("offline");
     let status_body_y = h.node_y("status-body");
+    assert_eq!(
+        h.find("status-body"),
+        status_body_id,
+        "Status body must keep the same node identity when offline banner mounts so body-glide runs"
+    );
+    assert!(
+        status_body_y > online_status_body_y,
+        "Status body must shift downward when offline banner mounts (was {online_status_body_y}, now {status_body_y})"
+    );
+    let (offline_anim, _) = h
+        .scene
+        .row::<exact_scene::KeyframeAnim>(offline_id)
+        .expect("Status offline banner must carry a KeyframeAnim row for its exit fade");
+    assert_ne!(
+        offline_anim.flags & exact_scene::motion::anim_flag::HAS_EXIT,
+        0,
+        "Status offline banner must declare an exit animation"
+    );
 
     // First selection of Specs realizes its panel with the offline banner already mounted.
     h.press("tab-specs");
     let specs_offline_id = h.find("specs-offline");
+    let specs_body_id = h.find("specs-body");
     let specs_body_y = h.node_y("specs-body");
+    let (specs_offline_anim, _) = h
+        .scene
+        .row::<exact_scene::KeyframeAnim>(specs_offline_id)
+        .expect("Specs offline banner must carry a KeyframeAnim row for its exit fade");
+    assert_ne!(
+        specs_offline_anim.flags & exact_scene::motion::anim_flag::HAS_EXIT,
+        0,
+        "Specs offline banner must declare an exit animation"
+    );
     assert_eq!(
         h.find_opt("offline"),
         Some(offline_id),
@@ -961,6 +992,25 @@ fn offline_and_data_state_banners_stay_mounted_across_tabs_and_sheets() {
     h.send_page("online");
     assert_eq!(h.find_opt("offline"), None, "Status offline banner must clear on recovery");
     assert_eq!(h.find_opt("specs-offline"), None, "Specs offline banner must clear on recovery");
+    assert_eq!(
+        h.find("status-body"),
+        status_body_id,
+        "Status body must keep the same node identity when offline banner leaves so body-glide runs"
+    );
+    assert_eq!(
+        h.node_y("status-body"),
+        online_status_body_y,
+        "Status body must return to its online y offset when offline banner leaves"
+    );
+    assert_eq!(
+        h.find("specs-body"),
+        specs_body_id,
+        "Specs body must keep the same node identity when offline banner leaves"
+    );
+    assert!(
+        h.node_y("specs-body") < specs_body_y,
+        "Specs body must shift upward when Specs offline banner leaves"
+    );
 
     // 2. Background return enforces one app-wide foreground grace second that tab switches do not reset.
     h.send_page("hidden");
