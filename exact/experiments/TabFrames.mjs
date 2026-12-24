@@ -1,5 +1,5 @@
-// Inspect every recorded frame, including short frames a constant-rate conversion would omit.
-// The light demo screens all have dark text in the body, away from the bars.
+// Checks a recording of tab changes for frames without content between the bars, where every screen of the demo has dark
+// text in light mode. It reads each frame, as a conversion to a constant rate would drop short ones.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import process from 'node:process';

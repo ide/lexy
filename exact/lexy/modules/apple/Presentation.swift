@@ -1,165 +1,76 @@
+// What each `hatch` in the contracts does to its element in UIKit: behavior that Exact has no attribute for, and motion
+// that must follow UIKit's own
 import LocalLexyHost
 import UIKit
 
 @MainActor
 final class Presentation {
     private var states: [ObjectIdentifier: [String: String]] = [:]
+    /// What must stop when a hatch ends. What a hatch changed in its view stays, because Exact never reuses a view that
+    /// had one (Exact LLP 1075.003.000).
     private var cleanup: [ObjectIdentifier: () -> Void] = [:]
+    /// The scroll views whose first layout is over. A banner in that layout came with the screen, so it does not fade in.
+    private var laidOutScrolls: Set<ObjectIdentifier> = []
+    private var loweredIcons: [ObjectIdentifier: UIImage] = [:]
     private let failures = FailureQueue()
     private let activity = ActivityPulse()
-    private let context: ExactModuleContext
-    private var iconOffsets: [ObjectIdentifier: (base: UIImage, shifted: UIImage, offset: CGFloat)] = [:]
-    // Track vertical scrollers that completed their first layout pass so banners mounted
-    // with a newly realized screen or tab settle in place without fading in
-    private var laidOutScrolls: Set<ObjectIdentifier> = []
 
-    init(context: ExactModuleContext) {
-        self.context = context
-    }
-
+    /// Exact calls this once a view has its hatch, when the hatch's data changes, and when it draws a button's face again
     func update(_ name: String, _ view: UIView, _ data: [String: String]) {
         let key = ObjectIdentifier(view)
-        let old = states.updateValue(data, forKey: key)
+        let old = states.updateValue(data, forKey: key), isNew = old == nil
         switch name {
-        case "route-clock":
-            // Exact suppresses implicit UIKit animations while applying a revision.
-            // Fade the whole root, bars included, in that same Core Animation transaction.
-            if let previous = old?["session"], !previous.isEmpty,
-               let session = data["session"], !session.isEmpty, session != previous,
-               !UIAccessibility.isReduceMotionEnabled,
-               let window = view.window, window.windowScene?.activationState == .foregroundActive,
-               let root = window.rootViewController?.viewIfLoaded {
-                let transition = CATransition()
-                transition.type = .fade
-                transition.duration = CATransaction.animationDuration()
-                root.layer.add(transition, forKey: "lexy.session")
-            }
-            if let screen = data["screen"], screen != old?["screen"] {
-                RouteClock.shared.screenChanged(screen)
-            }
-            if let serial = data["serial"], serial != "0", serial != old?["serial"],
-               let title = data["title"], let message = data["message"] {
-                failures.append(view, title, message)
-            }
+        case "root":
+            updateRoot(view, data, old)
+        case "vertical":
+            guard isNew, let scroll = view as? UIScrollView else { return }
+            scroll.alwaysBounceVertical = true
+            scroll.addGestureRecognizer(RowDrag())
         case "field-group":
+            if isNew {
+                cleanup[key] = revealWhileEditing(view)
+            }
             if let message = data["message"], !message.isEmpty, message != old?["message"] {
-                // Let Exact finish laying out the notice before asking UIKit to reveal it
+                // Let Exact lay out the notice before asking UIKit to scroll to it
                 DispatchQueue.main.async { [weak self, weak view] in
                     guard self?.states[key]?["message"] == message, let view, view.window != nil else { return }
                     view.revealForm()
                     UIAccessibility.post(notification: .announcement, argument: message)
                 }
             }
-            guard old == nil else { return }
-            let reveal: @Sendable (Notification) -> Void = { [weak view] _ in
-                MainActor.assumeIsolated {
-                    guard let view, view.activeTextInput() != nil else { return }
-                    DispatchQueue.main.async { [weak view] in
-                        guard let view, view.activeTextInput() != nil else { return }
-                        view.revealForm()
-                    }
-                }
-            }
-            let center = NotificationCenter.default
-            let observers = [
-                center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: reveal),
-                center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main, using: reveal),
-                center.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main, using: reveal),
-                center.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main, using: reveal),
-            ]
-            cleanup[key] = { observers.forEach { center.removeObserver($0) } }
-        case "vertical":
-            guard let scroll = view as? UIScrollView else { return }
-            guard old == nil else { return }
-            let bounce = scroll.alwaysBounceVertical
-            scroll.alwaysBounceVertical = true
-            // A drag that starts and ends inside a full-width row can otherwise
-            // reach touchUpInside when the scroll view only scrolls vertically.
-            let rows = RowDrag()
-            scroll.addGestureRecognizer(rows.gesture)
-            cleanup[key] = { [weak scroll] in
-                scroll?.alwaysBounceVertical = bounce
-                rows.gesture.view?.removeGestureRecognizer(rows.gesture)
-            }
-        case "vehicle-image":
-            guard let image = view as? UIImageView, data != old else { return }
-            // Only fade an image that arrives after the dashboard appears.
-            cleanup.removeValue(forKey: key)?()
-            if data["still"] != "true" {
-                let isEmpty: (Any??) -> Bool = { raw in
-                    guard let outer = raw, let value = outer else { return true }
-                    return value is NSNull
-                }
-                let observation = image.layer.observe(\.contents, options: [.old, .new]) { [weak image] layer, change in
-                    MainActor.assumeIsolated {
-                        guard let image else { return }
-                        let wasEmpty = isEmpty(change.oldValue)
-                        let nowEmpty = isEmpty(change.newValue)
-                        if wasEmpty && !nowEmpty && image.window != nil {
-                            let fade = CABasicAnimation(keyPath: "opacity")
-                            fade.fromValue = 0
-                            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                            layer.add(fade, forKey: "lexy.firstImage")
-                        } else if nowEmpty {
-                            layer.removeAnimation(forKey: "lexy.firstImage")
-                        }
-                    }
-                }
-                cleanup[key] = { [weak image] in
-                    observation.invalidate()
-                    image?.layer.removeAnimation(forKey: "lexy.firstImage")
-                }
-            }
         case "login-field":
             guard let field = view as? UITextField else { return }
-            let opening = old == nil && data["open"] == "true"
-            if opening || (data["refresh"] == "true" && old?["refresh"] != "true") {
+            if isNew {
+                prepare(field)
+            }
+            if (isNew && data["open"] == "true") || (data["refresh"] == "true" && old?["refresh"] != "true") {
                 DispatchQueue.main.async { [weak self, weak field] in
                     guard self?.states[key] == data, let field, field.window != nil else { return }
                     field.becomeFirstResponder()
                 }
             }
-            guard old == nil else { return }
-            let next = UIAction { [weak field] _ in
-                field?.enclosingScroll?.formField(where: { $0.textContentType == .password })?.becomeFirstResponder()
+        case "vehicle-image":
+            guard let image = view as? UIImageView, data != old else { return }
+            cleanup.removeValue(forKey: key)?()
+            if data["still"] != "true" {
+                cleanup[key] = fadeInFirstImage(of: image)
             }
-            if field.returnKeyType == .next {
-                field.addAction(next, for: .editingDidEndOnExit)
-            }
-            let automatic = field.enablesReturnKeyAutomatically
-            field.enablesReturnKeyAutomatically = true
-            let item = field.inputAssistantItem
-            let leading = item.leadingBarButtonGroups
-            let trailing = item.trailingBarButtonGroups
-            item.leadingBarButtonGroups = []
-            item.trailingBarButtonGroups = []
-            let left = field.leftView, right = field.rightView
-            let leftMode = field.leftViewMode, rightMode = field.rightViewMode
-            let inset = CGRect(x: 0, y: 0, width: 16, height: 1)
-            field.leftView = UIView(frame: inset)
-            field.rightView = UIView(frame: inset)
-            field.leftViewMode = .always
-            field.rightViewMode = .always
-            cleanup[key] = { [weak item, weak field] in
-                field?.removeAction(next, for: .editingDidEndOnExit)
-                field?.enablesReturnKeyAutomatically = automatic
-                field?.leftView = left
-                field?.rightView = right
-                field?.leftViewMode = leftMode
-                field?.rightViewMode = rightMode
-                item?.leadingBarButtonGroups = leading
-                item?.trailingBarButtonGroups = trailing
-            }
-        case "disclosure", "clipped":
-            if old == nil {
-                let clips = view.clipsToBounds
-                cleanup[key] = { [weak view] in view?.clipsToBounds = clips }
-            }
+        case "clipped", "disclosure":
             view.clipsToBounds = true
+        case "sheet-fill":
+            // UIKit resizes a sheet's content through every height of a detent change, even an interrupted one
+            if data["sheet"] != "false" {
+                view.autoresizingMask = .flexibleHeight
+            }
+        case "sheet-footer":
+            view.autoresizingMask = .flexibleTopMargin
+        case "normal-tint":
+            // Keep the tint that UIKit takes out of what is behind an alert or a popover
+            view.tintAdjustmentMode = .normal
         case "list-row":
-            guard old == nil, let row = view as? UIControl else { return }
-            // Exact lays out the row content. UIKit owns the highlighted background
-            // and its transition, including cancellation when the scroll view takes over.
+            guard isNew, let row = view as? UIControl else { return }
+            // Exact lays out the row's content. UIKit draws the background behind it and its highlight, which a scroll
+            // cancels.
             let cell = UICollectionViewListCell()
             cell.frame = row.bounds
             cell.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -168,70 +79,31 @@ final class Presentation {
             cell.isUserInteractionEnabled = false
             cell.accessibilityElementsHidden = true
             row.insertSubview(cell, at: 0)
-            let stop = row.trackHighlight { cell.isHighlighted = $0 }
-            cleanup[key] = {
-                stop()
-                cell.removeFromSuperview()
-            }
+            row.onHighlight { cell.isHighlighted = $0 }
         case "disclosure-label":
-            guard old == nil, let row = view as? UIControl else { return }
-            cleanup[key] = row.trackHighlight { [weak row] highlighted in
-                guard let row else { return }
-                // Reverse from the visible opacity on release so a tap never flashes the full held state
+            guard isNew, let row = view as? UIControl else { return }
+            row.onHighlight { [weak row] isHighlighted in
+                // Turn back from the opacity on screen, so that a tap never flashes the whole held state
                 UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                    row.alpha = highlighted ? 0.6 : 1
+                    row?.alpha = isHighlighted ? 0.6 : 1
                 }
             }
-        case "sheet-fill", "sheet-footer":
-            // UIKit owns every intermediate height, including an interrupted detent change.
-            guard old == nil, data["screen"] == nil || ["map", "feedback", "specsFeedback"].contains(data["screen"] ?? "") else { return }
-            let mask = view.autoresizingMask
-            view.autoresizingMask = name == "sheet-footer" ? .flexibleTopMargin : .flexibleHeight
-            cleanup[key] = { [weak view] in view?.autoresizingMask = mask }
-        case "normal-tint":
-            if old == nil {
-                let mode = view.tintAdjustmentMode
-                cleanup[key] = { [weak view] in view?.tintAdjustmentMode = mode }
-            }
-            view.tintAdjustmentMode = .normal
         case "icon-offset":
-            guard let button = view as? UIButton, var configuration = button.configuration,
-                  let image = configuration.image else { return }
-            let offset = Double(data["offset"] ?? "").flatMap { $0.isFinite ? CGFloat($0) : nil } ?? 0
-            let base: UIImage
-            if let existing = iconOffsets[key], image === existing.shifted {
-                if existing.offset == offset { return }
-                base = existing.base
-            } else {
-                base = image
-            }
-            let insets = base.alignmentRectInsets
-            let shifted = offset == 0 ? base : base.withAlignmentRectInsets(
-                UIEdgeInsets(top: insets.top - offset, left: insets.left, bottom: insets.bottom + offset, right: insets.right)
+            guard let button = view as? UIButton, var face = button.configuration, let icon = face.image,
+                  icon !== loweredIcons[key] else { return }
+            // Draw the icon a point lower, level with its label. A button places an image by its alignment rectangle.
+            let insets = icon.alignmentRectInsets
+            let lowered = icon.withAlignmentRectInsets(
+                UIEdgeInsets(top: insets.top - 1, left: insets.left, bottom: insets.bottom + 1, right: insets.right)
             )
-            if offset == 0 {
-                iconOffsets.removeValue(forKey: key)
-            } else {
-                iconOffsets[key] = (base, shifted, offset)
-                if cleanup[key] == nil {
-                    cleanup[key] = { [weak self, weak button] in
-                        guard let entry = self?.iconOffsets.removeValue(forKey: key),
-                              let button, var configuration = button.configuration,
-                              configuration.image === entry.shifted else { return }
-                        configuration.image = entry.base
-                        button.configuration = configuration
-                    }
-                }
-            }
-            guard shifted !== image else { return }
-            configuration.image = shifted
-            button.configuration = configuration
-        case "presentation", "body-glide", "reflow":
+            loweredIcons[key] = lowered
+            face.image = lowered
+            button.configuration = face
+        case "pulse", "body-glide", "reflow":
             let pulse = data["pulse"] ?? ""
-            let minimum: Float? = pulse.isEmpty ? nil : (pulse == "climateWriting" ? 0.6 : 0.4)
-            activity.set(view.layer, minimum: minimum)
+            activity.set(view.layer, minimum: pulse.isEmpty ? nil : pulse == "climateWriting" ? 0.6 : 0.4)
         case "banner":
-            guard old == nil, view.isOnscreen else { return }
+            guard isNew, view.isOnscreen else { return }
             if let scroll = view.enclosingScroll, !laidOutScrolls.contains(ObjectIdentifier(scroll)) { return }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
@@ -240,33 +112,177 @@ final class Presentation {
             view.layer.add(fade, forKey: "lexy.enter")
         case "chevron":
             guard old != data else { return }
-            let open = data["open"] == "true"
-            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-            let angle = open ? Double.pi / 2 : 0
-            turn.fromValue = old == nil || UIAccessibility.isReduceMotionEnabled ? angle :
-                (view.layer.presentation()?.value(forKeyPath: "transform.rotation.z") as? Double ?? (open ? 0 : Double.pi / 2))
+            let path = "transform.rotation.z", angle = data["open"] == "true" ? Double.pi / 2 : 0
+            let turn = CABasicAnimation(keyPath: path)
+            // Turn on from the angle on screen, as a second tap can come before the first turn is over
+            let shown = view.layer.presentation()?.value(forKeyPath: path) as? Double ?? .pi / 2 - angle
+            turn.fromValue = isNew || UIAccessibility.isReduceMotionEnabled ? angle : shown
             turn.toValue = angle
             turn.isRemovedOnCompletion = false
             turn.fillMode = .forwards
             animateDisclosure(turn, on: view.layer, key: "lexy.turn")
-        case "selection":
+        case "copy-menu":
             guard old != data else { return }
             cleanup.removeValue(forKey: key)?()
             if data["copyable"] == "true" {
-                let menu = CopyMenu()
-                menu.report = data["report"] ?? ""
-                let enabled = view.isUserInteractionEnabled
-                view.isUserInteractionEnabled = true
-                view.addInteraction(menu.interaction)
-                view.addGestureRecognizer(menu.press)
-                cleanup[key] = { [weak view] in
-                    view?.removeGestureRecognizer(menu.press)
-                    view?.removeInteraction(menu.interaction)
-                    view?.isUserInteractionEnabled = enabled
+                cleanup[key] = addCopyMenu(to: view, report: data["report"] ?? "")
+            }
+        default:
+            break
+        }
+    }
+
+    /// Exact calls this after it places a view, with the frame that the view had before, or zero the first time
+    func frame(_ name: String, _ view: UIView, _ previous: CGRect) {
+        if name == "vertical" {
+            laidOutScrolls.insert(ObjectIdentifier(view))
+            return
+        }
+        // A new width is a rotation or a fold, which UIKit animates
+        guard previous.width > 0, previous.width == view.frame.width, view.isOnscreen,
+              !UIAccessibility.isReduceMotionEnabled else { return }
+        let hasMoved = previous.minY != view.frame.minY
+        switch name {
+        case "body-glide" where hasMoved && states[ObjectIdentifier(view)]?["still"] != "true":
+            glide(view, from: previous)
+        case "reflow" where hasMoved, "disclosure" where previous.height != view.frame.height:
+            resize(view, from: previous, withHeight: name == "disclosure")
+        default:
+            break
+        }
+    }
+
+    func end(_ name: String, _ view: UIView) {
+        // A new view can have the address of this one, and so its identifier
+        let key = ObjectIdentifier(view)
+        states[key] = nil
+        loweredIcons[key] = nil
+        laidOutScrolls.remove(key)
+        cleanup.removeValue(forKey: key)?()
+        activity.remove(view.layer)
+        if name == "root" {
+            failures.clear()
+        }
+    }
+
+    // MARK: - The app
+
+    private func updateRoot(_ view: UIView, _ data: [String: String], _ old: [String: String]?) {
+        if let previous = old?["session"], let session = data["session"], session != previous, !session.isEmpty, !previous.isEmpty {
+            crossfade(view)
+        }
+        if let screen = data["screen"], screen != old?["screen"] {
+            RouteClock.shared.screenChanged(screen)
+        }
+        if let serial = data["serial"], serial != "0", serial != old?["serial"], let title = data["title"], let message = data["message"] {
+            failures.append(title, message, over: view)
+        }
+    }
+
+    /// Fades from the sign-in to the vehicle, or back, with the bars and everything else at once
+    private func crossfade(_ view: UIView) {
+        guard !UIAccessibility.isReduceMotionEnabled, let window = view.window,
+              window.windowScene?.activationState == .foregroundActive,
+              let root = window.rootViewController?.viewIfLoaded else { return }
+        // Exact keeps UIKit from animating the revision that it applies, but not Core Animation
+        let transition = CATransition()
+        transition.type = .fade
+        transition.duration = CATransaction.animationDuration()
+        root.layer.add(transition, forKey: "lexy.session")
+    }
+
+    // MARK: - Forms
+
+    /// Scrolls the whole group into view, its button included, whenever the keyboard shows for one of its fields
+    private func revealWhileEditing(_ group: UIView) -> () -> Void {
+        let center = NotificationCenter.default
+        let observers = [
+            UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+            UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification,
+        ].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak group] _ in
+                // Let the scroll view take the keyboard's inset first
+                DispatchQueue.main.async {
+                    if let group, group.hasActiveInput {
+                        group.revealForm()
+                    }
                 }
             }
-        default: break
         }
+        return { observers.forEach(center.removeObserver) }
+    }
+
+    private func prepare(_ field: UITextField) {
+        if field.returnKeyType == .next {
+            field.addAction(UIAction { [weak field] _ in
+                field?.enclosingScroll?.textField(for: .password)?.becomeFirstResponder()
+            }, for: .editingDidEndOnExit)
+        }
+        field.enablesReturnKeyAutomatically = true
+        // Remove the bar of editing buttons above the keyboard
+        field.inputAssistantItem.leadingBarButtonGroups = []
+        field.inputAssistantItem.trailingBarButtonGroups = []
+        // Inset the text but not the field, whose whole width takes touches
+        let inset = CGRect(x: 0, y: 0, width: 16, height: 1)
+        field.leftView = UIView(frame: inset)
+        field.rightView = UIView(frame: inset)
+        field.leftViewMode = .always
+        field.rightViewMode = .always
+    }
+
+    // MARK: - Motion
+
+    /// Fades in an image that arrives once its view is on screen
+    private func fadeInFirstImage(of view: UIImageView) -> () -> Void {
+        var wasEmpty = view.layer.contents == nil
+        let observation = view.layer.observe(\.contents) { [weak view] layer, _ in
+            MainActor.assumeIsolated {
+                let isEmpty = layer.contents == nil
+                defer { wasEmpty = isEmpty }
+                if isEmpty {
+                    layer.removeAnimation(forKey: "lexy.firstImage")
+                } else if wasEmpty, view?.window != nil {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    layer.add(fade, forKey: "lexy.firstImage")
+                }
+            }
+        }
+        return { [weak view] in
+            observation.invalidate()
+            view?.layer.removeAnimation(forKey: "lexy.firstImage")
+        }
+    }
+
+    /// Moves what a banner pushes away, or lets back, on a spring
+    private func glide(_ view: UIView, from previous: CGRect) {
+        let layer = view.layer, key = "lexy.glide"
+        let top = shownFrame(of: layer, during: key)?.minY ?? previous.minY
+        let glide = CASpringAnimation(keyPath: "position.y")
+        glide.stiffness = 200
+        glide.damping = 28
+        glide.duration = glide.settlingDuration
+        glide.fromValue = top + view.frame.height * layer.anchorPoint.y
+        layer.add(glide, forKey: key)
+    }
+
+    /// Opens or closes a disclosure, or moves what it pushes away, in step with it
+    private func resize(_ view: UIView, from previous: CGRect, withHeight: Bool) {
+        let layer = view.layer, key = "lexy.detail"
+        let from = shownFrame(of: layer, during: key) ?? previous
+        let position = CABasicAnimation(keyPath: "position.y")
+        position.fromValue = from.minY + from.height * layer.anchorPoint.y
+        let height = CABasicAnimation(keyPath: "bounds.size.height")
+        height.fromValue = from.height
+        let group = CAAnimationGroup()
+        group.animations = withHeight ? [height, position] : [position]
+        animateDisclosure(group, on: layer, key: key)
+    }
+
+    /// Where an animation has a layer now, to go on from there when it is interrupted
+    private func shownFrame(of layer: CALayer, during key: String) -> CGRect? {
+        layer.animation(forKey: key) != nil ? layer.presentation()?.frame : nil
     }
 
     private func animateDisclosure(_ animation: CAAnimation, on layer: CALayer, key: String) {
@@ -276,51 +292,23 @@ final class Presentation {
         layer.add(animation, forKey: key)
     }
 
-    func frame(_ name: String, _ view: UIView, _ previous: CGRect) {
-        if name == "vertical" {
-            laidOutScrolls.insert(ObjectIdentifier(view))
-            return
-        }
-        guard previous.width > 0, previous.width == view.frame.width,
-              view.isOnscreen,
-              !UIAccessibility.isReduceMotionEnabled else { return }
-        let layer = view.layer
-        if name == "body-glide", previous.minY != view.frame.minY,
-           states[ObjectIdentifier(view)]?["still"] != "true" {
-            let glide = CASpringAnimation(keyPath: "position.y")
-            glide.stiffness = 200
-            glide.damping = 28
-            glide.duration = glide.settlingDuration
-            let startMinY = (layer.animation(forKey: "lexy.glide") != nil ? layer.presentation()?.frame.minY : nil) ?? previous.minY
-            glide.fromValue = startMinY + view.frame.height * layer.anchorPoint.y
-            layer.add(glide, forKey: "lexy.glide")
-        } else if (name == "disclosure" && previous.height != view.frame.height)
-                    || (name == "reflow" && previous.minY != view.frame.minY) {
-            let from = (layer.animation(forKey: "lexy.detail") != nil ? layer.presentation()?.frame : nil) ?? previous
-            let height = CABasicAnimation(keyPath: "bounds.size.height")
-            height.fromValue = from.height
-            let position = CABasicAnimation(keyPath: "position.y")
-            position.fromValue = from.minY + from.height * layer.anchorPoint.y
-            let group = CAAnimationGroup()
-            group.animations = name == "disclosure" ? [height, position] : [position]
-            animateDisclosure(group, on: layer, key: "lexy.detail")
-        }
-    }
+    // MARK: - Copying
 
-    func end(_ name: String, _ view: UIView) {
-        let key = ObjectIdentifier(view)
-        if let pulse = states.removeValue(forKey: key)?["pulse"], !pulse.isEmpty {
-            activity.remove(view.layer)
-        }
-        cleanup.removeValue(forKey: key)?()
-        if name == "vertical" { laidOutScrolls.remove(key) }
-        if name == "route-clock" { failures.clear() }
-        for key in view.layer.animationKeys() ?? [] where key.hasPrefix("lexy.") {
-            view.layer.removeAnimation(forKey: key)
+    private func addCopyMenu(to view: UIView, report: String) -> () -> Void {
+        let menu = CopyMenu(), wasInteractive = view.isUserInteractionEnabled
+        menu.report = report
+        view.isUserInteractionEnabled = true
+        view.addInteraction(menu.interaction)
+        view.addGestureRecognizer(menu.press)
+        return { [weak view] in
+            view?.removeGestureRecognizer(menu.press)
+            view?.removeInteraction(menu.interaction)
+            view?.isUserInteractionEnabled = wasInteractive
         }
     }
 }
 
+/// Offers to copy a view's `report`, or else its words, after a long press
 @MainActor
 final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
     var report = ""
@@ -351,35 +339,20 @@ final class CopyMenu: NSObject, @MainActor UIEditMenuInteractionDelegate {
     }
 }
 
-private extension UIControl {
-    func trackHighlight(_ update: @escaping (Bool) -> Void) -> () -> Void {
-        let down = UIAction { _ in update(true) }
-        let up = UIAction { _ in update(false) }
-        let inside: UIControl.Event = [.touchDown, .touchDragEnter]
-        let outside: UIControl.Event = [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit]
-        addAction(down, for: inside)
-        addAction(up, for: outside)
-        return { [weak self] in
-            self?.removeAction(down, for: inside)
-            self?.removeAction(up, for: outside)
-        }
+/// Takes a sideways drag that starts on a row. A scroll view that only scrolls vertically leaves it to the row, which
+/// would take the end of the drag for a tap.
+private final class RowDrag: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    init() {
+        super.init(target: nil, action: nil)
+        delegate = self
     }
-}
-
-@MainActor
-private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
-    lazy var gesture: UIPanGestureRecognizer = {
-        let pan = UIPanGestureRecognizer()
-        pan.delegate = self
-        return pan
-    }()
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         touch.view is SceneControl
     }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        let velocity = gesture.velocity(in: gesture.view)
+        let velocity = velocity(in: view)
         return abs(velocity.x) > abs(velocity.y)
     }
 
@@ -389,55 +362,15 @@ private final class RowDrag: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-private extension UIView {
-    // Return true while attached to a foreground scene (including `.foregroundInactive` under
-    // Control Center or system overlays) so inactive tabs and backgrounded scenes settle
-    // without queueing animations
-    var isOnscreen: Bool {
-        guard let state = window?.windowScene?.activationState else { return false }
-        return state == .foregroundActive || state == .foregroundInactive
-    }
-
-    var owner: UIViewController? {
-        sequence(first: self as UIResponder, next: { $0.next }).first { $0 is UIViewController } as? UIViewController
-    }
-
-    func formField(where matches: (UITextField) -> Bool) -> UITextField? {
-        if let field = self as? UITextField, matches(field) { return field }
-        for child in subviews {
-            if let field = child.formField(where: matches) { return field }
-        }
-        return nil
-    }
-
-    func activeTextInput() -> UIView? {
-        if (self is UITextField || self is UITextView), isFirstResponder { return self }
-        for child in subviews {
-            if let input = child.activeTextInput() { return input }
-        }
-        return nil
-    }
-
-    func revealForm() {
-        guard let scroll = enclosingScroll, !scroll.isTracking, !scroll.isDecelerating else { return }
-        let section = convert(bounds, to: scroll)
-        scroll.scrollRectToVisible(section.insetBy(dx: 0, dy: -12), animated: !UIAccessibility.isReduceMotionEnabled)
-    }
-
-    var enclosingScroll: UIScrollView? {
-        sequence(first: superview, next: { $0?.superview }).compactMap { $0 }.first { $0 is UIScrollView } as? UIScrollView
-    }
-}
-
-// Leave a confirmation in charge until its action and dismissal have both finished.
-// A failed request can arrive while another alert owns the presentation.
+/// Shows failures as alerts, one after another. A failure can arrive while another alert is up, whose action and dismissal
+/// have to finish first.
 @MainActor
 private final class FailureQueue {
     private weak var anchor: UIView?
-    private var pending: [(String, String)] = []
-    private var scheduled = false
+    private var pending: [(title: String, message: String)] = []
+    private var isScheduled = false
 
-    func append(_ view: UIView, _ title: String, _ message: String) {
+    func append(_ title: String, _ message: String, over view: UIView) {
         anchor = view
         pending.append((title, message))
         schedule()
@@ -449,17 +382,16 @@ private final class FailureQueue {
     }
 
     private func schedule() {
-        guard !scheduled, !pending.isEmpty else { return }
-        scheduled = true
+        guard !isScheduled, !pending.isEmpty else { return }
+        isScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             self?.presentNext()
         }
     }
 
     private func presentNext() {
-        scheduled = false
-        guard let root = anchor?.window?.rootViewController, let (title, message) = pending.first else { return }
-        var presenter = root
+        isScheduled = false
+        guard var presenter = anchor?.window?.rootViewController, let (title, message) = pending.first else { return }
         while let presented = presenter.presentedViewController {
             presenter = presented
         }
@@ -472,5 +404,46 @@ private final class FailureQueue {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.schedule() })
         presenter.present(alert, animated: true)
+    }
+}
+
+private extension UIControl {
+    func onHighlight(_ update: @escaping (Bool) -> Void) {
+        addAction(UIAction { _ in update(true) }, for: [.touchDown, .touchDragEnter])
+        addAction(UIAction { _ in update(false) }, for: [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit])
+    }
+}
+
+extension UIView {
+    var owner: UIViewController? {
+        sequence(first: self as UIResponder, next: { $0.next }).first { $0 is UIViewController } as? UIViewController
+    }
+}
+
+private extension UIView {
+    /// Whether the view's tab is selected and its scene in the foreground, even under Control Center or an alert of the
+    /// system's. What happens elsewhere settles without motion.
+    var isOnscreen: Bool {
+        guard let state = window?.windowScene?.activationState else { return false }
+        return state == .foregroundActive || state == .foregroundInactive
+    }
+
+    var enclosingScroll: UIScrollView? {
+        sequence(first: self, next: { $0.superview }).dropFirst().first { $0 is UIScrollView } as? UIScrollView
+    }
+
+    var hasActiveInput: Bool {
+        (isFirstResponder && (self is UITextField || self is UITextView)) || subviews.contains(where: \.hasActiveInput)
+    }
+
+    func textField(for content: UITextContentType) -> UITextField? {
+        if let field = self as? UITextField, field.textContentType == content { return field }
+        return subviews.lazy.compactMap { $0.textField(for: content) }.first
+    }
+
+    func revealForm() {
+        guard let scroll = enclosingScroll, !scroll.isTracking, !scroll.isDecelerating else { return }
+        let area = convert(bounds, to: scroll).insetBy(dx: 0, dy: -12)
+        scroll.scrollRectToVisible(area, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 }

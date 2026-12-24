@@ -53,7 +53,7 @@ what every screen, and the Home Screen widget, calls this car.
 
 - Exact on iOS uses the same level-one navigation heading and inset margins as Settings.
   The navigation controller pushes Name and pops back to Settings when the write succeeds.
-- In book mode, the field, help, any error and Save move together onto the trailing panel.
+- In Exact’s book mode, the field, help, any error and Save move together onto the trailing panel.
   Save fits its label and stays centered below the field. On a flat screen the form spans
   the layout margins. On a tabletop it starts above the keyboard. Folding during an edit
   preserves the draft and focus.

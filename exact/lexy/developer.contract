@@ -1,18 +1,11 @@
-use accent, FittedAction from "./model.contract"
-use SafeScroll, PanelGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
-// Settings → Developer Tools, as the Expo app has them
-// (src/screens/settings-screen.ios.tsx DEV_ITEMS): this build's updates, the
-// data states forced on demand, the sign-in flow walked against a mock, and
-// the project on EAS. UIKit presents the menu in SettingsList.swift.
-use MapsApp from "./model.contract"
-use mapsName from "./model.contract"
-use exactTime from "./model.contract"
-use SectionHeader, SettingsGroup, FormColumn from "./settings.contract"
-use SectionFooter from "./settings.contract"
-use LockScreen from "./sign-in.contract"
-use exactVersion from "./exact-version.contract"
+// The screens under Settings → Developer Tools: this build's updates, forced data states, the sign-in against a mock
+// tree, the project's pages on expo.dev, launch and screen samples, and the session log. UIKit presents the lists in
+// SettingsList.swift.
+use { FittedAction, PanelGrid, SafeScroll, accent, exactTime, leadingSegmentWidth, mapsName, trailingSegmentStart } from "./model.contract"
+use { FormColumn, SectionFooter, SectionHeader, SettingsGroup } from "./settings.contract"
+use { exactVersion } from "./exact-version.contract"
 
-// Local launch and screen samples read through the native module
+// How long a launch or a screen took to its first display link callback, in seconds
 type ObservedMetric = {
   session: string,
   time: number,
@@ -20,18 +13,6 @@ type ObservedMetric = {
   name: string,
   value: number,
   route: string,
-  sent: bool,
-  trace: string,
-  // The launch's phases (Observe's exact.phase.*) and each item that held
-  // TTI with its span, ms from process start (exact.tti.items).
-  phases: string,
-  items: string,
-  // Batches that still changed the screen after nothing was loading.
-  changes: string,
-  // TTR and TTI again from process start (the kernel's), on the launch's TTI.
-  fromStart: string,
-  // A screen's render step by step: route change, commit, frame.
-  steps: string,
 }
 
 type ObservedSummary = {
@@ -40,7 +21,7 @@ type ObservedSummary = {
   median: number,
 }
 
-// Clear's answer: what is recorded so far is hidden from Performance.
+// Clear hides the samples up to `clearedAt`, in seconds
 type ObservedCleared = {
   ok: bool,
   clearedAt: number,
@@ -48,28 +29,18 @@ type ObservedCleared = {
 
 type Observed = {
   ok: bool,
+  // The running app's session
   session: string,
-  // The newest launch with its startup marks (the one running may not have
-  // reported them yet: TTI waits for the first settled frame).
+  // The newest session with a launch sample, which may be an earlier one's
   launch: string,
-  // That launch's marks: launch, TTR, then TTI.
   latest: ObservedMetric[],
   metrics: ObservedMetric[],
   summary: ObservedSummary[],
 }
 
-// The pill: what was measured. TTR is the first frame; TTI the first frame
-// with nothing loading. A screen's TTR is cold for a new screen, warm for one
-// shown before (back, a tab seen before).
-fn metricPill(name: string) -> string = name == "coldLaunchTime" || name == "warmLaunchTime" ? "LAUNCH" : (name == "cold_ttr" ? "COLD TTR" : (name == "warm_ttr" ? "WARM TTR" : (name == "timeToFirstRender" || name == "ttr" ? "TTR" : (name == "timeToInteractive" || name == "tti" ? "TTI" : (name == "download_time" || name == "downloadTime" ? "UPDATE" : name)))))
-// Beside the pill, in monospace: the route, or which kind of launch.
-fn metricWhere(name: string, route: string) -> string = name == "coldLaunchTime" ? "cold" : (name == "warmLaunchTime" ? "warm" : (route == "" ? "launch" : route))
-fn milliseconds(seconds: number) -> string = `${floor(seconds * 1000 + 0.5)} ms`
+fn milliseconds(seconds: number) -> string = `${round(seconds * 1000)} ms`
 
-fn metricReport(m: ObservedMetric, utcOffset: number) -> string = [exactTime(m.time * 1000, utcOffset), milliseconds(m.value), m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`].filter(line => line != "").join("\n")
-
-// What the binary knows about its own delivery (Exact LLP 1030 D7), answered
-// by the runner from the update store.
+// What the build knows of its updates, which the host answers from its update store
 type Delivery = {
   stream: string,
   seq: number,
@@ -80,12 +51,29 @@ type Delivery = {
   compatibilityId: string,
 }
 
-// preview-lexus-backend.ts PREVIEW_SCENARIOS.
-fn scenarioTitle(id: string) -> string = id == "success-multi" ? "Success · Email or SMS" : (id == "success-single" ? "Success · Single Method" : (id == "wrong-password" ? "Error · Wrong Password" : (id == "wrong-code" ? "Error · Invalid Code" : "Error · Network Failure")))
-fn scenarioDetail(id: string) -> string = id == "success-multi" ? "Two verification methods offered — the full happy path." : (id == "success-single" ? "One method only — the flow skips the picker straight to the code." : (id == "wrong-password" ? "Lexus rejects the credentials." : (id == "wrong-code" ? "Lexus rejects the verification code." : "Requests never reach Lexus.")))
-fn scenarioSymbol(id: string) -> string = id == "success-multi" ? "checkmark.seal.fill" : (id == "success-single" ? "checkmark.seal" : (id == "wrong-password" ? "xmark.octagon.fill" : (id == "wrong-code" ? "xmark.octagon" : "wifi.slash")))
+// The Login Flow scenarios, which demo.ts plays
+fn scenarioTitle(id: string) -> string = (
+  id == "success-multi" ? "Success · Email or SMS" :
+  id == "success-single" ? "Success · Single Method" :
+  id == "wrong-password" ? "Error · Wrong Password" :
+  id == "wrong-code" ? "Error · Invalid Code" :
+  "Error · Network Failure"
+)
+fn scenarioDetail(id: string) -> string = (
+  id == "success-multi" ? "Two verification methods offered — the full happy path." :
+  id == "success-single" ? "One method only — the flow skips the picker straight to the code." :
+  id == "wrong-password" ? "Lexus rejects the credentials." :
+  id == "wrong-code" ? "Lexus rejects the verification code." :
+  "Requests never reach Lexus."
+)
+fn scenarioSymbol(id: string) -> string = (
+  id == "success-multi" ? "checkmark.seal.fill" :
+  id == "success-single" ? "checkmark.seal" :
+  id == "wrong-password" ? "xmark.octagon.fill" :
+  id == "wrong-code" ? "xmark.octagon" :
+  "wifi.slash"
+)
 
-// A label and its value on one grouped row; the value can be copied.
 component FactRow:
   props:
     label: string
@@ -102,14 +90,13 @@ component FactRow:
         overflow="hidden"
         white-space="nowrap"
         text-overflow="ellipsis"
-        hatch="selection" data-copyable=true
+        hatch="copy-menu" data-copyable=true
 
 component Divider:
   view:
     box margin-left=16 border-top-width="-exact-hairline" border-top-style="solid" border-color="-exact-separator"
 
-// update-diagnostics-screen.ios.tsx, for Exact's update store: what is
-// running, what it shipped with, and whether a newer bundle waits.
+// What is running, what it shipped with, and whether a newer update waits
 component UpdatesScreen:
   props:
     expanded: bool
@@ -168,20 +155,17 @@ component UpdatesScreen:
             SectionHeader(title="Actions")
             SettingsGroup():
               button hatch="list-row" text-align="left" press=apply disabled=(!delivery.staged) testId="updates-apply" padding=16 display="flex":
-                image "symbol:icon.arrow.down.circle.fill"
+                image "symbol:sf/arrow.down.circle.fill"
                 text "Apply Downloaded Update" font-size=17
                   color=(delivery.staged ? accent() : "-exact-tertiary-label")
             SectionFooter(
               words=(delivery.staged ? "A downloaded update is ready." : "This build uses the bundled app. Install a new build to update it.")
             )
 
-// data-state-screen.ios.tsx: one override at a time, Live by default and
-// after every launch (it lives in memory only).
 component DataStateScreen:
   props:
     current: string
     choose: action
-    apps: MapsApp
     provider: string
     clearMaps: action
   action select(id: string):
@@ -194,105 +178,39 @@ component DataStateScreen:
       selected-state=current
       provider=(provider == "" ? "" : mapsName(provider))
 
-// login-preview-screen.ios.tsx: the real sign-in screen and step machine
-// against a mock tree; the session in the Keychain is never touched.
 component LoginScenarioChooser:
   props:
     chooseScenario: action
   view:
     dialog id="scenario-chooser" role="alertdialog" aria-label="Preview Scenario" position="absolute":
-      button press=chooseScenario("success-multi") commandfor="scenario-chooser" command="close" testId="scenario-success-multi":
-        text scenarioTitle("success-multi")
-      button press=chooseScenario("success-single") commandfor="scenario-chooser" command="close" testId="scenario-success-single":
-        text scenarioTitle("success-single")
-      button press=chooseScenario("wrong-password") commandfor="scenario-chooser" command="close" testId="scenario-wrong-password":
-        text scenarioTitle("wrong-password")
-      button press=chooseScenario("wrong-code") commandfor="scenario-chooser" command="close" testId="scenario-wrong-code":
-        text scenarioTitle("wrong-code")
-      button press=chooseScenario("network-error") commandfor="scenario-chooser" command="close" testId="scenario-network-error":
-        text scenarioTitle("network-error")
+      for id in ["success-multi", "success-single", "wrong-password", "wrong-code", "network-error"] key=id:
+        button press=chooseScenario(id) commandfor="scenario-chooser" command="close" testId=`scenario-${id}`:
+          text scenarioTitle(id)
       button commandfor="scenario-chooser" command="close":
         text "Cancel"
 
-component LoginPreviewScreen:
+// The end of a Login Flow that signed in
+component LoginPreviewResult:
   props:
     book: bool
-    compact: bool
-    tabletop: bool
     scenario: string
-    done: bool
     runAgain: action
-    step: string
-    email: string
-    password: string
-    code: string
-    error: string
-    busy: bool
-    spinner: string
-    info: string
-    choices: string[]
-    prompt: string
-    method: string
-    setEmail: action
-    setPassword: action
-    setCode: action
-    signIn: action
-    choose: action
-    verify: action
-    resend: action
-    getLexusApp: action
-    reportProblem: action
-    canVerify: bool
   view:
-    if !done || step != "credentials":
-      LockScreen(
-        compact=compact,
-        tabletop=tabletop,
-        developer=false,
-        step=step,
-        email=email,
-        password=password,
-        code=code,
-        error=error,
-        busy=busy,
-        spinner=spinner,
-        info=info,
-        choices=choices,
-        prompt=prompt,
-        setEmail=setEmail,
-        setPassword=setPassword,
-        setCode=setCode,
-        signIn=signIn,
-        choose=choose,
-        verify=verify,
-        resend=resend,
-        tryDemo=runAgain,
-        getLexusApp=getLexusApp,
-        reportProblem=reportProblem,
-        canVerify=canVerify,
-        method=method,
-        embedded=true,
-        book=book,
-        banner=scenarioTitle(scenario),
-        bannerSymbol=scenarioSymbol(scenario)
-      )
-    if done && step == "credentials":
-      scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" -exact-preserves-superview-layout-margins="true" class=SafeScroll hatch="vertical":
-        FormColumn(book=book, id="preview-result-column"):
-          column testId="preview-done" align-items="center" gap=12 padding=16:
-            image "symbol:icon.checkmark.seal.fill" font-size=56 width=62 height=60 object-fit="contain" color="-exact-system-green"
-            text "You’re Signed In" role="heading" aria-level=2 text-align="center"
-            text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." align-self="stretch" font-size=15
-              color="-exact-secondary-label"
-              text-align="center"
-            text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` align-self="stretch" font-size=13 line-height="15px"
-              color="-exact-tertiary-label"
-              text-align="center"
-            button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction height=50 border-radius=25 margin-top=12:
-              text "Run Again" font-size=17 font-weight=600 color="#ffffff"
+    scroll id="sign-in-scroll" testId="preview-result" flex=1 min-height=0 overflow-x="hidden" -exact-preserves-superview-layout-margins="true" class=SafeScroll hatch="vertical":
+      FormColumn(book=book, id="preview-result-column"):
+        column testId="preview-done" align-items="center" gap=12 padding=16:
+          image "symbol:sf/checkmark.seal.fill" font-size=56 width=62 height=60 object-fit="contain" color="-exact-system-green"
+          text "You’re Signed In" role="heading" aria-level=2 text-align="center"
+          text "That was the real sign-in flow against a mock Lexus. No real sign-in happened, and your session is as it was." align-self="stretch" font-size=15
+            color="-exact-secondary-label"
+            text-align="center"
+          text `${scenarioTitle(scenario)}: ${scenarioDetail(scenario)}` align-self="stretch" font-size=13 line-height="15px"
+            color="-exact-tertiary-label"
+            text-align="center"
+          button press=runAgain testId="run-again" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction height=50 border-radius=25 margin-top=12:
+            text "Run Again" font-size=17 font-weight=600 color="#ffffff"
 
-// eas-screen.ios.tsx: the project's pages on expo.dev, in Safari, where the
-// dashboard's session lives.
+// The project's pages on expo.dev, which open in Safari, where the person is signed in to them
 component EasScreen:
   props:
     open: action
@@ -301,27 +219,22 @@ component EasScreen:
 
 component MetricRow:
   props:
-    name: string
-    route: string
-    detail: string
-    value: string
-    id: string
+    r: PerformanceRow
   view:
     row justify-content="space-between" align-items="center" gap=12:
       column flex=1 min-width=0 gap=4:
         row align-items="center" gap=8:
           row align-items="center" justify-content="center" background-color="-exact-tertiary-fill" border-radius=6 padding-left=6 padding-right=6 padding-top=1 padding-bottom=1 flex-shrink=0:
-            text metricPill(name) font-size=11 font-weight=700 text-align="center"
-              color=(metricPill(name) == "TTI" ? "-exact-system-green" : (metricPill(name) == "WARM TTR" ? "-exact-system-orange" : (metricPill(name).includes("TTR") ? "-exact-system-blue" : "-exact-secondary-label")))
-          text metricWhere(name, route) font-family="ui-monospace"
+            text r.name font-size=11 font-weight=700 text-align="center" color="-exact-secondary-label"
+          text (r.route == "" ? "launch" : r.route) font-family="ui-monospace"
             font-size=15
             flex-shrink=1
             min-width=0
             overflow="hidden"
             white-space="nowrap"
             text-overflow="ellipsis"
-        text detail font-size=13 line-height="15px" color="-exact-secondary-label"
-      text value testId=id
+        text r.detail font-size=13 line-height="15px" color="-exact-secondary-label"
+      text r.value testId=r.id
         font-size=17
         color="-exact-secondary-label"
         flex-shrink=0
@@ -333,13 +246,11 @@ type PerformanceRow = {
   name: string,
   route: string,
   detail: string,
-  at: number,
   value: string,
-  lines: string[],
+  // What Copy puts on the pasteboard; "" for a row without it
   report: string,
 }
 
-// A section of the Performance list: its heading, its metrics and what follows them
 type PerformanceSection = {
   key: string,
   heading: string,
@@ -347,14 +258,15 @@ type PerformanceSection = {
   footer: string,
 }
 
-fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: number) -> PerformanceRow = PerformanceRow(
-  key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, name=m.name, route=m.route,
-  detail="Unknown time", at=m.time * 1000, value=milliseconds(m.value),
-  lines=(launch ? [m.fromStart, m.phases == "" ? "" : `Phases: ${m.phases}`, m.items == "" ? "" : `Held by (ms from process start): ${m.items}`, m.changes == "" ? "" : `Still changing: ${m.changes}`, m.trace == "" ? "" : `Waited on: ${m.trace}`] : [m.steps]).filter(line => line != ""),
-  report=(launch ? metricReport(m, utcOffset) : "")
-)
+fn performanceMetric(m: ObservedMetric, id: string, launch: bool, utcOffset: number) -> PerformanceRow:
+  let at = exactTime(m.time * 1000, utcOffset)
+  let value = milliseconds(m.value)
+  PerformanceRow(
+    key=`${m.category}-${m.session}-${m.route}-${m.name}-${m.time}`, id=id, name=m.name, route=m.route,
+    detail=at, value=value, report=(launch ? `${at}\n${value}` : "")
+  )
 
-// Leaves out a section with no rows: UIKit draws no card for it
+// Leave out a section with no rows, for which UIKit draws no card
 fn performanceSections(sections: PerformanceSection[]) -> PerformanceSection[] = sections.filter(s => s.rows.length > 0)
 
 component PerformanceScreen:
@@ -372,19 +284,18 @@ component PerformanceScreen:
     copy(selectedReport)
   derive navigation = observed.metrics.filter(m => m.session == observed.session && m.category == "navigation")
   derive launches = PerformanceSection(key="launch", heading=(observed.launch == observed.session ? "This Launch" : "Last Launch"), rows=observed.latest.map(m => performanceMetric(m, `perf-launch-${m.name}`, true, utcOffset)), footer="")
-  derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), at=0, value=milliseconds(s.median), lines=[], report="")), footer="Time from process start to the first display link callback after mounting. Only samples from the past seven days are shown.")
+  derive medians = PerformanceSection(key="median", heading="Median", rows=observed.summary.map(s => PerformanceRow(key=`median-${s.name}`, id=`perf-median-${s.name}`, name=s.name, route="", detail=(s.count == 1 ? "1 launch" : `${s.count} launches`), value=milliseconds(s.median), report="")), footer="Time from process start to the first display link callback after mounting. Only samples from the past seven days are shown.")
   derive screens = PerformanceSection(key="screens", heading="Screens", rows=navigation.map((m, i) => performanceMetric(m, `perf-nav-${i}`, false, utcOffset)), footer="Time from the route change reaching UIKit to the next display link callback.")
   derive message = !observed.ok ? (loading ? "Loading performance data…" : "Performance data is unavailable.") : (launches.rows.length == 0 && screens.rows.length == 0 && medians.rows.length == 0 ? "Nothing recorded yet. Open a screen or relaunch the app." : "")
   derive leading = observed.ok ? performanceSections([launches]) : []
   derive trailing = observed.ok ? performanceSections([medians, screens]) : []
   view:
-    scroll id="screen-scroll" testId="performance-panes" class=SafeScroll hatch="vertical" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%":
-      column class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
+    scroll id="screen-scroll" testId="performance-panes-scroll" class=SafeScroll hatch="vertical" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%":
+      column testId="performance-panes" class=PanelGrid padding-top=16 padding-bottom=16 align-items="start":
         column grid-column=(expanded ? "1" : "1 / span 2") grid-row="1" width=leadingSegmentWidth(book) box-sizing="border-box":
           PerformanceList(
             sections=(expanded ? leading : leading.concat(trailing)),
             message=message,
-            utcOffset=utcOffset,
             id="performance-recent",
             aimMetric=aimMetric
           )
@@ -393,7 +304,6 @@ component PerformanceScreen:
             PerformanceList(
               sections=trailing,
               message="",
-              utcOffset=utcOffset,
               id="performance-medians",
               aimMetric=aimMetric
             )
@@ -403,7 +313,6 @@ component PerformanceScreen:
 
 component PerformanceList:
   props:
-    utcOffset: number
     sections: PerformanceSection[]
     message: string
     id: string
@@ -420,45 +329,32 @@ component PerformanceList:
               if i > 0:
                 Divider()
               column padding=16:
-                PerformanceRowView(r=r, utcOffset=utcOffset, aimMetric=aimMetric)
+                PerformanceRowView(r=r, aimMetric=aimMetric)
           if s.footer != "":
             SectionFooter(words=s.footer)
 
-// Include the launch phases and waits in the report copied from a launch row
 component PerformanceRowView:
   props:
     r: PerformanceRow
-    utcOffset: number
     aimMetric: action
   view:
-    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) hatch="selection" data-copyable=true data-report=r.report:
+    row testId=(r.id.startsWith("perf-launch-") ? `perf-launch-row-${r.name}` : `${r.id}-row`) hatch="copy-menu" data-copyable=true data-report=r.report:
       column flex=1 min-width=0 gap=8:
-        MetricRow(
-          name=r.name,
-          route=r.route,
-          detail=(r.at > 0 ? exactTime(r.at, utcOffset) : r.detail),
-          value=r.value,
-          id=r.id
-        )
-        for line in r.lines key=line:
-          text line font-size=13 line-height="15px" color="-exact-secondary-label"
+        MetricRow(r=r)
       if r.report != "":
         button press=aimMetric(r.report) commandfor="metric-menu" command="show-modal" testId="copy-report":
           text "Copy" font-size=14 font-weight=600 color=accent()
 
-// One session log entry from app.ts: when, what, and why
-// The session log, newest first, and what it says since the last sign-in
+// The session log's entries, newest first, as JSON for the native list, or "" when they cannot be read, and what they
+// say since the last sign-in
 type SessionLog = {
-  ok: bool,
   signedInAt: number,
   refreshes: number,
   lastRefreshAt: number,
   records: string,
 }
 
-// Session: the sign-in session now, and the log app.ts keeps of its refreshes,
-// failures and sign-outs, so a sign-out can be explained after it. Copy Log
-// hands on all of it.
+// The session now, and the log that explains a sign-out after it. Copy Log copies all of it.
 component SessionScreen:
   props:
     book: bool
@@ -470,8 +366,8 @@ component SessionScreen:
     utcOffset: number
   view:
     lexy-list page="session" testId="session-scroll" change=copy width="100%" flex=1 min-height=0
-      book=(book ? "yes" : "no")
-      log-state=(loading ? "loading" : (log.ok ? "ready" : "unavailable"))
+      book=book
+      log-loading=loading
       signed-in=(signedIn ? "Yes" : "No")
       expiry=(signedIn ? exactTime(expiresAt, utcOffset) : "Not signed in")
       last-sign-in=(loading ? "" : (log.signedInAt > 0 ? exactTime(log.signedInAt, utcOffset) : "Not logged"))

@@ -78,11 +78,13 @@ stale data at all.
 
 ## Platform notes
 
-- Exact3 uses the red Lexy accent for the active tab and actions. The three tab pages scroll vertically. Folding and unfolding the Duo keeps the content between the system margins and leaves the side controls clear. A horizontal swipe on a page leaves its content in place. The interactive map supports panning in both directions.
+- Exact uses the red Lexy accent for the active tab and actions. Each tab’s page scrolls only vertically, so a sideways swipe leaves it in place. Folding or unfolding the Duo keeps the content between the system margins and clear of the side controls. The map in Last Parked pans in both directions.
+
+- Exact reads again on a launch and on each return to the app, but does not wake the car for it as the ladder above does. A return reads the status, tires and climate settings again when the status is a minute old, or when its last read failed and Lexus had not refused the session. It reads the vehicle list again when that failed in the same way. Only a pull, the first dashboard after a sign-in and the wait to confirm a lock ask the car to report. iOS also schedules a background refresh, which reads what Lexus has for the next launch to start from.
 
 - Exact uses UIKit’s default header treatment on every screen except Status, which uses soft scroll edges.
 
-- Exact scroll views span the window, and their content sits on UIKit’s layout margins, where the navigation bar puts its title and items: each route takes its side bands and keeps its controller’s layout margins, as a controller’s view does, and its scroll view pads its content to those margins, as a UIKit list does (20 points on a folded Duo’s outer display, and the strip’s width beside the strip; 16 on an iPhone 18 Pro). On a book fold, the two columns stand 16 points clear of the hinge. Scroll indicators stay outside Duo’s side controls. Each edge is handled separately; expanded peer panes reserve only their outer edges. UIKit’s vertical clearance is applied once, including sheets and nested login previews.
+- Exact scroll views span the window, and their content sits on UIKit’s layout margins, in line with the navigation bar’s title and items: 16 points on an iPhone 18 Pro, 20 on a folded Duo’s outer display, and the width of the side controls beside them. Beside a book fold, each column stands 16 points clear of the hinge and reserves only its outer edge. Scroll indicators stay outside the side controls. UIKit’s vertical clearance applies once, also in sheets and in Login Flow.
 
 - Exact leaves navigation-title font, weight, color, and header spacing to UIKit. Map and login previews use inline titles; other routes use large titles. UIKit supplies the bottom safe area once; page padding adds only content spacing.
 

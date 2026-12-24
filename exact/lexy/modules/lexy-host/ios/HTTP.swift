@@ -1,5 +1,7 @@
 import Foundation
 
+/// Sends the app's HTTP requests: to the hosts that app.ts grants, without following a redirect, and keeping no cookie,
+/// credential or reply. A group of vehicle reads goes out together, and each read then claims its reply.
 enum LexyHTTP {
     struct Request: Decodable {
         let url: URL
@@ -8,11 +10,13 @@ enum LexyHTTP {
         let body: String?
         let timeout: Int
         let group: UUID?
+        /// The other reads of the group, which its first request sends
+        let start: [Read]?
+
         struct Read: Decodable {
             let url: URL
             let headers: [[String]]
         }
-        let start: [Read]?
 
         func checked() throws -> URLRequest {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
@@ -36,10 +40,8 @@ enum LexyHTTP {
         }
     }
 
+    /// Blocks its thread until the reply is in
     static func send(_ payload: Data, configuration: URLSessionConfiguration = .ephemeral) throws -> Data {
-        guard !Thread.isMainThread else {
-            throw failure("The main thread cannot wait for HTTP. Run this source on the carrier queue.")
-        }
         let input = try JSONDecoder().decode(Request.self, from: payload)
         let request = try input.checked()
         configuration.httpCookieStorage = nil
@@ -52,58 +54,53 @@ enum LexyHTTP {
                   peers.count <= 5, peers.allSatisfy({ $0.url.host == input.url.host }) else {
                 throw failure("Invalid vehicle read group. Use GET on the same Lexus API host.")
             }
-            if !peers.isEmpty {
-                let requests = try peers.map { peer in
-                    var next = try Request(url: peer.url, method: "GET", headers: peer.headers, body: nil,
-                                           timeout: input.timeout, group: nil, start: nil).checked()
-                    guard next.value(forHTTPHeaderField: "VIN") == request.value(forHTTPHeaderField: "VIN") else {
-                        throw failure("Vehicle mismatch. Group requests for one vehicle at a time.")
-                    }
-                    next.setValue(request.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
-                    return next
-                }
-                reads.start(group, requests, configuration)
-            } else if let pending = reads.take(group, request) {
+            if peers.isEmpty, let pending = groups.claim(request, from: group) {
                 return try pending.receive()
+            }
+            if !peers.isEmpty {
+                groups.start(group, try peers.map { try peerRequest($0, of: request, timeout: input.timeout) }, configuration)
             }
         }
         return try Pending(request, configuration).receive()
     }
 
-    private static let reads = InitialReads()
+    private static func peerRequest(_ peer: Request.Read, of first: URLRequest, timeout: Int) throws -> URLRequest {
+        var request = try Request(url: peer.url, method: "GET", headers: peer.headers, body: nil, timeout: timeout, group: nil, start: nil).checked()
+        guard request.value(forHTTPHeaderField: "VIN") == first.value(forHTTPHeaderField: "VIN") else {
+            throw failure("Vehicle mismatch. Group requests for one vehicle at a time.")
+        }
+        request.setValue(first.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
+        return request
+    }
 
-    // Each Ibex session supplies a random group. Consume a reply once, only for the same
-    // vehicle and credentials. Expire unclaimed replies even if the screen closes.
-    private final class InitialReads: @unchecked Sendable {
+    private static let groups = Groups()
+
+    /// The replies that groups have asked for. Each is claimed once, by the same request for the same vehicle and session,
+    /// and dropped once its time is up.
+    private final class Groups: @unchecked Sendable {
         private let lock = NSLock()
         private var groups: [UUID: [URL: Pending]] = [:]
 
         func start(_ group: UUID, _ requests: [URLRequest], _ configuration: URLSessionConfiguration) {
-            var pending: [URL: Pending] = [:]
-            for request in requests {
-                if let url = request.url {
-                    pending[url] = Pending(request, configuration)
-                }
-            }
-            lock.withLock { groups[group] = pending }
+            let pending = requests.map { ($0.url!, Pending($0, configuration)) }
+            lock.withLock { groups[group] = Dictionary(pending) { $1 } }
             DispatchQueue.global().asyncAfter(deadline: .now() + configuration.timeoutIntervalForResource) { [self] in
                 lock.withLock { groups[group] = nil }
             }
         }
 
-        func take(_ group: UUID, _ request: URLRequest) -> Pending? {
-            guard let url = request.url else { return nil }
-            let pending = lock.withLock { groups[group]?.removeValue(forKey: url) }
-            guard let pending, pending.matches(request) else { return nil }
-            return pending
+        func claim(_ request: URLRequest, from group: UUID) -> Pending? {
+            let pending = lock.withLock { groups[group]?.removeValue(forKey: request.url!) }
+            return pending?.answers(request) == true ? pending : nil
         }
     }
 
+    /// A request on its way. Letting go of it cancels it.
     private final class Pending: @unchecked Sendable {
-        let request: URLRequest
-        let transfer = Transfer()
-        let deadline: DispatchTime
-        let session: URLSession
+        private let request: URLRequest
+        private let deadline: DispatchTime
+        private let transfer = Transfer()
+        private let session: URLSession
 
         init(_ request: URLRequest, _ configuration: URLSessionConfiguration) {
             self.request = request
@@ -114,16 +111,12 @@ enum LexyHTTP {
 
         deinit { session.invalidateAndCancel() }
 
-        func matches(_ other: URLRequest) -> Bool {
+        /// Whether `other` asks for the same, which has a correlation ID of its own
+        func answers(_ other: URLRequest) -> Bool {
             func headers(_ request: URLRequest) -> [String: String] {
-                var normalized: [String: String] = [:]
-                for (key, value) in request.allHTTPHeaderFields ?? [:] {
-                    let lower = key.lowercased()
-                    if lower != "x-correlationid" {
-                        normalized[lower] = value
-                    }
-                }
-                return normalized
+                var headers = Dictionary((request.allHTTPHeaderFields ?? [:]).map { ($0.key.lowercased(), $0.value) }) { $1 }
+                headers["x-correlationid"] = nil
+                return headers
             }
             return deadline > .now() && headers(request) == headers(other)
         }
@@ -133,69 +126,53 @@ enum LexyHTTP {
         }
     }
 
-    static func failure(_ message: String) -> NSError {
+    fileprivate static func failure(_ message: String) -> NSError {
         NSError(domain: "LexyHTTP", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 
-// URLSession delegate callbacks and receive(until:) synchronize through lock.
+/// Collects one reply. Its session calls the delegate methods in turn, and `receive` reads what they left only after the
+/// last of them signals.
 private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let lock = NSLock()
     private var bytes = Data()
     private var failure: Error?
     private var response: HTTPURLResponse?
-    private var completed = false
     private let ready = DispatchSemaphore(value: 0)
 
-    // Return the authorization redirect to OAuth for state and callback validation
+    // The OAuth client reads the authorization's redirect itself, to check its state and address
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let exceeded = lock.withLock { () -> Bool in
-            guard !completed, failure == nil else { return false }
-            guard data.count <= 4 * 1024 * 1024 - bytes.count else {
-                failure = LexyHTTP.failure("The response exceeds 4 MiB. Request a smaller result.")
-                return true
-            }
-            bytes.append(data)
-            return false
-        }
-        if exceeded {
+        guard failure == nil else { return }
+        guard bytes.count + data.count <= 4 * 1024 * 1024 else {
+            failure = LexyHTTP.failure("The response exceeds 4 MiB. Request a smaller result.")
             dataTask.cancel()
+            return
         }
+        bytes.append(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let shouldSignal = lock.withLock { () -> Bool in
-            guard !completed else { return false }
-            completed = true
-            failure = failure ?? error
-            response = task.response as? HTTPURLResponse
-            return true
-        }
-        if shouldSignal {
-            ready.signal()
-        }
+        failure = failure ?? error
+        response = task.response as? HTTPURLResponse
+        ready.signal()
     }
 
     func receive(until deadline: DispatchTime) throws -> Data {
-        guard ready.wait(timeout: deadline) == .success else {
-            throw URLError(.timedOut)
-        }
-        let (finalFailure, finalResponse, finalBytes) = lock.withLock { (failure, response, bytes) }
-        if let finalFailure { throw finalFailure }
-        guard let finalResponse else { throw URLError(.badServerResponse) }
-        var headers = [String: String]()
+        guard ready.wait(timeout: deadline) == .success else { throw URLError(.timedOut) }
+        if let failure { throw failure }
+        guard let response else { throw URLError(.badServerResponse) }
+        var headers: [String: String] = [:]
         for name in ["content-type", "date", "location", "retry-after", "set-cookie"] {
-            headers[name] = finalResponse.value(forHTTPHeaderField: name)
+            headers[name] = response.value(forHTTPHeaderField: name)
         }
         return try JSONSerialization.data(withJSONObject: [
-            "status": finalResponse.statusCode,
+            "status": response.statusCode,
             "headers": headers,
-            "body": String(decoding: finalBytes, as: UTF8.self),
+            "body": String(decoding: bytes, as: UTF8.self),
         ])
     }
 }

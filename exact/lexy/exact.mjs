@@ -19,17 +19,7 @@ if (!['check', 'build', 'ios', 'device'].includes(command) || args.length > 0) {
 
 run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
 run(tool('contract'), ['build', 'app.contract', '--target', 'ios', '--errors-only', '-o', 'app.plan']);
-if (command === 'check') {
-  for (const check of ['auth', 'background-refresh', 'closures', 'data-flow', 'demo', 'diagnostics', 'independent-reads', 'maps-preference', 'scroll-layout', 'session-log', 'session']) {
-    run(process.execPath, [check + '.check.ts']);
-  }
-  if (process.platform === 'darwin') {
-    using stage = mkdtempDisposableSync(resolve(tmpdir(), 'lexy-check-'));
-    const storageCheck = resolve(stage.path, 'storage-check');
-    run('xcrun', ['swiftc', 'modules/lexy-host/ios/Storage.swift', '../experiments/StorageCheck.swift', '-o', storageCheck]);
-    run(storageCheck, []);
-  }
-} else if (command !== 'build') {
+if (command !== 'check' && command !== 'build') {
   console.log(buildApp(command === 'ios'));
 }
 

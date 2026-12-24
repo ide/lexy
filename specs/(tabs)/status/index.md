@@ -25,9 +25,8 @@ capabilities, subscriptions) that is considered current for a day, and a
 rather than by the query library. `dataUpdatedAt` is the *status* half's write
 time — the freshness a user cares about.
 
-In the Exact build, only the latest request for each vehicle and data kind may
-update its saved reading. An older request can still answer its caller. Reads
-for different vehicles remain independent.
+The Exact build reads one thing at a time, and a newer read takes the place of
+an older one still on its way, so the newest reading is the one that it keeps.
 
 **Derived on this screen:**
 
@@ -58,8 +57,8 @@ for different vehicles remain independent.
 
 ## Structure
 
-The stack title is the vehicle's nickname. While the Exact dashboard first loads,
-a transparent zero-width title keeps the native large-title height without visible glyphs.
+The stack title is the vehicle's nickname. While the Exact dashboard first
+loads, a blank title keeps the large title's height.
 
 In order down the scroll:
 
@@ -150,10 +149,11 @@ attention is warning orange, settled is reassuring green.
 ### Remote controls
 
 The section title row carries live state on its trailing edge, in the same order
-as the buttons below it. Exact wraps the indicators below the heading when space is limited:
+as the buttons below it. Exact wraps them below the heading when space is short:
 
 - **Lock state** — "Locked" only when *every* door that reports a lock says
-  locked (doors are the only closures with a lock); "Unlocked" when a door reports unlocked. With no lock reading, Exact shows a neutral "Unknown" indicator. While
+  locked (doors are the only closures with a lock); "Unlocked" when a door
+  reports unlocked. With no lock reading, Exact shows a neutral "Unknown". While
   a lock/unlock prediction is unconfirmed it reads "Locking" / "Unlocking" and
   the word pulses — the wait has no length to promise, only a state to report,
   so it pulses rather than trailing an ellipsis.
@@ -217,7 +217,7 @@ buttons keep their live geometry but hide their contents and refuse to actuate.
 Redaction-specific details worth carrying to another platform:
 
 - The hero's map, where there is one, still draws while redacted — it *is* the
-  card, and a grey rectangle in its place reads as a broken image rather than a
+  card, and a gray rectangle in its place reads as a broken image rather than a
   loading one. Only the car render and the button stand down, and the render's
   frame keeps its height so nothing below moves.
 - The fuel bar's segment fills go to the neutral track color, so the gauge reads
@@ -255,7 +255,8 @@ Lexus app for adding a car. The stack title falls back to "My Vehicle" in this
 case.
 
 **Failed status load with a cached vehicle profile.** The vehicle name and hero
-remain visible. In Exact3, a banner explains the failure and offers pull-to-refresh as the next step. It appears with the dashboard if there is no usable status reading.
+remain visible. In Exact, a banner explains the failure and suggests a pull to
+refresh. It appears with the dashboard when there is no usable status reading.
 Fuel says "Unavailable" and missing odometer readings show a dash; they do not
 claim zero or keep promising an arrival after the request has failed. Independent
 readings and controls remain available. A failed refresh keeps the last valid
@@ -318,20 +319,21 @@ telling.
   | Play Beeps | Sound the buzzer? | The vehicle beeps ten times. | Play Beeps |
   | Honk Horn | Sound the horn? | The vehicle will sound its horn. Be sure not to startle anyone. | Honk Horn (yes) |
 
-  Centered rather than anchored to the button it came from, tried both ways on
-  device: an anchored confirmation puts the question in a different place for
-  every control, so it is one you have to re-find each time; a centered one
-  lands in the same spot for every control. It also suits the content — one
-  alternative, not a set, and a consequence warning that a menu or an action
-  sheet would render as small grey text above the choices rather than as the
-  thing being said.
+  Centered rather than anchored to the button it came from: an anchored
+  confirmation puts the question in a different place for every control, so you
+  have to find it each time. It also suits the content — one alternative, not a
+  set, and a consequence warning that a menu or an action sheet would render as
+  small gray text above the choices rather than as the thing being said.
 
 - **Changing vehicles.** A confirmation applies only to the VIN that opened it. When discovery replaces a cached vehicle, Lexy discards that vehicle’s pending targets, late command results, and remembered hazard state.
 - **Confirming a command.** A medium impact haptic fires immediately, the whole
-  control row, including every button in More controls, disables while the command request is in flight, and the command is POSTed. The request ending releases the shared submission lock. Exact3 also checks whether the requested change is still awaiting a report, as described below.
-  Acceptance (not completion) gives a success haptic; failure gives an error
-  haptic and a "Command failed" alert carrying the underlying message. There is
-  **no success alert** — the section title's pending state is the feedback.
+  control row, including every button in More controls, disables while the
+  command request is in flight, and the command is POSTed. On Exact, a control
+  can stay disabled after that, while its change awaits a report (see Command
+  feedback in Exact). Acceptance (not completion) gives a success haptic;
+  failure gives an error haptic and a "Command failed" alert carrying the
+  underlying message. There is **no success alert** — the section title's
+  pending state is the feedback.
   After acceptance:
 
   - **Lock / unlock** — the predicted lock state is folded into the local closure
@@ -394,7 +396,7 @@ stateDiagram-v2
     Sending --> Ready : Acceptance, update the affected target
 ```
 
-After submission, Exact3 keeps the pending door action disabled and allows a separately confirmed reversal. The engine button continues to show the action for the last reported state and remains disabled until confirmation or timeout. Unrelated commands become available once the request finishes. Exact3 rechecks availability when the driver confirms. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
+After submission, Exact keeps the pending door action disabled and allows a separately confirmed reversal. The engine button continues to show the action for the last reported state and remains disabled until confirmation or timeout. Unrelated commands become available once the request finishes. Exact rechecks availability when the driver confirms. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
 
 ```mermaid
 stateDiagram-v2
@@ -409,37 +411,36 @@ Readings fetched before acceptance cannot confirm a command. For a reversal or a
 
 ## Platform notes
 
-- Exact3 iOS pairs each low tire reading with the word “Low” and uses the system label color for warning text. The orange symbol and background still identify the warning.
-- Each Exact3 freshness line has its own full-width tap target. The two actions open separate time alerts.
+- Exact pairs each low tire reading with the word “Low” and uses the system label color for warning text. The orange symbol and background still identify the warning.
 
-- A command confirmation applies only to the vehicle displayed when the driver tapped the control. If discovery changes the selected VIN, the driver must start a new confirmation. A manual refresh supersedes a queued launch wake-up. An automatic wake-up for a stale saved reading applies only to that same VIN.
+- A command confirmation applies only to the vehicle displayed when the driver tapped the control. If discovery changes the selected VIN, the driver must start a new confirmation.
 
 - Exact keeps the session and the vehicle data when Lexus refuses a renewal with a 4xx reply that does not end the session, as its token endpoint does while the phone is in another region, and when the gateway refuses the renewed token. The read fails; unless Lexus's reply was a timeout or a rate limit, which fail the read with their own status, a banner reads "Lexus didn’t accept your sign-in" after one continuous visible second. It says this can happen while traveling abroad, and offers a destructive Sign Out, centered below its words, with the same confirmation as Settings. Lexus refusing the refresh token, an OpenID Connect sign-in-again error and a refreshed ID token that fails its checks end the session. The banner stays while Lexy reads again, and leaves once the vehicle list and status reads succeed. With nothing cached, the full-screen "Vehicle data unavailable" state gives the same cause and points to Sign Out in Settings; a command's alert gives it too.
 
-- Exact gives connectivity one second to settle after the app returns from the background. Offline banners stay hidden during that app-wide window; an outage during ordinary foreground use is shown immediately. Switching tabs does not restart the window, and returning from the background starts a new window even when the previous one was unfinished. Cold launch has no extra connectivity delay. A refresh-failure or refused-session banner appears after its condition persists for one continuous visible second while the app is in the foreground, independent of which tab is selected; once confirmed, the banner stays mounted in place across tab switches and modal sheets without hiding or re-animating. Banners that appear with a screen's initial layout, or appear or leave while their tab is offscreen, settle without enter, exit, or body-glide animations. A read in flight leaves a refresh-failure banner in place; only its answer changes it. A failure that the last launch kept, which the screen shows until this launch's read answers, raises no banner. Recovery cancels a pending warning or starts dismissing a visible one immediately. The window does not delay full-screen load errors or command-error alerts.
+- Exact gives connectivity one second to settle after the app returns from the background. Offline banners stay hidden during that app-wide window; an outage during ordinary foreground use is shown immediately. Switching tabs does not restart the window, and returning from the background starts a new window even when the previous one was unfinished. Cold launch has no extra connectivity delay. A refresh-failure or refused-session banner appears after its condition persists for one continuous visible second while the app is in the foreground, independent of which tab is selected; once confirmed, the banner stays mounted in place across tab switches and modal sheets without hiding or re-animating. Banners that appear with a screen's initial layout, or appear or leave while their tab is offscreen, appear or leave at once, without the dashboard gliding. A read in flight leaves a refresh-failure banner in place; only its answer changes it. A failure that the last launch kept, which the screen shows until this launch's read answers, raises no banner. Recovery cancels a pending warning or starts dismissing a visible one immediately. The window does not delay full-screen load errors or command-error alerts.
 
 - Exact card section titles are level-2 headings in the platform headline style.
 
-- Exact draws the climate card's thermometer in the accent's red as a colour of its own, which stays red behind a sheet or an alert; the slider and the defrost chips are controls, in the tint, and grey with it.
+- Exact draws the climate card’s thermometer in the accent's red as a color of its own, which stays red behind a sheet or an alert. The slider and the defrost chips are controls, in the tint, and turn gray with it.
 
-- Exact draws the More controls and Doors & Windows badges, symbol and wash, in the badge's colour as its tint, so they grey behind a sheet or an alert because the rows are pressable. Pressing either disclosure dims its badge, text and chevron together. The card and any expanded details stay unchanged. Dragging away or starting a scroll releases the highlight without toggling the disclosure.
+- Exact draws the More controls and Doors & Windows badges, symbol and wash, in the badge's color as its tint, so they turn gray behind a sheet or an alert, because the rows are pressable. Pressing either disclosure dims its badge, text and chevron together. The card and any expanded details stay unchanged. Dragging away or starting a scroll releases the highlight without toggling the disclosure.
 
 - The Exact iOS dashboard uses UIKit's soft scroll edge treatment, including the blur behind its title when it returns during scrolling. Page symbols use their semantic colors in both appearances. The symbols on remote commands use the button’s [adjustable tint](https://developer.apple.com/documentation/uikit/uiview/tintadjustmentmode-swift.property). UIKit dims them behind a sheet or confirmation and restores them on dismissal. Fuel, lock, engine and opening indicators keep their colors because they report vehicle state. During a request every command is unavailable to accessibility and ignores presses. The neutral tile belongs to the layout and stays in place through loading, submission and confirmation. Pressing the button dims the symbol and title together. A pending command changes the state label and which actions are available. It never selects or recolors a tile.
 
 - The lock and engine labels reserve enough space for the pending verbs. Neither label moves its neighbor while the car confirms a command. Once the request succeeds, the user can reverse the command while confirmation is pending.
 - Doors & Windows and More controls reveal their contents within the card as its bounds change. The chevron and the sections below move with the card edge, following the system animation curve when one is available and easing in and out otherwise. With Reduce Motion on, the layout changes immediately. A held press gradually dims just the disclosure label. Release or cancellation reverses the fade from its current opacity.
 
-- Exact3 iOS restores the signed-in account’s vehicle and publishes its saved readings together. The first dashboard shows the last reported engine state and the saved climate switch, setpoint, slider and supported defrost buttons. The dashboard stays visible during refresh. An unrecognized engine state, a tire response without a status or usable pressures, and a climate range without a numeric setpoint each preserve the corresponding last reading. Only reported tire pressures appear. An accepted climate change supersedes earlier reads. A reply that arrives after sign-out cannot restore the previous account’s settings. Age determines when to refresh. Compatible saved values remain visible regardless of age. Without usable saved telemetry, the full skeleton stays in place while Status, tires, climate and the supported engine reading settle for the same vehicle. The first dashboard reveals them together. The tire card reserves four positions during loading. A failed or unsupported reading cannot keep the skeleton open. Specs, subscriptions, the map and the vehicle image do not gate the reveal. A missing or incompatible vehicle identity prevents all of its readings from appearing.
+- Exact restores the signed-in account’s vehicle and publishes its saved readings together. The first dashboard shows the last reported engine state and the saved climate switch, setpoint, slider and supported defrost buttons. The dashboard stays visible during refresh. An unrecognized engine state, a tire response without a status or usable pressures, and a climate range without a numeric setpoint each preserve the corresponding last reading. Only reported tire pressures appear. An accepted climate change supersedes earlier reads. A reply that arrives after sign-out cannot restore the previous account’s settings. Age determines when to refresh. Compatible saved values remain visible regardless of age. Without usable saved telemetry, the full skeleton stays in place while Status, tires, climate and the supported engine reading settle for the same vehicle. The first dashboard reveals them together. The tire card reserves four positions during loading. A failed or unsupported reading cannot keep the skeleton open. Specs, subscriptions, the map and the vehicle image do not gate the reveal. A missing or incompatible vehicle identity prevents all of its readings from appearing.
 - When engine or climate data is still loading without a saved answer, neutral placeholders reserve the live controls’ space. The switch has no thumb, the slider track leaves room for the readout, and each defrost button has its own placeholder. These shapes carry no values or actions. If the climate read fails without a saved value, the card explains how to try again. The large title remains blank until the first dashboard appears.
-- On Exact3 iOS, pending lock and engine words breathe together. Climate saves follow the same rhythm with a gentler fade. The first indicator starts at full opacity, newcomers ease into the current pulse, and each settles back to full opacity when its work ends. Loading placeholders pulse only once per region, including the fuel reading. With Reduce Motion on, all indicators stay at full opacity.
+- On Exact, pending lock and engine words pulse together. Climate saves follow the same rhythm with a gentler fade. The first indicator starts at full opacity, newcomers ease into the current pulse, and each settles back to full opacity when its work ends. Loading placeholders pulse only once per region, including the fuel reading. With Reduce Motion on, all indicators stay at full opacity.
 
 - Exact reuses the encoded vehicle image subject to HTTP freshness and decodes it for the current window size. The dashboard can appear without waiting for the image or map. An image that arrives late fades in unless Reduce Motion is on. Resizing a displayed image keeps it visible.
-- After discovery, Exact3 iOS starts the vehicle GETs together. It includes engine status only for cars that support remote start and subscriptions only when discovery supplied the required headers. Each request has a 15-second deadline. Replies are applied in order.
+- After discovery, Exact starts the vehicle GETs together. It includes engine status only for cars that support remote start and subscriptions only when discovery supplied the required headers. Each request has a 15-second deadline. Replies are applied in order.
 - Sign-in asks the vehicle to report once the first dashboard reads settle. If Status first receives HTTP 400 without saved telemetry, it keeps the skeleton through this already scheduled refresh. A successful report opens the dashboard without an intervening error. A second refusal shows the warning and the available independent readings. The session log records the initial refusal even when the next read succeeds.
 - In Exact, every refresh reads the climate settings with the status: a sign-in, a launch, a return to the app and a pull. A refresh that wakes the car reads them after the wake-up. The re-reads that confirm a lock read status and tires together and skip climate. A climate reply without settings is a failure, so the card keeps the last settings it read. A saved climate change stays on the card until a climate read that started after the save finished has itself finished, and no other change is being saved. Exact does not retry a failed read; the next refresh reads again, as it does for the status.
 - Exact uses one dashboard grid and the same cards for loading and loaded content, including separate book-fold segments. Known capabilities determine which controls to reserve. Placeholders fill missing values and controls, ignore taps and stay hidden from accessibility. Loading pulses only while online.
 
-- Exact writes the footer's times and the stale-readings note with the platform's live relative time, which updates itself at minute boundaries without the app's clock: one unit in the platform's short style ("now", "5 min. ago", "2 hr. ago") rather than seconds and two units. The two timestamp actions use the height of their text, with a two-point gap. Each accessibility label reads the displayed time, including after a fold or a text size change. The footer keeps 16 points of bottom padding above UIKit's automatic safe-area inset so it clears a bottom tab bar naturally. The footer lines are Exact's own buttons with the platform's press dim, since a native button's title cannot hold a live time.
+- Exact writes each relative time in one unit, such as "just now", "10 minutes ago" or "7 hours ago", rounding hours and days to the nearest. The footer is one plain button with two lines, "Vehicle last synced with Lexus 10 minutes ago." and "Lexy last checked just now." After a sync that left some closures out, a second button ends the Doors & Windows section with "Last full check 7 hours ago", and shows only while it reads as older than the sync. Pressing either opens a popover with the exact times and what they mean. The popovers belong to the screen rather than its scroll view, so UIKit presents them at their own size. The footer keeps 16 points of bottom padding above UIKit's automatic safe-area inset, which clears the tab bar.
 
 - Exact keeps a command or climate error alert waiting while another confirmation is open. The visible confirmation remains usable; after it closes, waiting errors appear in request order. Closing a waiting error or leaving its screen cancels that presentation.
 
@@ -497,14 +498,14 @@ Readings fetched before acceptance cannot confirm a command. For a reversal or a
 
 - While a retry the person started is out (Try again, Check again or a pull), Exact keeps the full-screen no-vehicle or failed-load state on screen with its button disabled until the answer lands, rather than swapping in the loading skeleton for the length of the request.
 
-- Exact animates its banners (offline, "Couldn't refresh" and the blue notice) as they come and go. A banner lies under the dashboard, which glides down on a spring to uncover it as it fades in; leaving, it fades out under the dashboard as the dashboard glides back over its place (a leaving node keeps its place in paint order, LLP 1083 D4). With Reduce Motion a banner fades in and leaves at once, and the dashboard moves at once. The dashboard also moves at once when Exact lays the screen out again for something the device reports, at launch or later: the text size, the bars' insets or the fold. Exact glides only what the app's own changes move (LLP 1063 D6).
+- Exact animates its banners as they come and go. A banner lies under the dashboard, which glides down on a spring to uncover it as it fades in; leaving, it fades out under the dashboard as the dashboard glides back over its place. With Reduce Motion a banner fades in and leaves at once, and the dashboard moves at once. The dashboard also moves at once when Exact lays the screen out again for something the device reports, at launch or later: the text size, the bars' insets or the fold. Exact glides only what the app's own changes move.
 
 - In Developer mode, Exact adds a technical line under a failed read's banner or full-screen message: the read (Vehicle list or Status), then its HTTP status and Lexus's own words. When no HTTP status came back, the line says why instead of showing one: "network error, no HTTP reply" when the request got no reply, or the error alone when Lexy could not use the reply.
 
 | Concern | iOS | Android |
 | --- | --- | --- |
 | Confirmation UI | Centered alert with system Cancel | Centered Material dialog with an explicit Cancel |
-| Destructive action | System `destructive` button role | Confirm label drawn in the error colour |
+| Destructive action | System `destructive` button role | Confirm label drawn in the error color |
 | Card expansion | Height clip + rotating chevron, driven off the JS thread | Same — the shared `ExpandableCard` |
 | Hero backdrop | Apple Maps, full bleed and muted | None — awaits the Google Maps key |
 | Attribution hit window | Negative hit-slop on the hero map | — (no hero map to reach into) |

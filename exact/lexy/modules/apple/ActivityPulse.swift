@@ -1,8 +1,8 @@
 import UIKit
 
-/// A group of waiting indicators shares the phase of its first active layer.
+/// Fades what waits for a reply in and out. A layer that joins others takes their phase, so that all of them go in step.
 @MainActor
-final class ActivityPulse: NSObject {
+final class ActivityPulse {
     private struct Member {
         weak var layer: CALayer?
         let depth: Float
@@ -12,8 +12,7 @@ final class ActivityPulse: NSObject {
     private static let blend = "lexy.pulse.blend"
     private var members: [Member] = []
 
-    override init() {
-        super.init()
+    init() {
         for event in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: event, object: nil)
         }
@@ -62,7 +61,7 @@ final class ActivityPulse: NSObject {
         fade.duration = 0.8
         fade.autoreverses = true
         fade.repeatCount = .infinity
-        // UIKit can detach a tab’s views while the command is pending
+        // Keep the pulse of a tab that is not selected, whose views UIKit detaches
         fade.isRemovedOnCompletion = false
         fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         var origin = CACurrentMediaTime()
@@ -71,7 +70,7 @@ final class ActivityPulse: NSObject {
             guard let peer = member.layer, peer !== layer,
                   let pulse = peer.animation(forKey: Self.pulse) else { continue }
             origin = peer.convertTime(pulse.beginTime, to: nil)
-            // A peer still blending into the group has the right clock but a temporary opacity
+            // A peer that is still blending in has the group's phase, but not its opacity
             guard member.depth > 0, peer.animation(forKey: Self.blend) == nil,
                   let opacity = peer.presentation()?.opacity else { continue }
             target -= (peer.opacity - opacity) * depth / member.depth
@@ -82,7 +81,7 @@ final class ActivityPulse: NSObject {
         blend(layer, offset: current - target)
     }
 
-    // Fade away only the difference so the shared animation keeps running underneath
+    /// Fades out the difference between the opacity on screen and the one that the layer goes on with, over its pulse
     private func blend(_ layer: CALayer, offset: Float) {
         layer.removeAnimation(forKey: Self.blend)
         guard offset != 0 else { return }

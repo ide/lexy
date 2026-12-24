@@ -1,4 +1,5 @@
-// Check captured AXe trees so the simulator can change posture during the same edit.
+// Checks that a form stays above the keyboard and clear of the hinge in each iPhone Duo posture. It reads captures, as the
+// phone folds during one edit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import process from 'node:process';

@@ -1,38 +1,29 @@
-use accent from "./model.contract"
-// The Last Parked sheet (src/screens/status-map-screen.ios.tsx): the street
-// the car is on, when it was there, the map, and a way into a maps app.
-use Status, relativeTime from "./model.contract"
-use Small from "./model.contract"
-use mapsName from "./model.contract"
-use MapsApp from "./model.contract"
-use mapsCount from "./model.contract"
+// The Last Parked sheet: the street the car is on, when it was there, the map, and a way into a maps app
+use { MapsApp, Small, Status, accent, mapsCount, mapsName, mapsResolved, relativeTime, reportedAt } from "./model.contract"
 
-// maps-provider-prompt.ios.tsx: the installed maps apps as a chooser
-// and an alert for when there are none. `prefix`
-// keeps the map sheet's and Settings' ids apart.
+// The chooser among the installed maps apps, and the alert for when there are none
 component MapsChooser:
   props:
-    prefix: string
     apps: MapsApp
     choose: action
     entry: number
   view:
     column position="absolute":
-      dialog id=`${prefix}maps-chooser` role="alertdialog" aria-label="Open location in" position="absolute":
+      dialog id="maps-chooser" role="alertdialog" aria-label="Open location in" position="absolute":
         if apps.apple:
-          button press=choose("apple") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-apple`:
+          button press=choose("apple") commandfor="maps-chooser" command="close" testId="maps-apple":
             text "Apple Maps"
         if apps.google:
-          button press=choose("google") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-google`:
+          button press=choose("google") commandfor="maps-chooser" command="close" testId="maps-google":
             text "Google Maps"
         if apps.waze:
-          button press=choose("waze") commandfor=`${prefix}maps-chooser` command="close" testId=`${prefix}maps-waze`:
+          button press=choose("waze") commandfor="maps-chooser" command="close" testId="maps-waze":
             text "Waze"
-        button commandfor=`${prefix}maps-chooser` command="close":
+        button commandfor="maps-chooser" command="close":
           text "Cancel"
-      dialog id=`${prefix}no-maps-${entry}` role="alertdialog" aria-label="No maps app installed":
+      dialog id=`no-maps-${entry}` role="alertdialog" aria-label="No maps app installed":
         text "Install Apple Maps, Google Maps, or Waze from the App Store to open your vehicle's location for directions."
-        button commandfor=`${prefix}no-maps-${entry}` command="close" testId=`${prefix}no-maps-ok`:
+        button commandfor=`no-maps-${entry}` command="close" testId="no-maps-ok":
           text "OK"
 
 component MapSheet:
@@ -41,15 +32,13 @@ component MapSheet:
     nowMs: number
     name: string
     address: string
-    provider: string
     apps: MapsApp
     opening: bool
     open: action
     pick: action
-    tried: string
     entry: number
-  // The car's own stamp, clamped to the read that brought it, as on Status.
-  derive locatedMs = status.fetchedMs > 0 ? min(status.occurredMs, status.fetchedMs) : status.occurredMs
+  derive provider = mapsResolved(apps)
+  derive locatedMs = reportedAt(status.occurredMs, status.fetchedMs)
   view:
     column testId="map-sheet" hatch="sheet-fill" padding-bottom=8 flex=1 min-height=0 box-sizing="border-box" background-color="-exact-grouped-background":
       if status.latitude == 0 && status.longitude == 0:
@@ -73,15 +62,9 @@ component MapSheet:
         lexy-map testId="map" flex=1 min-height=0 margin-left=16 margin-right=16
           latitude=status.latitude
           longitude=status.longitude
-          map-zoom=16
-          pin="true"
-          places="true"
-          interactive="true"
+          interactive=true
           marker-title=name
         column hatch="sheet-footer" accent-color=accent() padding-left=16 padding-right=16 padding-top=16 gap=8 flex-shrink=0:
-          // The saved (or only) app opens directly; with several the chooser
-          // asks, listing only the installed ones; with none an alert says so
-          // (src/hooks/use-maps-provider.ts, maps-provider-prompt.ios.tsx).
           if provider != "":
             button press=open(provider) disabled=opening testId="open-maps" appearance="auto" buttonStyle="prominent-glass" height=50 border-radius=25 display="flex" align-items="center" justify-content="center":
               text `Open in ${mapsName(provider)}` font-size=17 font-weight=600 color="#ffffff"
@@ -90,4 +73,4 @@ component MapSheet:
               text "Open in Maps" font-size=17
                 font-weight=600
                 color=(mapsCount(apps) == 0 ? accent() : "#ffffff")
-            MapsChooser(prefix="", apps=apps, choose=pick, entry=entry)
+            MapsChooser(apps=apps, choose=pick, entry=entry)

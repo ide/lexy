@@ -113,7 +113,7 @@ The REST endpoints the OneApp client (3.4.0) is built to call, grouped by functi
 | `GET`  | `/oneapi/v1/ota/update/check`                                              |                                                                     |
 | `GET`  | `/serviceshop/oneapi/v1/service-shop/oneapp/dealers/toyotaCode/{dealerId}` |                                                                     |
 | `GET`  | `/v1/ota4/swUpdate/availability`                                           |                                                                     |
-| `POST` | `enrolKeyRotation/{deviceId}`                                              | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
+| `POST` | `enrolKeyRotation/{deviceId}`                                              | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
 
 ## Remote Commands & Climate
 
@@ -272,13 +272,13 @@ The REST endpoints the OneApp client (3.4.0) is built to call, grouped by functi
 | `GET`    | `/oactp/v1/digital-key/status`                                   |                                                                     |
 | `PUT`    | `/oactp/v1/digital-key/status`                                   |                                                                     |
 | `POST`   | `/oactp/v1/portal/savekey`                                       |                                                                     |
-| `POST`   | `deactivateKey/{keyInfoId}`                                      | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `POST`   | `enrolKey/{deviceId}`                                            | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `GET`    | `getKeyInfo/{keyInfoId}`                                         | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `GET`    | `listKeyInfo/{deviceId}`                                         | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `POST`   | `mobile/initialise`                                              | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `POST`   | `mobile/register`                                                | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `POST`   | `synchronizeNotifications/{keyInfoId}`                           | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
+| `POST`   | `deactivateKey/{keyInfoId}`                                      | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `POST`   | `enrolKey/{deviceId}`                                            | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `GET`    | `getKeyInfo/{keyInfoId}`                                         | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `GET`    | `listKeyInfo/{deviceId}`                                         | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `POST`   | `mobile/initialise`                                              | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `POST`   | `mobile/register`                                                | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `POST`   | `synchronizeNotifications/{keyInfoId}`                           | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
 
 ## Account, Consent & Notifications
 
@@ -383,5 +383,5 @@ The REST endpoints the OneApp client (3.4.0) is built to call, grouped by functi
 | `GET`  | `/oneapi/v2/feedback/faqs/app`                   |                                                                     |
 | `GET`  | `/oneapi/v2/feedback/metadata`                   |                                                                     |
 | `GET`  | `/oneapi/v2/telemetry`                           |                                                                     |
-| `POST` | `compromise`                                     | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
-| `GET`  | `deviceParameter`                                | Digital Key runtime basedevice-api-proxy.prod.digitalkey.toyota.com |
+| `POST` | `compromise`                                     | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |
+| `GET`  | `deviceParameter`                                | device-api-proxy.prod.digitalkey.toyota.com (Digital Key runtime)   |

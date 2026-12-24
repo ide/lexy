@@ -1,46 +1,13 @@
-// The Status tab (src/screens/status-screen.ios.tsx and src/features/vehicle):
-// the car over its parked map, fuel, remote controls, remote-start climate,
-// doors and windows, odometer, tires, and when it last synced.
-use SafeScroll, PanelGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
-use Garage from "./model.contract"
-use Status from "./model.contract"
-use Tire, Tires from "./model.contract"
-use Section from "./model.contract"
-use Climate from "./model.contract"
-use Card from "./model.contract"
-use accent, FittedAction from "./model.contract"
-use Banner from "./model.contract"
-use SectionTitle from "./model.contract"
-use Small from "./model.contract"
-use SmallBold from "./model.contract"
-use can from "./model.contract"
-use isCorner from "./model.contract"
-use cornerOf from "./model.contract"
-use partOf from "./model.contract"
-use closureName from "./model.contract"
-use isOpen from "./model.contract"
-use lowerName from "./model.contract"
-use isUnlocked from "./model.contract"
-use reports from "./model.contract"
-use any from "./model.contract"
-use round from "./model.contract"
-use grouped from "./model.contract"
-use tenths from "./model.contract"
-use exactTime, relativeTime from "./model.contract"
-use distanceUnit from "./model.contract"
-use tireLabel from "./model.contract"
-use failureSummary from "./model.contract"
-use failureAdvice from "./model.contract"
-use failureDetail from "./model.contract"
-use fuelTint from "./model.contract"
-use fuelText from "./model.contract"
-use extraName from "./model.contract"
-use capitalized from "./model.contract"
-use wash from "./model.contract"
-use sessionText from "./model.contract"
-use warningTitle from "./model.contract"
-use SignOutConfirmation from "./settings.contract"
-use SignOutButton from "./settings.contract"
+// The Status tab: the car over its parked map, fuel, remote controls, remote-start climate, doors and windows, odometer,
+// tires, and when it last synced. Specs shares its warning banners and full-screen states.
+use {
+  Banner, Card, Climate, FittedAction, Garage, PanelGrid, SafeScroll, Section, SectionTitle, Small, SmallBold, Status, Tire, Tires,
+  accent, capitalized, closureName, cornerOf, distanceUnit, exactTime, extraName, failureAdvice, failureDetail, failureSummary,
+  fuelText, fuelTint, grouped, isCorner, isLocked, isOpen, isUnlocked, leadingSegmentWidth, lowerName, openingRank, openingSymbol,
+  openingSymbolSize, partOf, relativeTime, reportedAt, reports, sectionAt, sessionText, tenths, tireLabel, trailingSegmentStart,
+  warningTitle, warningWash
+} from "./model.contract"
+use { SignOutButton, SignOutConfirmation } from "./settings.contract"
 
 style ParkedAction:
   width="8.706rem" max-width="100%" height="2.82rem" min-height=48 border-radius=24
@@ -64,6 +31,10 @@ style DefrostAction:
   flex-grow=1 flex-basis="9rem" min-height=44 height="2.6rem" border-radius=12
   display="flex" flex-direction="row" align-items="center" justify-content="center"
 
+style TimestampPopover:
+  box-sizing="border-box" padding=16
+  max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))"
+
 component CommandButton:
   props:
     waiting: bool
@@ -77,10 +48,10 @@ component CommandButton:
     iconSize: number
     entry: number
   view:
-    // The tile stays in place from loading through confirmation. Only the symbol uses the action tint.
+    // Keep the tile in place from loading through confirmation
     column class=CommandTile flex=1 min-width="5.5rem" background-color=(inset ? "-exact-quaternary-fill" : "-exact-secondary-grouped-background"):
       if !waiting:
-        // Block repeat commands without flashing the controls dim during submission
+        // Stay opaque while disabled, or every tile would flash dim as a command goes out
         button commandfor=`confirm-${command}-${entry}` command="show-modal" press=prepare opacity=1 disabled=disabled testId=`command-${command}` aria-label=label appearance="auto" buttonStyle="plain" accent-color=tint flex=1 width="100%" padding=4 gap=6 display="flex" flex-direction="column" align-items="center" justify-content="center":
           image `symbol:sf/${symbol}` font-size=iconSize -exact-tint-color=tint
           text label font-size="0.765rem" font-weight=600 color="-exact-label"
@@ -102,8 +73,8 @@ component CommandConfirmation:
       button commandfor=`confirm-${command}-${entry}` command="close" testId=`cancel-${command}`:
         text "Cancel"
 
-// The extra controls under "More controls", in Lexy's order. CommandConfirmations holds their
-// confirmations, outside StatusScreen's two columns, so a fold does not close one that is open.
+// CommandConfirmations holds these controls' confirmations outside StatusScreen's columns, so folding the device does not
+// close one that is open
 component MoreControls:
   props:
     waiting: bool
@@ -112,11 +83,11 @@ component MoreControls:
     hazardsOn: bool
     busy: bool
     entry: number
-  // Reserve the standard control slots only until the vehicle profile arrives
+  // Show every slot until the vehicle's profile says which controls it has
   derive unknown = waiting && capabilities.length == 0
   view:
     row flex-wrap="wrap" gap=8 padding-left=16 padding-right=16 padding-bottom=16:
-      if unknown || can(capabilities, "trunkLockUnlockCapable"):
+      if unknown || capabilities.includes("trunkLockUnlockCapable"):
         column class=MoreControlSlot:
           CommandButton(
             waiting=waiting,
@@ -143,7 +114,7 @@ component MoreControls:
             iconSize=20,
             entry=entry
           )
-      if unknown || can(capabilities, "hazardCapable"):
+      if unknown || capabilities.includes("hazardCapable"):
         column class=MoreControlSlot:
           CommandButton(
             waiting=waiting,
@@ -157,7 +128,7 @@ component MoreControls:
             iconSize=20,
             entry=entry
           )
-      if unknown || can(capabilities, "lightsCapable"):
+      if unknown || capabilities.includes("lightsCapable"):
         column class=MoreControlSlot:
           CommandButton(
             waiting=waiting,
@@ -171,7 +142,7 @@ component MoreControls:
             iconSize=19,
             entry=entry
           )
-      if unknown || can(capabilities, "buzzerCapable"):
+      if unknown || capabilities.includes("buzzerCapable"):
         column class=MoreControlSlot:
           CommandButton(
             waiting=waiting,
@@ -185,7 +156,7 @@ component MoreControls:
             iconSize=18,
             entry=entry
           )
-      if unknown || can(capabilities, "hornCapable"):
+      if unknown || capabilities.includes("hornCapable"):
         column class=MoreControlSlot:
           CommandButton(
             waiting=waiting,
@@ -247,7 +218,7 @@ component CommandConfirmations:
           run=run,
           entry=entry
         )
-      if can(capabilities, "trunkLockUnlockCapable"):
+      if capabilities.includes("trunkLockUnlockCapable"):
         CommandConfirmation(
           command="trunk-lock",
           title="Lock the trunk?",
@@ -266,7 +237,7 @@ component CommandConfirmations:
           run=run,
           entry=entry
         )
-      if can(capabilities, "hazardCapable"):
+      if capabilities.includes("hazardCapable"):
         if hazardsOn:
           CommandConfirmation(
             command="hazard-off",
@@ -287,7 +258,7 @@ component CommandConfirmations:
             run=run,
             entry=entry
           )
-      if can(capabilities, "lightsCapable"):
+      if capabilities.includes("lightsCapable"):
         CommandConfirmation(
           command="headlight-on",
           title="Flash the headlights?",
@@ -297,7 +268,7 @@ component CommandConfirmations:
           run=run,
           entry=entry
         )
-      if can(capabilities, "buzzerCapable"):
+      if capabilities.includes("buzzerCapable"):
         CommandConfirmation(
           command="buzzer-warning",
           title="Sound the buzzer?",
@@ -307,7 +278,7 @@ component CommandConfirmations:
           run=run,
           entry=entry
         )
-      if can(capabilities, "hornCapable"):
+      if capabilities.includes("hornCapable"):
         CommandConfirmation(
           command="sound-horn",
           title="Sound the horn?",
@@ -318,8 +289,6 @@ component CommandConfirmations:
           entry=entry
         )
 
-// vehicle-state.ios.tsx StateScreen: a whole screen saying why there is
-// nothing to show, and the one thing to do about it.
 component ReportProblemButton:
   props:
     press: action
@@ -328,6 +297,7 @@ component ReportProblemButton:
     button press=press testId=id appearance="auto" buttonStyle="bordered":
       text "Report a Problem"
 
+// A whole screen saying why there is nothing to show, and what to do about it
 component VehicleState:
   props:
     symbol: string
@@ -336,17 +306,14 @@ component VehicleState:
     label: string
     press: action
     report: action
-    // A retry it started is out: the state stays, its button disabled
+    // Its retry is in flight
     busy: bool
     id: string
     // Developer mode's technical line under the message; "" for none
     detail: string
   view:
-    // In the scroller's flow, at its natural height with some padding: it
-    // takes the room left under any banner and centres in it, and on a
-    // phone too short for it the screen scrolls a little instead.
-    // The text keeps one measure wherever the state sits (Status pads its
-    // column, Specs does not), so it wraps the same on both.
+    // Center in the room left under any banner, and scroll on a phone too short for it. The text's own maximum width wraps
+    // it the same on both screens.
     column flex-grow=1 justify-content="center" align-items="center" gap=16 padding-top=32 padding-bottom=32 testId=id:
       image `symbol:sf/${symbol}` font-size=44 width=56 height=45 object-fit="contain" color="-exact-secondary-label"
       text title role="heading" aria-level=2 font-size=22 font-weight=400 line-height="28px" text-align="center" max-width=320
@@ -366,26 +333,24 @@ component VehicleState:
 keyframes bannerExit:
   to opacity=0
 
-// status-banner.tsx's amber banner: a symbol, a bold line and a lighter one,
-// then the banner's own control, if it has one, centered below them.
 component WarningBanner:
   props:
     id: string
     symbol: string
-    // The triangle sits in a 22-point frame; the wifi glyph at its own size.
+    // Give the symbol a square frame instead of its own size
     framed: bool
     title: string
     message: string
     // Developer mode's technical line under the message; "" for none
     detail: string
-    // Reduce Motion: the banner only fades
+    // Reduce Motion: fade without moving
     still: bool
     // The space above it, which comes and goes with it
     above: string
   slot
   view:
-    // It comes and goes with its `if`, so its own exit plays
-    column testId=id margin-top=above class=Banner background-color=wash("-exact-system-orange") hatch="banner" data-still=still -exact-exit-animation="bannerExit 250ms ease-in forwards":
+    // The banner is the root of its `if`, so its exit animation plays
+    column testId=id margin-top=above class=Banner background-color=warningWash() hatch="banner" data-still=still -exact-exit-animation="bannerExit 250ms ease-in forwards":
       row gap=8 align-items="center" align-self="stretch":
         if framed:
           image `symbol:sf/${symbol}` font-size=17
@@ -404,20 +369,114 @@ component WarningBanner:
               testId=`${id}-detail`
       children
 
-// A pressable row's badge (expandable-card.tsx): its symbol over a 15% wash, both in
-// `tint` as the badge's accent, so they grey with the tint behind a sheet or an alert, as a
-// control does. The symbol is positioned too, so it paints over the wash.
+// The settled warning over a vehicle screen, and what the person can do about it
+component ScreenWarning:
+  props:
+    warning: string
+    // Starts the controls' test ids: "status" or "specs"
+    screen: string
+    // Starts the banners' test ids and the sign-out dialog's id, one of each per screen
+    prefix: string
+    above: string
+    framed: bool
+    hasCar: bool
+    // Why the read failed
+    reason: string
+    // The screen shows the latest data saved
+    saved: bool
+    detail: string
+    still: bool
+    signingOut: bool
+    reportProblem: action
+    entry: number
+  view:
+    if warning == "offline":
+      WarningBanner(
+        id=`${prefix}offline`,
+        still=still,
+        above=above,
+        symbol="wifi.slash",
+        framed=false,
+        title=warningTitle(warning),
+        message=(hasCar ? "Showing the latest data we saved." : "Reconnect to see your vehicle."),
+        detail=""
+      )
+    if warning == "garage-error":
+      WarningBanner(
+        id=`${prefix}garage-error`,
+        still=still,
+        above=above,
+        symbol="exclamationmark.triangle.fill",
+        framed=framed,
+        title=warningTitle(warning),
+        message=`${reason}${saved ? " Showing the latest data we saved." : ""} Pull down to try again.`,
+        detail=detail
+      ):
+        ReportProblemButton(press=reportProblem("car-data"), id=`${screen}-garage-report`)
+    // Lexus refused the session, which stays until the person signs out
+    if warning == "session":
+      WarningBanner(
+        id=`${prefix}session-refused`,
+        still=still,
+        above=above,
+        symbol="exclamationmark.triangle.fill",
+        framed=framed,
+        title=warningTitle(warning),
+        message=sessionText(saved),
+        detail=detail
+      ):
+        row gap=8 flex-wrap="wrap" justify-content="center":
+          SignOutButton(prefix=`${prefix}session-`, disabled=signingOut, entry=entry)
+          ReportProblemButton(press=reportProblem("sign-in"), id=`${screen}-session-report`)
+
+// Why a vehicle screen has nothing to show: an account without a vehicle, or a read that failed
+component MissingVehicle:
+  props:
+    garage: Garage
+    emptyId: string
+    errorId: string
+    detail: string
+    retrying: bool
+    reload: action
+    reportProblem: action
+  view:
+    if garage.ok && garage.carCount == 0:
+      VehicleState(
+        symbol="car.2",
+        title="No vehicle found",
+        message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
+        label="Check again",
+        press=reload,
+        report=reportProblem("car-data"),
+        busy=retrying,
+        id=emptyId,
+        detail=""
+      )
+    if !garage.ok:
+      VehicleState(
+        symbol="exclamationmark.triangle",
+        title="Vehicle data unavailable",
+        message=failureAdvice(garage.status, garage.error),
+        detail=detail,
+        label="Try again",
+        press=reload,
+        report=reportProblem("car-data"),
+        busy=retrying,
+        id=errorId
+      )
+
+// A pressable row's badge: its symbol over a 15% wash, both in `tint` as the badge's accent, so they turn gray with the
+// tint behind a sheet or an alert, as a control does. The symbol is positioned to paint over the wash.
 component RowBadge:
   props:
     tint: string
   slot
   view:
     box width=36 height=36 border-radius=18 accent-color=tint position="relative" display="flex" align-items="center" justify-content="center":
-      image "symbol:icon.circle.fill" position="absolute" inset=0 width=36 height=36 object-fit="contain" color=tint opacity=0.15 aria-hidden=true
+      image "symbol:sf/circle.fill" position="absolute" inset=0 width=36 height=36 object-fit="contain" color=tint opacity=0.15 aria-hidden=true
       box position="relative" display="flex":
         children
 
-// A status line in a corner of Doors & Windows: symbol, then words.
 component StatusLine:
   props:
     symbol: string
@@ -433,7 +492,7 @@ component StatusLine:
         height=20
       text words font-size=15 color="-exact-label"
 
-// A corner of the car: its door and window (closures-summary.ios.tsx).
+// A corner of the car: its door and its window
 component Corner:
   props:
     title: string
@@ -454,37 +513,34 @@ component Corner:
               tint="-exact-system-orange",
               words="Door open"
             )
+          elif lockPending:
+            StatusLine(
+              symbol=(lockTarget == "locked" ? "lock.fill" : "lock.open.fill"),
+              pointsize=15,
+              tint=(lockTarget == "locked" ? "-exact-system-green" : "-exact-system-orange"),
+              words=(lockTarget == "locked" ? "Locking…" : "Unlocking…")
+            )
+          elif isUnlocked(d):
+            StatusLine(
+              symbol="lock.open.fill",
+              pointsize=15,
+              tint="-exact-system-orange",
+              words="Door unlocked"
+            )
+          elif isLocked(d):
+            StatusLine(
+              symbol="lock.fill",
+              pointsize=15,
+              tint="-exact-system-green",
+              words="Door locked"
+            )
           else:
-            if lockPending:
-              StatusLine(
-                symbol=(lockTarget == "locked" ? "lock.fill" : "lock.open.fill"),
-                pointsize=15,
-                tint=(lockTarget == "locked" ? "-exact-system-green" : "-exact-system-orange"),
-                words=(lockTarget == "locked" ? "Locking…" : "Unlocking…")
-              )
-            else:
-              if isUnlocked(d):
-                StatusLine(
-                  symbol="lock.open.fill",
-                  pointsize=15,
-                  tint="-exact-system-orange",
-                  words="Door unlocked"
-                )
-              else:
-                if any(d.values, "Locked"):
-                  StatusLine(
-                    symbol="lock.fill",
-                    pointsize=15,
-                    tint="-exact-system-green",
-                    words="Door locked"
-                  )
-                else:
-                  StatusLine(
-                    symbol="checkmark.circle.fill",
-                    pointsize=15,
-                    tint="-exact-system-green",
-                    words="Door closed"
-                  )
+            StatusLine(
+              symbol="checkmark.circle.fill",
+              pointsize=15,
+              tint="-exact-system-green",
+              words="Door closed"
+            )
         none:
           box
       match window:
@@ -512,6 +568,23 @@ component TireReading:
         row gap=4 align-items="center":
           image "symbol:sf/exclamationmark.triangle.fill" font-size=14 color="-exact-system-orange" width=17 height=17
           text "Low" class=SmallBold color="-exact-label"
+
+component TripReading:
+  props:
+    label: string
+    distance: number
+    unit: string
+    known: bool
+  view:
+    column flex-grow=1 flex-basis="4rem" gap=4:
+      text label class=SmallBold color="-exact-secondary-label"
+      row gap=3 align-items="baseline" flex-wrap="wrap":
+        text (known ? tenths(distance) : "—") font-size="1rem"
+          line-height=1.294
+          font-weight=600
+          font-variant-numeric="tabular-nums"
+        if known:
+          text unit class=Small color="-exact-secondary-label"
 
 component StatusScreen:
   props:
@@ -541,24 +614,20 @@ component StatusScreen:
     // Reduce Motion: banners fade without moving, and nothing glides
     still: bool
     firstLoad: bool
-    notice: string
-    checkedAt: number
     nowMs: number
     moreOpen: bool
     wide: bool
     book: bool
     closuresOpen: bool
     climateLoading: bool
-    // A change on its way to the car: the card pulses until it lands.
     climateWriting: bool
-    utcOffset: number
     online: bool
-    // The settled warning banner app.contract decides to show for this screen
+    // The settled warning this screen shows, "" for none
     warning: string
     engineKnown: bool
     engineLoading: bool
     climateWanted: bool
-    // Each defrost as shown: the tapped value while it saves.
+    // As shown: the pressed value while it saves, else the car's
     frontDefrost: bool
     rearDefrost: bool
     reload: action
@@ -568,26 +637,22 @@ component StatusScreen:
     toggleClosures: action
     setClimateOn: action
     setTemperature: action
-    // The setpoint shown: the one under the finger, else the car's.
+    // As shown: the one under the finger, else the car's
     temperature: number
     dragTemperature: action
     toggleDefrost: action
-    // The session warning's Sign Out, as Settings' (app.contract `signOut`)
     signOut: action
     signingOut: bool
     reportProblem: action
     entry: number
   derive car = garage.car
   derive failureNote = developer ? (!garage.ok ? failureDetail("Vehicle list", garage.status, garage.error) : failureDetail("Status", status.status, status.error)) : ""
-  // The car's own stamp, clamped to the read that brought it.
-  derive syncedMs = checkedAt > 0 ? min(status.occurredMs, checkedAt) : status.occurredMs
-  derive staleMs = checkedAt > 0 ? min(status.closuresStaleMs, checkedAt) : status.closuresStaleMs
+  derive syncedMs = reportedAt(status.occurredMs, status.fetchedMs)
   derive syncedAgo = status.ok && syncedMs > 0 ? relativeTime(syncedMs, nowMs) : ""
-  derive checkedAgo = checkedAt > 0 ? relativeTime(checkedAt, nowMs) : ""
-  derive staleAgo = status.closuresStaleMs > 0 ? relativeTime(staleMs, nowMs) : ""
-  // Hide the Doors & Windows caveat when every reading came from the latest sync
-  // or rounds to the same relative time as the footer.
-  derive showClosuresStale = !firstLoad && status.closuresStaleMs > 0 && staleAgo != "" && staleAgo != syncedAgo
+  derive checkedAgo = status.fetchedMs > 0 ? relativeTime(status.fetchedMs, nowMs) : ""
+  derive staleAgo = status.closuresStaleMs > 0 ? relativeTime(reportedAt(status.closuresStaleMs, status.fetchedMs), nowMs) : ""
+  // Name the last full check only when it reads as older than the sync in the footer
+  derive showClosuresStale = !firstLoad && staleAgo != "" && staleAgo != syncedAgo
   derive syncedLine = syncedAgo != "" ? `Vehicle last synced with Lexus ${syncedAgo}.` : "Vehicle sync time unavailable."
   derive checkedLine = checkedAgo != "" ? `Lexy last checked ${checkedAgo}.` : "Last check time unavailable."
   derive engineWord = enginePending ? (engineTarget == "running" ? "Starting" : "Stopping") : (engineRunning ? "Started" : "Stopped")
@@ -601,26 +666,49 @@ component StatusScreen:
   derive lockColor = lockState == "locked" ? "-exact-system-green" : (lockState == "unlocked" ? "-exact-system-orange" : "-exact-secondary-label")
   derive unlockedRows = rows.filter(s => isUnlocked(s) && !isOpen(s))
   derive issues = openRows.length + unlockedRows.length
-  derive allLocked = doorRows.length > 0 && doorRows.filter(d => any(d.values, "Locked")).length == doorRows.length
-  // closure-summary.ts: the verdict the card leads with.
+  derive allLocked = doorRows.length > 0 && doorRows.every(d => isLocked(d))
+  // The card leads with what is open or unlocked, else that all is well
   derive single = match first(openRows) { case some(s) => `${closureName(s)} open`, case none => match first(unlockedRows) { case some(s) => `${closureName(s)} unlocked`, case none => "" } }
-  derive headline = lockPending ? (lockTarget == "locked" ? "Locking…" : "Unlocking…") : (issues == 0 ? (allLocked ? "All secure" : "All closed") : (issues == 1 ? single : (openRows.length == 0 ? `${unlockedRows.length} doors unlocked` : (unlockedRows.length == 0 ? `${openRows.length} open` : `${openRows.length} open, ${unlockedRows.length} unlocked`))))
-  // closure-summary.ts settledGroups/restSubline: the subline names only
-  // what was read and is settled — doors, then windows and each opening.
+  derive headline = (
+    lockPending ? (lockTarget == "locked" ? "Locking…" : "Unlocking…") :
+    issues == 0 ? (allLocked ? "All secure" : "All closed") :
+    issues == 1 ? single :
+    openRows.length == 0 ? `${unlockedRows.length} doors unlocked` :
+    unlockedRows.length == 0 ? `${openRows.length} open` :
+    `${openRows.length} open, ${unlockedRows.length} unlocked`
+  )
+  // The line under it names only what was read and is as it should be: doors, then windows and each opening
   derive settledDoors = doorRows.filter(d => !isOpen(d) && !isUnlocked(d))
-  derive doorsPart = settledDoors.length == 0 ? "" : (settledDoors.filter(d => any(d.values, "Locked")).length == settledDoors.length ? "Doors locked" : "Doors closed")
+  derive doorsPart = settledDoors.length == 0 ? "" : (settledDoors.every(d => isLocked(d)) ? "Doors locked" : "Doors closed")
   derive settledWindows = corners.filter(s => partOf(s) == "window" && !isOpen(s))
   derive settledOpenings = openings.filter(o => !isOpen(o) && !isUnlocked(o))
   derive restCount = (settledWindows.length > 0 ? 1 : 0) + settledOpenings.length
-  derive o1 = match first(settledOpenings) { case some(o) => o.section, case none => "" }
-  derive o2 = settledOpenings.filter((o, i) => i == 1).map(o => lowerName(o.section)).join("")
-  derive restText = restCount == 0 ? "" : (restCount >= 3 ? "Everything else closed" : (settledWindows.length > 0 ? (restCount == 1 ? "Windows closed" : `Windows and ${lowerName(o1)} closed`) : (restCount == 1 ? `${o1} closed` : `${o1} and ${o2} closed`)))
-  derive subline = lockPending ? restText : (issues == 0 ? (doorsPart != "" && restText != "" ? `${doorsPart} · ${restText}` : `${doorsPart}${restText}`) : ((doorsPart != "" ? 1 : 0) + restCount == 0 ? "" : (doorsPart == "Doors locked" ? "Everything else closed and locked" : "Everything else closed")))
-  // The one exception's own symbol: a door, a window, an opening.
-  derive singleSymbol = match first(openRows) { case some(s) => (isCorner(s) ? (partOf(s) == "door" ? "lock.open.fill" : (s.category.includes("Passenger") ? "car.window.left" : "car.window.right")) : (s.section.includes("Moon") ? "moon.fill" : (s.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill"))), case none => "lock.open.fill" }
-  derive verdictSymbol = lockPending ? (lockTarget == "locked" ? "lock.fill" : "lock.open.fill") : (issues == 0 ? (allLocked ? "checkmark.shield.fill" : "checkmark.circle.fill") : (issues == 1 ? singleSymbol : (openRows.length == 0 ? "lock.open.fill" : "exclamationmark.triangle.fill")))
+  derive o1 = first(settledOpenings)?.section ?? ""
+  derive o2 = lowerName(settledOpenings.at(1)?.section ?? "")
+  derive restText = (
+    restCount == 0 ? "" :
+    restCount >= 3 ? "Everything else closed" :
+    settledWindows.length == 0 ? (restCount == 1 ? `${o1} closed` : `${o1} and ${o2} closed`) :
+    restCount == 1 ? "Windows closed" : `Windows and ${lowerName(o1)} closed`
+  )
+  derive subline = (
+    lockPending ? restText :
+    issues == 0 ? [doorsPart, restText].filter(part => part != "").join(" · ") :
+    doorsPart == "Doors locked" ? "Everything else closed and locked" :
+    doorsPart != "" || restCount > 0 ? "Everything else closed" :
+    ""
+  )
+  // A single exception shows its own symbol: a door's, a window's or an opening's
+  derive singleSymbol = match first(openRows) { case some(s) => (!isCorner(s) ? openingSymbol(s.section) : (partOf(s) == "door" ? "lock.open.fill" : (s.category.includes("Passenger") ? "car.window.left" : "car.window.right"))), case none => "lock.open.fill" }
+  derive verdictSymbol = (
+    lockPending ? (lockTarget == "locked" ? "lock.fill" : "lock.open.fill") :
+    issues == 0 ? (allLocked ? "checkmark.shield.fill" : "checkmark.circle.fill") :
+    issues == 1 ? singleSymbol :
+    openRows.length == 0 ? "lock.open.fill" :
+    "exclamationmark.triangle.fill"
+  )
   derive fuel = firstLoad ? 0 : round(status.fuel)
-  // Keep the same four slots until the first set of pressures settles
+  // Keep a slot for each wheel until the first pressures arrive
   derive pressures = firstLoad ? ["flTirePressure", "frTirePressure", "rlTirePressure", "rrTirePressure"].map(p => Tire(position=p, value=0, low=false)) : tires.tires
   derive climateEnabled = climate.ok && climateWanted
   derive awaitingClimate = firstLoad || (!climate.ok && climateLoading)
@@ -629,111 +717,59 @@ component StatusScreen:
   derive unit = distanceUnit(status.rangeUnit)
   derive odoUnit = distanceUnit(status.odometerUnit)
   derive extras = capabilities.map(f => extraName(f)).filter(n => n != "")
-  // describeExtraControls: "Trunk, headlights, hazards, horn, and buzzer".
-  derive extrasText = extras.length == 0 ? "" : (extras.length == 1 ? capitalized(extras.join("")) : `${extras.filter((n, i) => i < extras.length - 1).map((n, i) => i == 0 ? capitalized(n) : n).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.filter((n, i) => i == extras.length - 1).join("")}`)
+  // "Trunk, headlights, hazards, horn, and buzzer"
+  derive extrasText = capitalized(extras.length < 2 ? extras.join("") : `${extras.slice(0, -1).join(", ")}${extras.length > 2 ? "," : ""} and ${extras.slice(-1).join("")}`)
   derive showBody = car.vin != "" || loading
-  derive canEngine = can(capabilities, "remoteEngineStartStop")
+  derive canEngine = capabilities.includes("remoteEngineStartStop")
   derive showEngine = canEngine && (engineKnown || enginePending)
   derive awaitingEngine = firstLoad ? (canEngine || capabilities.length == 0) : (canEngine && engineLoading && !showEngine)
   view:
-    // Inset the scroll port to the safe area on empty and error states so min-height="100%" centers without adding bar-height scroll travel
+    // Inset the scroll port to the safe area for a full-screen state, so that centering it with min-height="100%" adds no
+    // scrolling by the bars' height
     column box-sizing="border-box" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" padding-top=(showBody ? "0px" : "var(--exact-safe-area-inset-top, 0px)") padding-bottom=(showBody ? "0px" : "var(--exact-safe-area-inset-bottom, 0px)"):
       scroll id="screen-scroll" testId="status-scroll" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical" -exact-scroll-edge-effect-style="top bottom soft":
         column box-sizing="border-box" min-height=(showBody ? "0px" : "100%"):
           column box-sizing="border-box" padding-top=16 padding-bottom=(firstLoad ? 16 : 0) gap=16 flex-grow=(!showBody ? 1 : 0):
-            // Banners (src/components/ui/status-banner.tsx)
-            // use-vehicle-screen.tsx / status-banner.tsx: offline, amber.
-            if warning == "offline":
-              WarningBanner(
-                id="offline",
-                still=still,
-                above="0px",
-                symbol="wifi.slash",
-                framed=false,
-                title=warningTitle("offline"),
-                message=(car.vin != "" ? "Showing the latest data we saved." : "Reconnect to see your vehicle."),
-                detail=""
-              )
-            // use-vehicle-screen.tsx: "Couldn't refresh" over data already shown.
-            if warning == "garage-error":
-              WarningBanner(
-                id="garage-error",
-                still=still,
-                above="0px",
-                symbol="exclamationmark.triangle.fill",
-                framed=true,
-                title=warningTitle("garage-error"),
-                message=`${(!garage.ok ? failureSummary(garage.status, garage.error) : failureSummary(status.status, status.error))}${(status.ok ? " Showing the latest data we saved." : "")} Pull down to try again.`,
-                detail=failureNote
-              ):
-                ReportProblemButton(press=reportProblem("car-data"), id="status-garage-report")
-            // Offer Sign Out when Lexus refused the session, which stays until the person signs out
-            if warning == "session":
-              WarningBanner(
-                id="session-refused",
-                still=still,
-                above="0px",
-                symbol="exclamationmark.triangle.fill",
-                framed=true,
-                title=warningTitle("session"),
-                message=sessionText(status.ok),
-                detail=failureNote
-              ):
-                row gap=8 flex-wrap="wrap" justify-content="center":
-                  SignOutButton(prefix="session-", disabled=signingOut, entry=entry)
-                  ReportProblemButton(press=reportProblem("sign-in"), id="status-session-report")
-            if car.vin == "" && !loading && garage.ok && garage.carCount == 0:
-              VehicleState(
-                symbol="car.2",
-                title="No vehicle found",
-                message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
-                label="Check again",
-                press=reload,
-                report=reportProblem("car-data"),
-                busy=retrying,
-                id="no-vehicle",
-                detail=""
-              )
-            if car.vin == "" && !loading && !garage.ok:
-              VehicleState(
-                symbol="exclamationmark.triangle",
-                title="Vehicle data unavailable",
-                message=failureAdvice(garage.status, garage.error),
+            ScreenWarning(
+              warning=warning,
+              screen="status",
+              prefix="",
+              above="0px",
+              framed=true,
+              hasCar=car.vin != "",
+              reason=(!garage.ok ? failureSummary(garage.status, garage.error) : failureSummary(status.status, status.error)),
+              saved=status.ok,
+              detail=failureNote,
+              still=still,
+              signingOut=signingOut,
+              reportProblem=reportProblem,
+              entry=entry
+            )
+            if !showBody:
+              MissingVehicle(
+                garage=garage,
+                emptyId="no-vehicle",
+                errorId="vehicle-error",
                 detail=failureNote,
-                label="Try again",
-                press=reload,
-                report=reportProblem("car-data"),
-                busy=retrying,
-                id="vehicle-error"
+                retrying=retrying,
+                reload=reload,
+                reportProblem=reportProblem
               )
-            if notice != "":
-              row testId="notice" class=Banner background-color=wash("-exact-system-blue") hatch="banner" data-still=still -exact-exit-animation="bannerExit 250ms ease-in forwards":
-                image "symbol:icon.checkmark.circle.fill" font-size=17
-                  color="-exact-system-blue"
-                  object-fit="scale-down"
-                  width=22
-                  height=22
-                text notice class=SmallBold color="-exact-system-blue" flex=1
             if firstLoad || car.vin != "":
               // Above the banners, which it covers as they come and go
               column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=firstLoad align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
-                // Hero card (hero-card.ios.tsx): the car over its parked map.
                 column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   if !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
-                    // Only the map is cut to the card's corners: the clip renders what it holds offscreen in every
-                    // frame the card scrolls, so it holds nothing else
+                    // Clip only the map to the card's corners, as what a clip holds renders offscreen in every frame that
+                    // the card scrolls
                     column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="hidden" hatch="clipped":
                       lexy-map width="100%"
                         height="100%"
                         latitude=status.latitude
                         longitude=status.longitude
-                        map-zoom=16
-                        pin="false"
-                        places="false"
-                        interactive="false"
-                  // Pass touches through the image to MapKit’s Legal link
-                  // hero-card.ios.tsx: the render at 110% width (700×631), centred and
-                  // clipped to a 185pt frame, which trims its empty margins.
+                        interactive=false
+                  // Overfill the frame to trim the render's empty margins, and pass touches through it to MapKit's Legal
+                  // link
                   row position="relative" width="100%" height=185 overflow="hidden" align-items="center" justify-content="center" pointer-events="none":
                     if !firstLoad && car.image != "":
                       image car.image aria-label=car.description hatch="vehicle-image" data-still=still
@@ -748,9 +784,8 @@ component StatusScreen:
                       box class=ParkedAction background-color="-exact-tertiary-fill"
                     else:
                       button press=openMap pointer-events="auto" testId="last-parked" appearance="auto" buttonStyle="glass" -exact-control-size="small" gap=8 class=ParkedAction display="flex" flex-direction="row" align-items="center" justify-content="center":
-                        image "symbol:icon.map.fill" font-size=15 -exact-tint-color="light-dark(#e81c24, #ff4547)"
+                        image "symbol:sf/map.fill" font-size=15 -exact-tint-color="light-dark(#e81c24, #ff4547)"
                         text "Last Parked" font-size="0.882rem" font-weight=600 color="-exact-label"
-                // Fuel (fuel-bar.tsx)
                 column class=Card testId="fuel" padding=16 gap=8 grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "2" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8:
                     row gap=4 align-items="center":
@@ -778,37 +813,22 @@ component StatusScreen:
                           class=SmallBold height="1lh"
                           border-radius=6
                           background-color="-exact-tertiary-fill"
-                          hatch="presentation" data-pulse=(!firstLoad && online ? "pending" : "")
+                          hatch="pulse" data-pulse=(!firstLoad && online ? "pending" : "")
                       if !loading:
                         text "Unavailable" testId="fuel-unavailable"
                           class=SmallBold
                           color="-exact-secondary-label"
                   row gap=4:
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, fuel * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 25) * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 50) * 4))}%`
-                        background-color=fuelTint(fuel)
-                    box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
-                      box height="100%"
-                        border-radius=4
-                        width=`${min(100, max(0, (fuel - 75) * 4))}%`
-                        background-color=fuelTint(fuel)
+                    for quarter in range(4) key=quarter:
+                      box flex=1 height=8 border-radius=4 background-color="-exact-tertiary-fill" overflow="hidden":
+                        box height="100%"
+                          border-radius=4
+                          width=`${min(100, max(0, (fuel - quarter * 25) * 4))}%`
+                          background-color=fuelTint(fuel)
                 column testId="controls-column" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1 / span 5" : "auto") margin-left=trailingSegmentStart(book):
-                  // Remote controls (vehicle-controls.ios.tsx)
                   column gap=8 testId="controls":
-                    // The title's inset is the row's, so statuses that wrap under the title start where its
-                    // words do. Keep room for “Unlocking” and “Stopping” throughout confirmation.
+                    // Inset the row instead of the title, so states that wrap under it start where its words do. The
+                    // minimum widths leave room for “Unlocking” and “Stopping”.
                     row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
                       text "Remote Controls"
                         class=SectionTitle role="heading" aria-level=2
@@ -828,22 +848,21 @@ component StatusScreen:
                             text lockWord testId="lock-label" min-width="5.25em"
                               class=SmallBold
                               color=lockColor
-                              hatch="presentation" data-pulse=(lockPending ? "pending" : "")
+                              hatch="pulse" data-pulse=(lockPending ? "pending" : "")
                         if showEngine || awaitingEngine:
                           row gap=4 align-items="center" flex-shrink=0 testId="engine-state":
                             if awaitingEngine:
                               box width=13 height=13 border-radius=7 background-color="-exact-tertiary-fill"
                               box class=SmallBold width="4.5em" height="1lh" border-radius=6 background-color="-exact-tertiary-fill"
                             else:
-                              image "symbol:icon.power" font-size=13 line-height="15px"
+                              image "symbol:sf/power" font-size=13 line-height="15px"
                                 color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
                                 object-fit="scale-down"
                                 width=13
                                 height=13
                               text engineWord class=SmallBold min-width="4.5em"
                                 color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
-                                hatch="presentation" data-pulse=(enginePending ? "pending" : "")
-                    // vehicle-controls.ios.tsx: Lock, Unlock and Start/Stop, always.
+                                hatch="pulse" data-pulse=(enginePending ? "pending" : "")
                     row gap=8 flex-wrap="wrap":
                       CommandButton(
                         waiting=firstLoad,
@@ -884,10 +903,9 @@ component StatusScreen:
                     if extras.length > 0 || (firstLoad && capabilities.length == 0):
                       column class=Card hatch="disclosure" margin-top=8 testId="more-controls":
                         button hatch="disclosure-label" text-align="left" press=toggleMore disabled=(wide || firstLoad) testId="toggle-more" opacity=(firstLoad ? 0 : 1) min-height=56 padding-top=12 padding-bottom=12 box-sizing="content-box" padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
-                          // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                           row flex=1 min-width=0 align-items="center" gap=12:
                             RowBadge(tint="-exact-system-blue"):
-                              image "symbol:icon.slider_horizontal_3" font-size=16
+                              image "symbol:adjust" font-size=16
                                 color="-exact-system-blue"
                                 object-fit="scale-down"
                                 width=22
@@ -895,7 +913,7 @@ component StatusScreen:
                             column flex=1 min-width=0 gap=2:
                               text "More controls" font-size="1rem" line-height=1.176 font-weight=600 color="-exact-label"
                               text (extrasText == "" ? " " : extrasText) font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
-                          image "symbol:icon.chevron.right" font-size=14
+                          image "symbol:sf/chevron.right" font-size=14
                             font-weight=600
                             color="-exact-secondary-label"
                             object-fit="scale-down"
@@ -903,11 +921,8 @@ component StatusScreen:
                             height=20
                             hatch="chevron" data-open=moreOpen
                             display=(wide ? "none" : "flex")
-                        // expandable-card.tsx: the detail's height eases from 0 to its own
-                        // over 300 ms (EXPAND_TIMING), clipped, with the chevron. A wide screen
-                        // shows the card open. Each layout holds the controls in a column of its
-                        // own, so a fold shows the narrow layout's choice at once instead of
-                        // easing from the open card to it.
+                        // Give each layout a column of its own, so folding the device shows the narrow layout's open or
+                        // closed card at once instead of easing to it from the wide layout's
                         if wide:
                           column testId="more-detail":
                             MoreControls(
@@ -928,16 +943,12 @@ component StatusScreen:
                               busy=busy,
                               entry=entry
                             )
-                  // Remote-start climate (climate-card.ios.tsx). The controls stay
-                  // live while a change is written (Lexy writes one at a time), and
-                  // ease into a new state only when the person just changed climate.
-                  // climate-card.ios.tsx: the header always shows; the switch
-                  // only with settings (a placeholder while they load).
+                  // Keep the controls live while a change is written, and pulse the card until it lands
                   column class=Card testId="climate" padding=16 gap=16 hatch="reflow" data-pulse=(climateWriting ? "climateWriting" : ""):
                     column gap=4:
                       row justify-content="space-between" align-items="center":
                         row gap=4 align-items="center":
-                          image "symbol:icon.thermometer.medium" font-size=17 hatch="normal-tint"
+                          image "symbol:sf/thermometer.medium" font-size=17 hatch="normal-tint"
                             color=accent()
                             object-fit="scale-down"
                             width=17
@@ -960,7 +971,6 @@ component StatusScreen:
                       text "Climate settings unavailable. Pull down to try again." class=Small color="-exact-secondary-label" testId="climate-unavailable"
                     if awaitingClimate || climate.ok:
                       column gap=16:
-                        // Hidden when the settings carry no range.
                         if awaitingClimate || climate.max > climate.min:
                           row gap=16 align-items="center":
                             if awaitingClimate:
@@ -978,7 +988,7 @@ component StatusScreen:
                                 aria-label="Temperature"
                                 testId="climate-temperature"
                                 class=TemperatureSlider
-                              text `${floor(temperature * 10 + 0.5) / 10}°${climate.unit}` class=TemperatureValue testId="temperature-value"
+                              text `${round(temperature * 10) / 10}°${climate.unit}` class=TemperatureValue testId="temperature-value"
                                 color=(climateEnabled ? "-exact-label" : "-exact-secondary-label")
                         if awaitingClimate || climate.front || climate.rear:
                           row gap=8 flex-wrap="wrap":
@@ -987,21 +997,20 @@ component StatusScreen:
                               box class=DefrostAction background-color="-exact-tertiary-fill" testId="rear-placeholder"
                             else:
                               if climate.front:
-                                // Nudge the top-heavy defrost SF Symbols down 1 pt for optical centering
-                                button disabled=!climateEnabled aria-pressed=frontDefrost press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset" data-offset="1":
-                                  image "symbol:icon.windshield.front.and.heat.waves" font-size=15
+                                // Nudge the top-heavy defrost symbols down for optical centering
+                                button disabled=!climateEnabled aria-pressed=frontDefrost press=toggleDefrost("front") testId="defrost-front" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset":
+                                  image "symbol:sf/windshield.front.and.heat.waves" font-size=15
                                   if frontDefrost:
                                     text "Front Defrost" font-size="0.882rem"
                                   else:
                                     text "Front Defrost" font-size="0.882rem" color="-exact-secondary-label"
                               if climate.rear:
-                                button disabled=!climateEnabled aria-pressed=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset" data-offset="1":
-                                  image "symbol:icon.windshield.rear.and.heat.waves" font-size=15
+                                button disabled=!climateEnabled aria-pressed=rearDefrost press=toggleDefrost("rear") testId="defrost-rear" appearance="auto" buttonStyle="gray" -exact-control-size="small" gap=6 class=DefrostAction hatch="icon-offset":
+                                  image "symbol:sf/windshield.rear.and.heat.waves" font-size=15
                                   if rearDefrost:
                                     text "Rear Defrost" font-size="0.882rem"
                                   else:
                                     text "Rear Defrost" font-size="0.882rem" color="-exact-secondary-label"
-                // Doors & windows (closures-summary.ios.tsx)
                 if firstLoad || rows.length > 0:
                   column gap=8 testId="closures" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "3" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                     text "Doors & Windows"
@@ -1009,10 +1018,9 @@ component StatusScreen:
                       margin-top=4
                     column class=Card hatch="disclosure":
                       button hatch="disclosure-label" text-align="left" press=toggleClosures disabled=firstLoad opacity=(firstLoad ? 0 : 1) testId="toggle-closures" min-height=44 padding-top=12 padding-bottom=12 padding-left=16 padding-right=16 display="flex" flex-direction="row" align-items="center" gap=8:
-                        // expandable-card.tsx: the badge and words 12 apart, the chevron 8.
                         row flex=1 min-width=0 align-items="center" gap=12:
-                          // Write the tint as a choice of literals, not a derive: the iOS core product links
-                          // only a closed set of accent colours
+                          // Write the tint as a choice of literals, not a derive: the build links only the accent
+                          // colors it can read here
                           RowBadge(tint=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))):
                             image `symbol:sf/${verdictSymbol}` font-size=18
                               color=(lockPending ? "-exact-secondary-label" : (issues == 0 ? "-exact-system-green" : "-exact-system-orange"))
@@ -1025,7 +1033,7 @@ component StatusScreen:
                               font-weight=600
                               color="-exact-label"
                             text subline font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
-                        image "symbol:icon.chevron.right" font-size=14
+                        image "symbol:sf/chevron.right" font-size=14
                           font-weight=600
                           color="-exact-secondary-label"
                           object-fit="scale-down"
@@ -1034,86 +1042,45 @@ component StatusScreen:
                           hatch="chevron" data-open=closuresOpen
                       column box-sizing="border-box" height=(closuresOpen ? "auto" : "0px") inert=(!closuresOpen) testId="closures-detail":
                         column gap=16 padding-top=2 padding-left=16 padding-right=16 padding-bottom=16:
-                          if corners.filter(s => cornerOf(s).includes("front-")).length > 0:
-                            row gap=16 align-items="flex-start":
-                              Corner(
-                                title="Front driver",
-                                driver=true,
-                                door=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "front-driver" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                              Corner(
-                                title="Front passenger",
-                                driver=false,
-                                door=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "front-passenger" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                          if corners.filter(s => cornerOf(s).includes("rear-")).length > 0:
-                            row gap=16 align-items="flex-start":
-                              Corner(
-                                title="Rear driver",
-                                driver=true,
-                                door=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "rear-driver" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
-                              Corner(
-                                title="Rear passenger",
-                                driver=false,
-                                door=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "door")),
-                                window=first(corners.filter(s => cornerOf(s) == "rear-passenger" && partOf(s) == "window")),
-                                lockPending=lockPending,
-                                lockTarget=lockTarget
-                              )
+                          for end in ["front", "rear"] key=end:
+                            if corners.some(s => cornerOf(s) == `${end}-driver` || cornerOf(s) == `${end}-passenger`):
+                              row gap=16 align-items="flex-start":
+                                Corner(
+                                  title=(end == "front" ? "Front driver" : "Rear driver"),
+                                  driver=true,
+                                  door=sectionAt(corners, `${end}-driver`, "door"),
+                                  window=sectionAt(corners, `${end}-driver`, "window"),
+                                  lockPending=lockPending,
+                                  lockTarget=lockTarget
+                                )
+                                Corner(
+                                  title=(end == "front" ? "Front passenger" : "Rear passenger"),
+                                  driver=false,
+                                  door=sectionAt(corners, `${end}-passenger`, "door"),
+                                  window=sectionAt(corners, `${end}-passenger`, "window"),
+                                  lockPending=lockPending,
+                                  lockTarget=lockTarget
+                                )
                           if openings.length > 0:
                             column gap=8:
-                              // closures.ts OPENING_ORDER: moonroof, trunk, hood.
-                              for o in openings.filter(o => o.section.includes("Moon")) key=o.section:
+                              for o in sortBy(openings, o => openingRank(o.section)) key=o.section:
                                 StatusLine(
-                                  symbol="moon.fill",
-                                  pointsize=13,
+                                  symbol=openingSymbol(o.section),
+                                  pointsize=openingSymbolSize(o.section),
                                   tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
                                   words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
                                 )
-                              for o in openings.filter(o => o.section.includes("Trunk")) key=o.section:
-                                StatusLine(
-                                  symbol="car.side.rear.crop.trunk.partition.fill",
-                                  pointsize=15,
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                              for o in openings.filter(o => o.section.includes("Hood")) key=o.section:
-                                StatusLine(
-                                  symbol="engine.combustion.fill",
-                                  pointsize=12,
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                              for o in openings.filter(o => !o.section.includes("Moon") && !o.section.includes("Trunk") && !o.section.includes("Hood")) key=o.section:
-                                StatusLine(
-                                  symbol=(o.section.includes("Moon") ? "moon.fill" : (o.section.includes("Hood") ? "engine.combustion.fill" : "car.side.rear.crop.trunk.partition.fill")),
-                                  pointsize=(o.section.includes("Trunk") ? 15 : (o.section.includes("Moon") ? 13 : 12)),
-                                  tint=(isOpen(o) ? "-exact-system-orange" : "-exact-system-green"),
-                                  words=`${o.section} ${isOpen(o) ? "open" : "closed"}`
-                                )
-                    // Shown when the car's latest sync was partial (e.g. lock-only doors)
-                    // and windows or openings are carried forward from an earlier full check.
+                    // The latest sync was partial, so some of this section comes from an earlier check
                     if showClosuresStale:
                       button popovertarget="full-check-details" testId="closures-stale" hatch="reflow" appearance="auto" buttonStyle="plain" align-self="flex-start" margin-left=16 margin-right=16 padding=0 border-radius=0 gap=4 display="flex" flex-direction="row" align-items="center" color="-exact-secondary-label" text-align="start" white-space="normal":
-                        image "symbol:icon.clock.arrow.circlepath" font-size=12
+                        image "symbol:history" font-size=12
                         text `Last full check ${staleAgo}` font-size="0.765rem" color="-exact-secondary-label" text-align="start"
-                // Odometer (odometer-card.tsx)
                 column gap=8 testId="odometer" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "4" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   text "Odometer" class=SectionTitle role="heading" aria-level=2 margin-top=4
                   row class=Card padding=16 align-items="center" gap=8 flex-wrap="wrap":
                     column flex-grow=1 flex-basis="5.5rem" gap=4 opacity=(firstLoad ? 0 : 1):
                       row gap=4 align-items="center":
-                        image "symbol:icon.gauge_with_dots_needle_67percent" font-size=17 hatch="normal-tint"
+                        image "symbol:sf/gauge.with.dots.needle.67percent" font-size=17 hatch="normal-tint"
                           color="-exact-secondary-label"
                           object-fit="scale-down"
                           width=17
@@ -1128,29 +1095,11 @@ component StatusScreen:
                         if status.ok:
                           text odoUnit class=Small color="-exact-secondary-label"
                     row flex-grow=2 flex-basis="11rem" flex-wrap="wrap" gap=8 opacity=(firstLoad ? 0 : 1) padding-top=8 padding-bottom=8 padding-left=16 padding-right=16 border-radius=12 background-color="-exact-quaternary-fill":
-                      column flex-grow=1 flex-basis="4rem" gap=4:
-                        text "Trip A" class=SmallBold color="-exact-secondary-label"
-                        row gap=3 align-items="baseline" flex-wrap="wrap":
-                          text (status.ok ? tenths(status.tripA) : "—") font-size="1rem"
-                            line-height=1.294
-                            font-weight=600
-                            font-variant-numeric="tabular-nums"
-                          if status.ok:
-                            text odoUnit class=Small color="-exact-secondary-label"
-                      column flex-grow=1 flex-basis="4rem" gap=4:
-                        text "Trip B" class=SmallBold color="-exact-secondary-label"
-                        row gap=3 align-items="baseline" flex-wrap="wrap":
-                          text (status.ok ? tenths(status.tripB) : "—") font-size="1rem"
-                            line-height=1.294
-                            font-weight=600
-                            font-variant-numeric="tabular-nums"
-                          if status.ok:
-                            text odoUnit class=Small color="-exact-secondary-label"
-                // Tire pressure (tire-pressure-card.tsx)
+                      TripReading(label="Trip A", distance=status.tripA, unit=odoUnit, known=status.ok)
+                      TripReading(label="Trip B", distance=status.tripB, unit=odoUnit, known=status.ok)
                 if firstLoad || (tires.ok && pressures.length > 0):
                   column gap=8 testId="tires" hatch="reflow" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "5" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                     text "Tire Pressure" class=SectionTitle role="heading" aria-level=2 margin-top=4
-                    // Full width like the other cards; the readings keep together at its leading edge
                     column class=Card padding=16:
                       row gap=32 flex-wrap="wrap" opacity=(firstLoad ? 0 : 1):
                         column gap=16:
@@ -1160,44 +1109,53 @@ component StatusScreen:
                           for t in pressures.filter(t => t.position == "frTirePressure" || t.position == "rrTirePressure") key=t.position:
                             TireReading(tire=t, unit=tires.unit)
             if car.vin != "" && !firstLoad:
-              // Both sentences start at the cards' text edge as one tappable footer
-              // opening an anchored popover that explains both timestamps.
               column align-items="flex-start" padding=16 testId="synced" hatch="reflow":
                 button popovertarget="sync-details" testId="sync-status" appearance="auto" buttonStyle="plain" max-width="100%" padding=0 border-radius=0 color="-exact-secondary-label" text-align="start" white-space="pre-wrap":
                   text `${syncedLine}\n${checkedLine}` font-size="0.765rem" color="-exact-secondary-label" text-align="start"
-    // UIKit presents these above the route. Keeping them outside the scroll view
-    // prevents their unwrapped messages from widening its content.
+    // Keep the dialogs outside the scroll view, whose content their unwrapped messages would widen
     SignOutConfirmation(prefix="session-", signOut=signOut, entry=entry)
     if car.vin != "" && !firstLoad:
       CommandConfirmations(
-        capabilities=car.capabilities,
+        capabilities=capabilities,
         hazardsOn=hazardsOn,
         engineRunning=engineRunning,
         run=run,
         entry=entry
       )
 
-// Native anchored popovers explaining the vehicle sync, app check, and full-check
-// timestamps. Mounted unconditionally at the root of `main` so UIKit presents them
-// with its default Liquid Glass chrome and automatic fit-content sizing.
+// Popovers that explain Status's timestamps. The root view mounts them unconditionally, outside every scroll view, so
+// UIKit presents them with its own chrome and fits them to their content.
 component TimestampPopovers:
   props:
     status: Status
-    checkedAt: number
     utcOffset: number
-  derive syncedMs = checkedAt > 0 ? min(status.occurredMs, checkedAt) : status.occurredMs
-  derive staleMs = checkedAt > 0 ? min(status.closuresStaleMs, checkedAt) : status.closuresStaleMs
   view:
-    column id="full-check-details" popover="auto" testId="full-check-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=6:
-      text "Last full check" font-size="0.941rem" font-weight=600 color="-exact-label"
-      text exactTime(staleMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-      text "Your car’s latest update only included the door locks. The windows and everything else in this section are from this earlier check. Pull down to ask your car for a fresh update." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
-    column id="sync-details" popover="auto" testId="sync-popover" box-sizing="border-box" max-width="min(21rem, calc(100vw - env(-exact-layout-margins-inset-left) - env(-exact-layout-margins-inset-right)))" padding=16 gap=12:
+    column id="full-check-details" popover="auto" testId="full-check-popover" class=TimestampPopover gap=6:
+      TimestampNote(
+        title="Last full check",
+        time=exactTime(reportedAt(status.closuresStaleMs, status.fetchedMs), utcOffset),
+        words="Your car’s latest update only included the door locks. The windows and everything else in this section are from this earlier check. Pull down to ask your car for a fresh update."
+      )
+    column id="sync-details" popover="auto" testId="sync-popover" class=TimestampPopover gap=12:
       column gap=4:
-        text "Vehicle last synced" font-size="0.941rem" font-weight=600 color="-exact-label"
-        text exactTime(syncedMs, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-        text "Your car sends its status to Lexus when you park or lock it, or when you pull down to refresh." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+        TimestampNote(
+          title="Vehicle last synced",
+          time=exactTime(reportedAt(status.occurredMs, status.fetchedMs), utcOffset),
+          words="Your car sends its status to Lexus when you park or lock it, or when you pull down to refresh."
+        )
       column gap=4:
-        text "Lexy last checked" font-size="0.941rem" font-weight=600 color="-exact-label"
-        text exactTime(checkedAt, utcOffset) font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
-        text "Lexy checks Lexus for the latest status your car has sent, without waking your car." font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"
+        TimestampNote(
+          title="Lexy last checked",
+          time=exactTime(status.fetchedMs, utcOffset),
+          words="Lexy checks Lexus for the latest status your car has sent, without waking your car."
+        )
+
+component TimestampNote:
+  props:
+    title: string
+    time: string
+    words: string
+  view:
+    text title font-size="0.941rem" font-weight=600 color="-exact-label"
+    text time font-size="0.8235rem" font-weight=500 color="-exact-secondary-label"
+    text words font-size="0.8235rem" line-height=1.35 color="-exact-secondary-label"

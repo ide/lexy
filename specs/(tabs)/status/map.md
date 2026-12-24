@@ -18,10 +18,10 @@ Presented as a bottom sheet over the Status screen (see
 - `useNow()` — **its own clock**, not the Status screen's: this sheet can sit
   open for a while, and the screen underneath has stopped ticking while blurred.
 - `useParkingAddress(location)` — reverse-geocodes the coordinates to a short
-  street line, matching what the official Lexus app shows. Exact3 iOS requests the street line when the sheet opens. Coordinates are
-  rounded to about a meter for a stable cache key, so a location refresh that
-  didn't actually move the car reuses the result; the result never expires and
-  failures are not retried.
+  street line, matching what the official Lexus app shows. Exact asks for it
+  when the sheet opens. Coordinates are rounded to about a meter for a stable
+  cache key, so a location refresh that didn't actually move the car reuses the
+  result; the result never expires and failures are not retried.
 - `useMapsProvider()` — reconciles the saved navigation-app preference against
   what is actually installed. See Interactions.
 - The freshness line uses `observedAt(vehicle.updatedAt, dataUpdatedAt)`, the
@@ -49,9 +49,9 @@ not part of this content):
 4. **Footer button**, full width above the safe-area inset: **Open in \<app\>**
    once a provider is resolved, otherwise the neutral **Open in Maps**.
 
-In Exact3 on iOS, the interactive map takes up the space between the address
-and the footer throughout a sheet drag. Reversing the drag or interrupting
-a detent animation keeps the footer above the bottom safe area. UIKit
+In Exact, the interactive map takes up the space between the address and the
+footer throughout a sheet drag, and reversing the drag or interrupting a detent
+animation keeps the footer above the bottom safe area. UIKit
 [resizes the map and moves the footer](https://developer.apple.com/documentation/uikit/uiview/autoresizingmask-swift.property)
 with the sheet.
 
@@ -105,12 +105,12 @@ If that write fails, it reports the failure when the app returns from Maps.
 
 ## Platform notes
 
-- UIKit presents and dismisses Last Parked with its standard page sheet transition. The interactive map moves with the sheet. After a pan or zoom, resizing the sheet preserves the chosen region. A new parking location recenters the map. Only the dashboard thumbnail fades in when tiles are ready.
+- On Exact, UIKit presents and dismisses Last Parked with its standard page sheet transition. After a pan or zoom, resizing the sheet keeps the region that the map shows, and a new parking location recenters it. Only the dashboard’s picture of the map fades in when its tiles are ready.
 
-- Exact3 keeps the sheet open when the selected maps app fails to open. It presents the failure on the sheet so the driver can dismiss the message and try again.
+- Exact keeps the sheet open when the selected maps app fails to open. It presents the failure on the sheet so the driver can dismiss the message and try again.
 
 - Exact uses a compact UIKit sheet title and keeps heading level 1.
-- Exact's freshness line uses the platform's live relative time, as the Status footer does on Exact.
+- Exact's freshness line reads "Located 5 minutes ago", in the words of the Status footer on Exact.
 
 - **The map component currently refuses to render off iOS.** `VehicleLocationMap`
   guards on the platform and renders the text "Maps are only available on iOS."

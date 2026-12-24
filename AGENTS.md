@@ -15,6 +15,10 @@ by `specs/mirror.test.ts`), a behavior change updates the screen's spec in the
 same commit, and a platform divergence that isn't recorded under the spec's
 Platform notes is a bug on whichever platform moved.
 
+`exact/` and `swiftui/` hold Lexy written for Exact and in SwiftUI, as iPhone
+apps of their own that share no code with this one. Read their READMEs before
+working there. The Exact app follows the same specs.
+
 # Platform seams
 
 - SwiftUI code — anything importing `@expo/ui/swift-ui` or `expo-glass-effect`
@@ -187,7 +191,7 @@ halves of it.
 a prebuilt `.aar` alongside their Kotlin, and autolinking uses the publication
 by default, so Gradle compiled the original class while the patched source sat
 in `node_modules` being ignored. The build passes, the manifest is right, and
-the behaviour is unchanged — there is no error anywhere. `expo-location` is
+the behavior is unchanged — there is no error anywhere. `expo-location` is
 therefore listed in `expo.autolinking.android.buildFromSource` in
 `package.json`, which is what makes Gradle build it as a real subproject
 (`:expo-location:compileDebugKotlin`) and pick the patch up. Any future patch

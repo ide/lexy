@@ -90,11 +90,10 @@ so no data survives an account switch.
 
 ## Exact app
 
-[`exact/`](exact/) is Lexy written for Exact, with native iOS and macOS builds
-and a browser build. Exact's Contract language declares its screens and
-decisions, and TypeScript does its I/O. It is separate from the Expo
-app, and nothing in the Expo app depends on it. See its README to build, check
-and drive it.
+[`exact/`](exact/) is Lexy written for Exact, with a native iOS build. Exact's
+Contract language declares its screens and decisions, and TypeScript does its
+I/O. It is separate from the Expo app, and nothing in the Expo app depends on
+it. See its README to build and check it.
 
 ## SwiftUI app
 

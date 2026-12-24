@@ -1,4 +1,5 @@
-// The loading grid is inert. Compare its rendered edges to the live controls’ AX frames.
+// Checks that Status's loading cards take the places of the live ones. The loading ones are inert, so compare the edges
+// that they draw with the live controls' accessibility frames.
 import AppKit
 
 struct Element: Decodable {

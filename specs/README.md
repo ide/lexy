@@ -22,6 +22,12 @@ because they carry real behavior (the tab set, the auto-refresh policy's
 scope). A route that seems to need no spec still needs the sentence saying why
 it does nothing.
 
+## The Exact app
+
+The Exact app in [`exact/`](../exact/README.md) renders these screens on iOS
+from the same specs. What it does differently is under Platform notes, in notes
+that name Exact.
+
 ## Spec template
 
 Sections, in this order — omit a section only when it truly has no content:

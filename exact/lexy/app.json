@@ -21,14 +21,14 @@
     "id": "app.ide.lexy.exact",
     "name": "Lexy"
   },
-  "data": ["session", "screen", "expanded", "pulse", "still", "open", "copyable", "report", "serial", "title", "message", "refresh", "offset"],
+  "data": ["session", "screen", "sheet", "pulse", "still", "open", "copyable", "report", "serial", "title", "message", "refresh"],
   "hatches": {
     "vehicle-image": ["ios"],
     "field-group": ["ios"],
     "vertical": ["ios"],
-    "route-clock": ["ios"],
+    "root": ["ios"],
     "login-field": ["ios"],
-    "presentation": ["ios"],
+    "pulse": ["ios"],
     "banner": ["ios"],
     "chevron": ["ios"],
     "disclosure-label": ["ios"],
@@ -40,7 +40,7 @@
     "list-row": ["ios"],
     "normal-tint": ["ios"],
     "icon-offset": ["ios"],
-    "selection": ["ios"],
+    "copy-menu": ["ios"],
     "body-glide": ["ios"]
   },
   "packages": [
@@ -65,22 +65,12 @@
       "deviceFamily": [
         "iphone"
       ]
-    },
-    "macos": {
-      "minimumOS": "14.0",
-      "window": {
-        "width": 420,
-        "height": 860
-      }
     }
   },
   "rust": false,
   "deploy": {
     "store": {
-      "web": "0",
-      "macos": "0",
-      "ios": "A",
-      "linux": "0"
+      "ios": "A"
     },
     "channels": {
       "prod": "https://lexy-exact.tuft.host/updates"

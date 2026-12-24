@@ -1,15 +1,8 @@
-use accent, FittedAction from "./model.contract"
-// Settings, developer tools, and the vehicle-name form
-use SafeScroll from "./model.contract"
-use Car, trailingSegmentStart from "./model.contract"
-use Card from "./model.contract"
-use vehicleName from "./model.contract"
-use mapsName from "./model.contract"
-use exactVersion from "./exact-version.contract"
-use MapsApp from "./model.contract"
-use mapsCount from "./model.contract"
-use mapsResolved from "./model.contract"
-use SectionTitle from "./model.contract"
+// Settings, the vehicle-name form, and the grouped-form parts other screens share
+use {
+  Car, Card, FittedAction, MapsApp, SafeScroll, SectionTitle, accent, mapsName, mapsResolved, trailingSegmentStart
+} from "./model.contract"
+use { exactVersion } from "./exact-version.contract"
 
 component FormColumn:
   props:
@@ -36,8 +29,7 @@ component SectionFooter:
       margin-left=16
       margin-right=16
 
-// The group owns its outer corners, including the backgrounds UIKit draws
-// behind individual rows when the user presses them.
+// Clip to the group's corners the background that UIKit draws behind a pressed row
 component SettingsGroup:
   slot
   view:
@@ -72,7 +64,8 @@ component SignOutButton:
 component SettingsScreen:
   props:
     developer: bool
-    developerPlace: string
+    // The device's name in Developer Mode's footer; "" for one its host doesn't name
+    device: string
     setDeveloper: action
     openDevTool: action
     car: Car
@@ -80,7 +73,6 @@ component SettingsScreen:
     demo: bool
     demoFailing: bool
     setDemoFailing: action
-    provider: string
     apps: MapsApp
     mapsReady: bool
     version: string
@@ -90,37 +82,36 @@ component SettingsScreen:
     signOut: action
     signingOut: bool
     book: bool
+  derive maps = mapsResolved(apps)
   action select(id: string):
     if id == "apple" || id == "google" || id == "waze":
       chooseMaps(id)
-    if id == "confirm-sign-out":
+    elif id == "confirm-sign-out":
       signOut()
-    if id == "developer-mode":
+    elif id == "developer-mode-off":
       setDeveloper(false)
-    if id == "demo-failures-on" || id == "demo-failures-off":
+    elif id == "demo-failures-on" || id == "demo-failures-off":
       setDemoFailing(id == "demo-failures-on")
-    if id == "report-problem":
+    elif id == "report-problem":
       reportProblem()
-    else:
-      if id.startsWith("/settings/"):
-        openDevTool(id)
-      else:
-        if id == "edit-name":
-          editName()
+    elif id.startsWith("/settings/"):
+      openDevTool(id)
+    elif id == "edit-name":
+      editName()
   view:
     lexy-list page="settings" testId="settings-scroll" change=select width="100%" flex=1 min-height=0
-      book=(book ? "yes" : "no")
-      developer=(developer ? "yes" : "no")
-      device=developerPlace
-      maps=(provider != "" ? mapsName(provider) : (!mapsReady ? "" : (mapsCount(apps) == 1 ? mapsName(mapsResolved(apps)) : "Not selected")))
-      apple=(apps.apple ? "yes" : "no")
-      google=(apps.google ? "yes" : "no")
-      waze=(apps.waze ? "yes" : "no")
+      book=book
+      developer=developer
+      device=`on this ${device != "" ? device : "device"}`
+      maps=(maps != "" ? mapsName(maps) : (mapsReady ? "Not selected" : ""))
+      apple=apps.apple
+      google=apps.google
+      waze=apps.waze
       vehicle-name=(car.vin == "" ? "" : name)
-      name-enabled=(car.vin != "" ? "yes" : "no")
-      demo=(demo ? "yes" : "no")
-      failures=(demoFailing ? "yes" : "no")
-      signing-out=(signingOut ? "yes" : "no")
+      name-enabled=(car.vin != "")
+      demo=demo
+      failures=demoFailing
+      signing-out=signingOut
       version=version
       framework=`Exact ${exactVersion()}`
 
@@ -138,7 +129,6 @@ component RenameScreen:
   view:
     scroll id="screen-scroll" testId="rename" keyboardDismissMode="interactive" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" background-color="-exact-grouped-background" class=SafeScroll hatch="vertical":
       FormColumn(book=book, id="rename-column"):
-        // section.tsx: the footer 8 under its field, 16 to what follows.
         column gap=8:
           row class=Card min-height=44 padding-left=16 padding-right=8 align-items="center":
             input appearance="none"
@@ -159,7 +149,7 @@ component RenameScreen:
               color="-exact-label"
             if name != "":
               button press=clear testId="clear-name" aria-label="Clear" width=32 height=32 display="flex" align-items="center" justify-content="center":
-                image "symbol:icon.xmark.circle.fill" font-size=17
+                image "symbol:sf/xmark.circle.fill" font-size=17
                   color="-exact-tertiary-label" width=20 height=20 object-fit="contain"
           text "Your car’s name, saved to the Lexus app." font-size=13 line-height="15px"
             color="-exact-secondary-label"
@@ -167,12 +157,11 @@ component RenameScreen:
             margin-right=16
         if error != "":
           row gap=8 padding=16 border-radius=14 background-color="-exact-secondary-grouped-background" align-items="center" testId="rename-error":
-            image "symbol:icon.exclamationmark.triangle.fill" font-size=18
+            image "symbol:sf/exclamationmark.triangle.fill" font-size=18
               color="-exact-system-orange"
               object-fit="scale-down"
               width=24
               height=22
             text error font-size=13 line-height="15px" font-weight=500 flex=1
-        // Sized to its label, as the sign-in screen's primary button is
         button press=save disabled=(!changed || saving) testId="save-name" appearance="auto" buttonStyle="prominent-glass" accent-color=accent() class=FittedAction align-self="center":
           text "Save" font-size=17 font-weight=600

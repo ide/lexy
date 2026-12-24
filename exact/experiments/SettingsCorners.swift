@@ -1,4 +1,5 @@
-// Pair the AX tree with the rendered pixels from the same stationary Settings screen.
+// Checks a screenshot of Settings for rows that paint over their group's rounded corners or, with --highlight, for the
+// separators that show around a held row. The accessibility tree says where the rows are.
 import AppKit
 import simd
 

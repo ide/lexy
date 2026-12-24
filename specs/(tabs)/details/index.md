@@ -75,31 +75,29 @@ pull-refresh.
 
 ## Platform notes
 
-- On iOS, Vehicle and Connected Services use the system separator color and one display pixel per line. Layout and painting use the same hairline width. The last vehicle row has no line. The final service has one above the subscriptions button.
+- On iOS, separators in Vehicle and Connected Services are one display pixel in the system separator color. The last vehicle row has none below it, and the last service has one above the subscriptions button.
 
-- Exact3 iOS uses the primary label color for an active subscription. The written status carries the meaning in either appearance.
+- Exact uses the primary label color for an active subscription. The written status carries the meaning in either appearance.
 
 - Exact keeps cached subscriptions visible while refreshing. A successful empty list is a known result. Only a missing result needs placeholders during a read.
 
 - When Exact keeps a session that Lexus refused, as Status's Platform notes describe, and the refused read is the vehicle list, Specs shows Status's "Lexus didn’t accept your sign-in" banner, with its Sign Out and confirmation, or, with nothing cached, the full-screen "Vehicle data unavailable" state with the same cause. The banner stays while Lexy reads the vehicle list again, and leaves once that read succeeds.
 
-- Exact gives connectivity one second to settle after the app returns from the background. Offline banners stay hidden during that app-wide window; an outage during ordinary foreground use is shown immediately. Switching tabs does not restart the window, and returning from the background starts a new window even when the previous one was unfinished. Cold launch has no extra connectivity delay. A refresh-failure or refused-session banner appears after its condition persists for one continuous visible second while the app is in the foreground, independent of which tab is selected; once confirmed, the banner stays mounted in place across tab switches and modal sheets without hiding or re-animating. Banners that appear with a screen's initial layout, or appear or leave while their tab is offscreen, settle without enter, exit, or body-glide animations. A read in flight leaves a refresh-failure banner in place; only its answer changes it. A failure that the last launch kept, which the screen shows until this launch's read answers, raises no banner. Recovery cancels a pending warning or starts dismissing a visible one immediately. The window does not delay full-screen load errors.
+- Exact shows Specs's offline, refresh-failure and refused-session banners, and animates them, by the rules in the Platform notes of [Status](../status/index.md). Each screen confirms its own refresh-failure or refused-session banner.
 
 - The Specs grid and its loading placeholders keep 16 points of bottom padding below the taller column, above UIKit's automatic bottom safe-area inset. Only the centered error and no-vehicle states fill the viewport.
 
 - Exact section titles are level-2 headings in the platform headline style.
 
-- Exact draws the capability icons in the accent's red as a colour of their own, which stays red behind a sheet or an alert: they say what the car can do and are not controls.
+- Exact draws the capability icons in the accent's red as a color of their own, which stays red behind a sheet or an alert: they say what the car can do and are not controls.
 
-- On Exact3 iOS, vehicle and subscription placeholders pulse together while loading. With Reduce Motion on they stay at full opacity.
+- On Exact, vehicle and subscription placeholders pulse together while loading. With Reduce Motion on they stay at full opacity.
 
 - While the first requests are pending, Exact reserves one line of the value’s text style in each vehicle row. Connected Services reserves three two-line rows and space for the subscription button. The card fits the actual service count and any wrapped text when data arrives. Cached values stay visible during refreshes. Offline placeholders remain still.
 
 - On wide displays, Exact puts vehicle details in the leading column and capabilities and connected services in the trailing column. The columns scroll together within UIKit’s layout margins. On a flat display they share the width equally, with the same spacing between columns as between rows. In book mode each column fills its panel up to the edge of UIKit’s reserved hinge area, which includes the inner margins. On the inner display the columns animate between flat and book layouts unless Reduce Motion is on.
 
 - While its Try again or Check again is out, Exact keeps the full-screen failed-load or no-vehicle state on screen with the button disabled until the answer lands, rather than swapping in the loading layout for the length of the request.
-
-- Exact animates its banners (offline and "Couldn't refresh") as they come and go. A banner lies under the content, which glides down on a spring to uncover it as it fades in; leaving, it fades out under the content as the content glides back over its place. With Reduce Motion a banner only fades, and the content moves at once.
 
 - In Developer mode, Exact adds a technical line under a failed read's banner or full-screen message: the read (Vehicle list), then its HTTP status and Lexus's own words. When no HTTP status came back, the line says why instead of showing one: "network error, no HTTP reply" when the request got no reply, or the error alone when Lexy could not use the reply.
 

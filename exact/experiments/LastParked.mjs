@@ -1,5 +1,5 @@
-// Record the light-mode demo on iPhone 18 Pro with Last Parked expanded.
-// Pull the grabber toward medium, reverse quickly, then let the sheet settle.
+// Checks that the button stays at the bottom of the Last Parked sheet during a drag. Record the demo in light mode on an
+// iPhone 18 Pro with the sheet at its full height: pull the grabber down, reverse quickly, then let the sheet settle.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';

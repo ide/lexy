@@ -1,4 +1,5 @@
-// Use the unfolded Duo demo with all remote controls visible and the scroll position fixed.
+// Checks a recording of a demo command for a tint that covers a tile instead of its symbol. Record on an unfolded iPhone
+// Duo with every control in view and no scrolling.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

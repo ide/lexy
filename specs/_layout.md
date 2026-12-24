@@ -51,31 +51,36 @@ button, blue tint on header controls, and the grouped background behind content.
 
 Signed in and signed out are the resolved states. Neither build shows sign-in
 before it knows the session is absent. A stored session whose token turns out
-to be dead is discovered behind the screen: the session manager refreshes in the background, and if the refresh
-token is rejected it clears the session and the cached vehicle data, which drops
-the user back to sign-in with an explanatory message already set.
-The Exact build keeps its Keychain session with Exact's `@exact/oauth` across
-updates. The exception is the update from a build with Lexy's own OAuth client:
-its first launch forgets that build's session, its vehicle data and demo mode,
-and asks for one sign-in. Lexus refusing the refresh token (`invalid_grant`) ends the session, as do
-OpenID Connect's sign-in-again errors and a refreshed ID token that fails its
-checks; rate limits, network failures, a refresh with no reply and other server
-errors keep the session for retry. A read the gateway refuses (403, or 401)
-renews the token once and tries again, one renewal at a time, and each rotated
-refresh token is kept before its access token is used. By `@exact/oauth`'s
-rule, a token the gateway refuses right after the renewal that issued it is not
-renewed again until the gateway's `Date` says it has expired or, its expiry
-unknown, that a minute has passed since that refusal: those reads fail with the
-refusal, and a refusal without a `Date` renews as any other does. Initial
-sign-in requires an ID token. Signing out also asks Lexus to revoke the refresh token, and forgets the
-session whether or not Lexus answers.
+to be dead is discovered behind the screen: the session manager refreshes in
+the background, and if the refresh token is rejected it clears the session and
+the cached vehicle data, which drops the user back to sign-in with an
+explanatory message already set.
 
-Exact waits for active writes before clearing vehicle data. Late replies cannot
-restore it after sign-out. Exact3 uses a vehicle only after the current session
-restores it or receives it from discovery. While discovery is pending, a new
-sign-in shows the loading cards. Readings must belong to the current VIN, even
-when two sessions use the same vehicle. Personal choices, including the maps
-app, remain saved.
+The Exact build keeps its Keychain session across updates, except one that an
+early build kept in another form: the first launch of this build forgets it,
+with its vehicle data and demo mode, and asks for one sign-in. The session ends
+when Lexus refuses the refresh token (`invalid_grant`), answers with an OpenID
+Connect error that asks for a new sign-in, or sends a renewed ID token that
+fails its checks. A rate limit, a network failure, a renewal without a reply
+and other server errors keep the session, and the next read tries again.
+
+A read that the gateway refuses (403, or 401) renews the token once and is sent
+again. Exact runs one call at a time, so two never renew at once, and it keeps
+each rotated refresh token before it uses the new access token. A token that
+the gateway refuses right after its renewal is not renewed again until the
+gateway's `Date` says that it has expired or, its expiry unknown, that a minute
+has passed since that refusal: those reads fail with the refusal, and a refusal
+without a `Date` renews as any other does.
+
+A sign-in must come with an ID token. Signing out forgets the session, then
+asks Lexus to revoke the refresh token; the session is gone whether or not
+Lexus answers. A reply that arrives after a sign-out cannot restore the vehicle
+data that it cleared.
+
+A screen on Exact uses a vehicle only once this session restores or discovers
+it. While discovery is pending, a new sign-in shows the loading cards. Readings
+belong to the current VIN, even when two sessions use the same car. Personal
+choices, such as the maps app, stay saved.
 
 ## Interactions
 
@@ -83,20 +88,18 @@ None of its own.
 
 ## Platform notes
 
-- Exact3 restores the signed-in account’s vehicle list from SQLite and reads the selected VIN’s saved readings before requesting fresh data. A launch without a saved vehicle shows the loading cards. Changing the system appearance updates the visible route without resetting navigation.
+- Exact restores the signed-in account’s vehicle list from SQLite and reads the selected VIN’s saved readings before requesting fresh data. A launch without a saved vehicle shows the loading cards. Changing the system appearance updates the visible route without resetting navigation.
 
-- On iOS, UIKit sets the navigation and tab bar insets. In Exact3 the keyboard
+- On iOS, UIKit sets the navigation and tab bar insets. In Exact, the keyboard
   reduces the visible area of the form (`interactive-widget="resizes-visual"`).
   The form scrolls to reveal the focused section while the bars keep their frames.
 
-- The Exact app uses automatic safe-area fitting. Exact3 draws the background
-  edge to edge and uses the controller’s layout margins for page content.
-  Both keep the Duo’s side controls clear.
+- Exact draws each screen’s background edge to edge and keeps its content on the
+  controller’s layout margins, which clear the Duo’s side controls.
 
-- Launch and restoration appear in place. Exact3 on iOS crossfades the existing
-  root between sign-in and the tabs while the scene is active, unless Reduce
-  Motion is on. The other builds switch in place. Navigation within a tab
-  keeps the platform transition.
+- Launch and restoration appear in place. While the app is active, Exact
+  crossfades between sign-in and the tabs, unless Reduce Motion is on. The Expo
+  app switches in place. Navigation within a tab keeps the platform transition.
 - Observe (performance instrumentation) is configured once at module load with
   the router integration enabled. Debug builds do not dispatch unless
   `EXPO_PUBLIC_OBSERVE_DEV=1` is set when starting the bundler; release builds

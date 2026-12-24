@@ -1,25 +1,12 @@
 // Vehicle specifications, remote capabilities, and connected services
-use SafeScroll, PanelGrid, leadingSegmentWidth, trailingSegmentStart from "./model.contract"
-use Garage from "./model.contract"
-use Spec from "./model.contract"
-use Services from "./model.contract"
-use Card from "./model.contract"
-use accent from "./model.contract"
-use SectionTitle from "./model.contract"
-use Small from "./model.contract"
-use SmallBold from "./model.contract"
-use fuelName from "./model.contract"
-use headUnit from "./model.contract"
-use failureSummary from "./model.contract"
-use failureAdvice from "./model.contract"
-use failureDetail from "./model.contract"
-use VehicleState, WarningBanner, ReportProblemButton from "./status.contract"
-use sessionText from "./model.contract"
-use warningTitle from "./model.contract"
-use SignOutConfirmation from "./settings.contract"
-use SignOutButton from "./settings.contract"
+use {
+  Card, Garage, PanelGrid, SafeScroll, SectionTitle, Services, Small, SmallBold, Spec,
+  accent, failureDetail, failureSummary, fuelName, headUnit, leadingSegmentWidth, trailingSegmentStart
+} from "./model.contract"
+use { SignOutConfirmation } from "./settings.contract"
+use { MissingVehicle, ScreenWarning } from "./status.contract"
 
-fn specValue(spec: Spec, name: string, fallback: string) -> string = match first(spec.items.filter(i => i.name == name && i.value != "")) { case some(i) => i.value, case none => fallback }
+fn specValue(spec: Spec, name: string, fallback: string) -> string = spec.items.find(i => i.name == name && i.value != "")?.value ?? fallback
 
 style SpecRow:
   justify-content="space-between" align-items="center" flex-wrap="wrap" column-gap=16 row-gap=4 padding-top=16 padding-bottom=16
@@ -39,8 +26,8 @@ component InfoRow:
   props:
     label: string
     value: string
-    last: bool
     waiting: bool
+    last: bool = false
   view:
     row class=SpecRow border-bottom-style=(last ? "none" : "solid") testId=`row-${label}`:
       text label class=Small color="-exact-secondary-label"
@@ -52,7 +39,7 @@ component InfoRow:
           min-width=0 max-width="100%"
           flex-shrink=1
           font-variant-numeric="tabular-nums"
-          hatch="selection" data-copyable=(value != "")
+          hatch="copy-menu" data-copyable=(value != "")
 
 component Capability:
   props:
@@ -82,159 +69,77 @@ component SpecsScreen:
     // Reduce Motion: banners fade without moving, and nothing glides
     still: bool
     online: bool
-    // The settled warning banner app.contract decides to show for this screen
+    // The settled warning this screen shows, "" for none
     warning: string
     specLoading: bool
     servicesLoading: bool
     manage: action
-    // Wide: the vehicle on the left, capabilities and services on the right.
+    // Put the vehicle on the left, and capabilities and services on the right
     wide: bool
     book: bool
-    // The session warning's Sign Out, as Settings' (app.contract `signOut`)
     signOut: action
     signingOut: bool
     reportProblem: action
     entry: number
   derive car = garage.car
   derive showGrid = car.vin != "" || loading
+  derive waitingForCar = car.vin == ""
+  derive waitingForSpec = waitingForCar || (specLoading && spec.items.length == 0)
   derive waitingForServices = (car.vin == "" && loading) || (servicesLoading && !services.ok)
   derive failureNote = developer ? failureDetail("Vehicle list", garage.status, garage.error) : ""
   view:
-    // Inset the scroll port to the safe area on empty and error states so min-height="100%" centers without adding bar-height scroll travel
+    // Inset the scroll port to the safe area for a full-screen state, so that centering it with min-height="100%" adds no
+    // scrolling by the bars' height
     column box-sizing="border-box" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" padding-top=(showGrid ? "0px" : "var(--exact-safe-area-inset-top, 0px)") padding-bottom=(showGrid ? "0px" : "var(--exact-safe-area-inset-bottom, 0px)"):
       scroll id="screen-scroll" testId="specs-scroll" overflow-x="hidden" -exact-preserves-superview-layout-margins="true" flex=1 min-height=0 width="100%" refresh=reload refreshing=refreshing class=SafeScroll hatch="vertical":
-        // Only the centered empty and error states need to fill the safe viewport
         column box-sizing="border-box" min-height=(showGrid ? "0px" : "100%"):
-          // The banners, each its `if`'s root so its exit plays. Each carries
-          // the 16 above it, so the space leaves with it and the column stays
-          // as it is: on the web, Exact reads a leaving view after the rest of
-          // the commit's changes, so a column that dropped its padding in that
-          // commit would move the banner up as it starts to fade (to revisit in
-          // Exact, then go back to one padded column)
-          if warning == "offline":
-            WarningBanner(
-              id="specs-offline",
-              still=still,
-              above="16px",
-              symbol="wifi.slash",
-              framed=false,
-              title=warningTitle("offline"),
-              message=(car.vin != "" ? "Showing the latest data we saved." : "Reconnect to see your vehicle."),
-              detail=""
-            )
-          // use-vehicle-screen.tsx: "Couldn't refresh" over data already shown.
-          if warning == "garage-error":
-            WarningBanner(
-              id="specs-garage-error",
-              still=still,
-              above="16px",
-              symbol="exclamationmark.triangle.fill",
-              framed=false,
-              title=warningTitle("garage-error"),
-              message=`${failureSummary(garage.status, garage.error)} Showing the latest data we saved. Pull down to try again.`,
-              detail=failureNote
-            ):
-              ReportProblemButton(press=reportProblem("car-data"), id="specs-garage-report")
-          // Offer Sign Out when Lexus refused the session, which stays until the person signs out
-          if warning == "session":
-            WarningBanner(
-              id="specs-session-refused",
-              still=still,
-              above="16px",
-              symbol="exclamationmark.triangle.fill",
-              framed=false,
-              title=warningTitle("session"),
-              message=sessionText(true),
-              detail=failureNote
-            ):
-              row gap=8 flex-wrap="wrap" justify-content="center":
-                SignOutButton(prefix="specs-session-", disabled=signingOut, entry=entry)
-                ReportProblemButton(press=reportProblem("sign-in"), id="specs-session-report")
-          if !showGrid && garage.ok && garage.carCount == 0:
-            // 16 above, as Status' padded column and its gap give its state,
-            // so the two screens' states stand in the same place.
+          // Each banner carries the space above it, so the space leaves with it
+          ScreenWarning(
+            warning=warning,
+            screen="specs",
+            prefix="specs-",
+            above="16px",
+            framed=false,
+            hasCar=car.vin != "",
+            reason=failureSummary(garage.status, garage.error),
+            saved=true,
+            detail=failureNote,
+            still=still,
+            signingOut=signingOut,
+            reportProblem=reportProblem,
+            entry=entry
+          )
+          if !showGrid && (!garage.ok || garage.carCount == 0):
+            // Leave the space that Status's padding does, so the state stands in the same place on both screens
             column flex-grow=1 margin-top=16:
-              VehicleState(
-                symbol="car.2",
-                title="No vehicle found",
-                message="There's no vehicle associated with this Lexus account. Add your vehicle in the Lexus app, then check again here.",
-                label="Check again",
-                press=reload,
-                report=reportProblem("car-data"),
-                busy=retrying,
-                id="specs-no-vehicle",
-                detail=""
-              )
-          if !showGrid && !garage.ok:
-            // 16 above, as Status' padded column and its gap give its state,
-            // so the two screens' states stand in the same place.
-            column flex-grow=1 margin-top=16:
-              VehicleState(
-                symbol="exclamationmark.triangle",
-                title="Vehicle data unavailable",
-                message=failureAdvice(garage.status, garage.error),
+              MissingVehicle(
+                garage=garage,
+                emptyId="specs-no-vehicle",
+                errorId="specs-error",
                 detail=failureNote,
-                label="Try again",
-                press=reload,
-                report=reportProblem("car-data"),
-                busy=retrying,
-                id="specs-error"
+                retrying=retrying,
+                reload=reload,
+                reportProblem=reportProblem
               )
           if showGrid:
             // Above the banners, which it covers as they come and go
             column hatch="body-glide" data-still=still z-index=1 box-sizing="border-box" padding-top=16 padding-bottom=16 class=PanelGrid align-items=(wide ? "start" : "stretch") testId=(car.vin == "" ? "specs-skeleton" : "specs-body"):
               column gap=8 testId="specs-vehicle" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                 text "Vehicle" class=SectionTitle role="heading" aria-level=2
-                column class=Card padding-left=16 padding-right=16 hatch="presentation" data-pulse=(car.vin == "" && online ? "skeletonPulse" : ""):
-                  InfoRow(label="VIN", value=car.vin, last=false, waiting=car.vin == "")
-                  InfoRow(label="Model Code", value=car.modelCode, last=false, waiting=car.vin == "")
-                  InfoRow(label="Exterior", value=car.color, last=false, waiting=car.vin == "")
-                  InfoRow(
-                    label="Trim",
-                    value=specValue(spec, "Grade", car.grade),
-                    last=false,
-                    waiting=(car.vin == "" || (specLoading && spec.items.length == 0 && car.grade == ""))
-                  )
-                  InfoRow(label="Region", value=car.region, last=false, waiting=car.vin == "")
-                  InfoRow(label="Telematics", value=car.generation, last=false, waiting=car.vin == "")
-                  InfoRow(
-                    label="Head Unit",
-                    value=headUnit(car.generation),
-                    last=false,
-                    waiting=car.vin == ""
-                  )
-                  InfoRow(
-                    label="Fuel Type",
-                    value=fuelName(car.fuelType),
-                    last=false,
-                    waiting=car.vin == ""
-                  )
-                  InfoRow(
-                    label="Transmission",
-                    value=specValue(spec, "Transmission", "—"),
-                    last=false,
-                    waiting=(car.vin == "" || (specLoading && spec.items.length == 0))
-                  )
-                  InfoRow(
-                    label="Drivetrain",
-                    value=specValue(spec, "Drive Type", "—"),
-                    last=false,
-                    waiting=(car.vin == "" || (specLoading && spec.items.length == 0))
-                  )
-                  InfoRow(
-                    label="Built",
-                    value=specValue(spec, "Order Date", "—"),
-                    last=false,
-                    waiting=(car.vin == "" || (specLoading && spec.items.length == 0))
-                  )
-                  InfoRow(
-                    label="In Service",
-                    value=specValue(spec, "Date of First Use", "—"),
-                    last=true,
-                    waiting=(car.vin == "" || (specLoading && spec.items.length == 0))
-                  )
+                column class=Card padding-left=16 padding-right=16 hatch="pulse" data-pulse=(car.vin == "" && online ? "skeletonPulse" : ""):
+                  InfoRow(label="VIN", value=car.vin, waiting=waitingForCar)
+                  InfoRow(label="Model Code", value=car.modelCode, waiting=waitingForCar)
+                  InfoRow(label="Exterior", value=car.color, waiting=waitingForCar)
+                  InfoRow(label="Trim", value=specValue(spec, "Grade", car.grade), waiting=(waitingForCar || (waitingForSpec && car.grade == "")))
+                  InfoRow(label="Region", value=car.region, waiting=waitingForCar)
+                  InfoRow(label="Telematics", value=car.generation, waiting=waitingForCar)
+                  InfoRow(label="Head Unit", value=headUnit(car.generation), waiting=waitingForCar)
+                  InfoRow(label="Fuel Type", value=fuelName(car.fuelType), waiting=waitingForCar)
+                  InfoRow(label="Transmission", value=specValue(spec, "Transmission", "—"), waiting=waitingForSpec)
+                  InfoRow(label="Drivetrain", value=specValue(spec, "Drive Type", "—"), waiting=waitingForSpec)
+                  InfoRow(label="Built", value=specValue(spec, "Order Date", "—"), waiting=waitingForSpec)
+                  InfoRow(label="In Service", value=specValue(spec, "Date of First Use", "—"), waiting=waitingForSpec, last=true)
               column testId="specs-right" gap=16 grid-column=(wide && !book ? "2" : "1 / span 2") grid-row=(wide ? "1" : "auto") margin-left=trailingSegmentStart(book):
-                // src/data/vehicle-mapping.ts lists the same capabilities for every car.
                 column gap=8:
                   text "Remote Capabilities" class=SectionTitle role="heading" aria-level=2
                   row class=Card flex-wrap="wrap" padding=16 gap=16:
@@ -245,8 +150,8 @@ component SpecsScreen:
                 if waitingForServices || (car.vin != "" && services.items.length > 0):
                   column gap=8:
                     text "Connected Services" class=SectionTitle role="heading" aria-level=2
-                    column class=Card testId=(waitingForServices ? "services-skeleton" : "services-card") hatch="presentation" data-pulse=(waitingForServices && online ? "skeletonPulse" : ""):
-                      // Inset only the service rows. UIKit supplies the button’s own content insets.
+                    column class=Card testId=(waitingForServices ? "services-skeleton" : "services-card") hatch="pulse" data-pulse=(waitingForServices && online ? "skeletonPulse" : ""):
+                      // Inset only the rows, as UIKit insets the button's content itself
                       column padding-left=16 padding-right=16:
                         if waitingForServices:
                           for i in range(3) key=i:
@@ -259,7 +164,7 @@ component SpecsScreen:
                           for s, i in services.items key=`${s.bucket}-${s.name}`:
                             row class=SpecRow testId=`service-${i}`:
                               column flex-shrink=1:
-                                text s.name class=Small color="-exact-label" hatch="selection" data-copyable=true
+                                text s.name class=Small color="-exact-label" hatch="copy-menu" data-copyable=true
                                 text (s.endMs > 0 ? `${s.bucket == "trial" ? "Trial expires" : "Expires"} ${formatDate(s.endMs, utcOffset, "month-year")}` : (s.bucket == "trial" ? "Trial" : "")) class=Small
                                   color="-exact-secondary-label"
                               text s.status class=SmallBold

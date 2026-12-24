@@ -107,10 +107,10 @@ Tools section, so only in development and preview builds.
 
 ## Platform notes
 
-- On wide displays, Updates places Running and Stream on the leading side and Actions on the trailing side of one scrolling grid. The columns share a 16-point gutter when flat and follow UIKit’s panel bounds in book mode. Narrow and tabletop layouts stack the sections.
+- In Exact on wide displays, Updates places Running and Stream on the leading side and Actions on the trailing side of one scrolling grid. The columns share a 16-point gutter when flat and follow UIKit’s panel bounds in book mode. Narrow and tabletop layouts stack the sections.
 
 - Exact's single-column content fills the width and keeps its place on a laptop fold, as the other settings and diagnostic pages do, rather than moving below the hinge.
-- Exact shows Check for Update and Apply Downloaded Update as the rows of one card, each its symbol (`arrow.triangle.2.circlepath`, `arrow.down.circle.fill`) before its label, with a separator between them. They are cells of a list, so a press greys the whole row as a UIKit cell's does, not only the label. Their labels do not change; Apply stays disabled, its symbol and label in the tertiary label colour, until an update has downloaded.
+- Exact shows Check for Update and Apply Downloaded Update as the rows of one card, each its symbol (`arrow.triangle.2.circlepath`, `arrow.down.circle.fill`) before its label, with a separator between them. They are cells of a list, so a press grays the whole row as a UIKit cell's does, not only the label. Their labels do not change; Apply stays disabled, its symbol and label in the tertiary label color, until an update has downloaded.
 
 | Concern | iOS | Android |
 | --- | --- | --- |
