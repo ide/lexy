@@ -550,6 +550,7 @@ component Lexy:
     let pollEngine = visible && enginePending && now - engineAt >= 20000 && !pending(sent) && !pending(liveEngine)
     let engineTimedOut = pollEngine && enginePolls >= 4
     let nextStatusRev = statusRev + 1
+    let nextEngineRev = engineRev + 1
     if savedName != "" && (car.nickName == savedName || car.vin == ""):
       savedName = ""
     if climateSettled:
@@ -568,7 +569,7 @@ component Lexy:
       engineTarget = ""
     elif pollEngine:
       enginePolls = enginePolls + 1
-      engineRev = engineRev + 1
+      engineRev = nextEngineRev
       engineAt = now
     if lockTimedOut || engineTimedOut:
       send felt = feel("error")
@@ -587,6 +588,8 @@ component Lexy:
         statusRev = nextStatusRev
         statusAt = now
         climateRev = climateRev + 1
+        engineRev = nextEngineRev
+        engineAt = now
     if primeLock:
       send lockPrimed = prime(car, now, false)
     clock = now
@@ -936,6 +939,8 @@ component Lexy:
   action afterPrime:
     rereadStatus()
     climateRev = climateRev + 1
+    engineRev = engineRev + 1
+    engineAt = time.epochAtZero + performanceNow() + clockLag
   // Stamp the read with the time now: `clock` is the last tick's, which can precede the report the read is for
   action rereadStatus:
     pruneWarningConfirmations()

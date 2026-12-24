@@ -22,6 +22,8 @@ const CAPABILITIES = [
   'hornCapable', 'buzzerCapable', 'moonroofCloseCapable', 'powerWindowsCloseCapable', 'powerWindowsOpenCapable',
 ];
 const canStartEngine = (car: Car): boolean => car.capabilities.includes('remoteEngineStartStop');
+/** What every refresh of the dashboard reads */
+const dashboardReads = (car: Car): string[] => [STATUS_URL, TIRES_URL, CLIMATE_URL, ...(canStartEngine(car) ? [ENGINE_URL] : [])];
 
 // --- Reads -----------------------------------------------------------------------
 
@@ -45,7 +47,7 @@ export async function garage(at: number): Promise<Result<'garage'>> {
     if (!car) {
       turn.snapshot = undefined;
     } else if (car.vin !== turn.snapshot?.vin && !isDemo()) {
-      groupReads(car, [STATUS_URL, TIRES_URL, CLIMATE_URL, SPEC_URL, ...(canStartEngine(car) ? [ENGINE_URL] : [])], subscriptionHeaders(car, at));
+      groupReads(car, [...dashboardReads(car), SPEC_URL], subscriptionHeaders(car, at));
     }
     return { ok: true, status: 200, error: '', car: car ?? noCar, carCount: cars.length, askedMs: at };
   } catch (e) {
@@ -233,19 +235,19 @@ export async function command(car: Car, name: string, at: number): Promise<Resul
   }
 }
 
-/** Asks the car to report, which wakes it. The dashboard reads again after every attempt, but a lock's poll skips climate. */
-export async function prime(car: Car, at: number, includeClimate: boolean): Promise<Result<'prime'>> {
+/** Asks the car to report, which wakes it. The screens read again after every attempt: all of the dashboard, or for a lock's poll the status and the tires. */
+export async function prime(car: Car, at: number, isRefresh: boolean): Promise<Result<'prime'>> {
   try {
     await traced({ endpoint: 'prime', url: REFRESH_STATUS_URL, method: 'POST', at, car, failed: 'refresh-status' }, async trace => {
       trace.body = await authorized(at, REFRESH_STATUS_URL, { method: 'POST', headers: vehicleHeaders(car), body: JSON.stringify({ autoFixPopup: false }) });
-      trace.detail = `includeClimate=${includeClimate}`;
+      trace.detail = `refresh=${isRefresh}`;
     });
     return { ok: true, status: 200, error: '', at };
   } catch (e) {
     return { ...failure(e), at };
   } finally {
     if (turn.snapshot?.vin === car.vin) {
-      groupReads(car, [STATUS_URL, TIRES_URL, ...(includeClimate ? [CLIMATE_URL] : [])]);
+      groupReads(car, isRefresh ? dashboardReads(car) : [STATUS_URL, TIRES_URL]);
     }
   }
 }
@@ -309,15 +311,14 @@ export async function backgroundRefresh(): Promise<boolean> {
       return found.ok;
     }
   }
-  const hasEngine = canStartEngine(car);
-  groupReads(car, [STATUS_URL, TIRES_URL, CLIMATE_URL, ...(hasEngine ? [ENGINE_URL] : [])]);
+  groupReads(car, dashboardReads(car));
   const read = await status(car, at);
   const ok = read.ok && read.status === 200 && !read.error;
   const answered = [
     ok ? 'status' : `status ${httpStatus(read.status)}`,
     (await tires(car, at)).ok ? 'tires' : 'tires unavailable',
     (await climate(car, at)).ok ? 'climate' : 'climate unavailable',
-    ...(hasEngine ? [(await engine(car, at)).ok ? 'engine' : 'engine unavailable'] : []),
+    ...(canStartEngine(car) ? [(await engine(car, at)).ok ? 'engine' : 'engine unavailable'] : []),
   ];
   // iOS may suspend the app as soon as this answers
   await logSession(at, 'background refresh', `${ok ? 'updated' : 'failed'}: ${answered.join(', ')}`);

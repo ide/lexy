@@ -86,7 +86,7 @@ Calls:
 - After discovery, the status, tire, climate and spec reads go out together, with the engine and subscription reads where the car has them. So do the reads after a wake-up. Each source then claims its own reply in turn.
 - A pending resource keeps its last answer, which the screens may show.
 - A failed or malformed reply keeps the last valid vehicle, telemetry, engine state and climate settings. A successful reply without vehicles is a result of its own.
-- Every refresh reads the climate settings with the status: a sign-in, a launch, a return to the app and a pull. A refresh that asks the car to report reads them once it has asked. The polls that confirm a lock read status and tires, and skip climate.
+- Every refresh reads the climate settings and the engine's state with the status: a sign-in, a launch, a return to the app and a pull. A refresh that asks the car to report reads them once it has asked. The polls that confirm a lock read only the status and the tires.
 - A command is confirmed only by a newer vehicle report that agrees with it.
 - Sparse snapshots keep older window and opening readings with their original times. Another VIN starts a history of its own.
 - Replies must match the shapes that Contract declares. Decode at the I/O boundary, and decide in Contract.
