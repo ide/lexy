@@ -37,6 +37,7 @@ bun exact.mjs device
 
 - `types` checks the TypeScript of the app and its tests against the types that Exact makes from the app's Contract.
 - `typescript` runs the files in `tests/typescript` with `bun test`. They call the app's sources as Contract does, on a phone in memory (`support.ts`): its Keychain, its files, a real SQLite database, and a Lexus that spends each refresh token once. Bun counts no branches, so `--coverage` runs the same files in Node.
+- `tla` checks the [TLA-ts](https://tla-ts.com) models in `tests/tla` with breadth-first model checking (`tla -noTE -workers 1`). They exhaustively explore interleavings across serialized turns and single-use refresh token rotation (`TurnGate.swift`, `Renewal.swift`, `oauth/index.ts`), remote lock confirmation and reversals, serialized climate writes, warning quiescence and foreground grace, wake and background snapshot rules, and the real sparse-closure folder (`lexy/closures.ts`). Run `pnpm install` at the repository root so `tla` is present.
 - `contract` runs the files in `tests/contract` with `exact test`, which runs the compiled app and answers its sources from the test. They cover what the app decides: which report confirms a command, what each failure says, and when a change shows. `fixtures.ts` holds the answers, typed by the app's Contract. `exact test` answers every call before a step ends, and cannot send a native view's events; `hostless` does both. Exact cannot tell which actions ran, so `--coverage` runs both layers on a copy of the app that notes each action, and each branch in it (`coverage.mjs`). A line with `-else` is an `if` whose condition always held.
 - `hostless` is a Rust crate that runs the compiled app on Exact's engine, with nothing on a screen. `wake.rs`, `pending.rs`, `sign_in.rs` and `settings.rs` give the sources canned answers as late as they like, and check when the app wakes the car, reads again and warns, what the screens do while a request is out, the way through the sign-in, and what each row of Settings does. `layout.rs` lays out the screens on an iPhone and in each iPhone Duo posture. `sources.rs` and `app.rs` run the app's own TypeScript on Ibex, with a Keychain and a database in memory. The first run builds Exact's engine into the Exact checkout's `target/lexy-hostless`.
 - `swift` builds the native host and the app's UIKit code with their tests, as a Mac Catalyst program. The tests give each view its `hatch` through Exact's own `HatchHost.swift`, on a stage that stands in for the app, its scene and its window (`Stage.swift`), and read positions and opacities from the layers as they would show. No test waits: each moves the layers' clock, and the clock that delays and deadlines go by (`Device.swift`, which keeps the Keychain in memory too). Exact's `SessionView`, the keyboard, touches and popovers need a [simulator](#check-on-a-simulator).
@@ -46,6 +47,7 @@ Test a behavior in the first of these that shows it, and break the code to see a
 | Behavior | Layer |
 | --- | --- |
 | What a source asks Lexus for, keeps, and makes of a reply | `typescript` |
+| Concurrency, cancellation, token rotation, state-machine invariants, and temporal liveness | `tla` |
 | What the app decides from its sources' answers | `contract` |
 | The same while an answer is out, after a native view's event, or through the steps of a sign-in; where things stand on each display | `hostless` |
 | What the native modules and the UIKit views do | `swift` |
@@ -70,6 +72,7 @@ Give an agent one of these for work on the tests:
 | Compiling | Contract's syntax or checks. The error says what to write instead. |
 | `types` | A type that Exact makes from the app's Contract |
 | `typescript` alone | Nothing, as it runs without Exact. Look at the versions of Bun and Node. |
+| `tla` alone | Nothing, as it runs without Exact. Look at `lexy/closures.ts` or the models in `tests/tla`. |
 | `contract` alone | `exact test` itself, as `hostless` runs the same app |
 | `contract` and `hostless` | When the engine runs an action, asks a source or delivers a reply |
 | `hostless` does not build | The engine's Rust interface, most of which `support.rs` and `phone.rs` keep from the other files |

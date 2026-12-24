@@ -9,5 +9,5 @@
     "erasableSyntaxOnly": true,
     "types": []
   },
-  "include": ["contract/fixtures.ts", "typescript/*.ts"]
+  "include": ["contract/fixtures.ts", "tla/*.tla.ts", "typescript/*.ts"]
 }

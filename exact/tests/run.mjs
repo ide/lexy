@@ -8,10 +8,11 @@ import { coverage } from './contract/coverage.mjs';
 import * as contract from './contract/layer.mjs';
 import * as hostless from './hostless/layer.mjs';
 import * as swift from './swift/layer.mjs';
+import * as tla from './tla/layer.mjs';
 import * as types from './types.mjs';
 import * as typescript from './typescript/layer.mjs';
 
-const LAYERS = { types, typescript, contract, hostless, swift };
+const LAYERS = { types, typescript, tla, contract, hostless, swift };
 
 export function areArguments(args) {
   return args.every(arg => arg in LAYERS || arg === '--timings' || arg === '--coverage');

@@ -59,6 +59,7 @@
     "oxlint": "^1.75.0",
     "oxlint-config-universe": "^0.0.3",
     "sf-symbols-typescript": "^2.2.0",
+    "tla": "^0.0.24",
     "typescript": "~6.0.3",
     "vitest": "^4.1.10"
   },
