@@ -1,0 +1,42 @@
+// The way from the Last Parked sheet into a maps app
+size 390x844
+epoch 1800000000000
+at "/map"
+answer sources with signedIn
+
+test "The app that the person picks opens, or an alert names it":
+  answer source "mapsApp" with two
+  answer source "openMaps" with failed
+  clock settle
+  tap "open-maps"
+  answer source "mapsApp" with google
+  tap "maps-google"
+  clock settle
+  expect state mapsProvider == "google"
+  expect tree missing "maps-google"
+  expect state failureTitle == "Couldn’t open Google Maps"
+  expect state failureMessage == "The app didn’t open."
+
+test "A choice that the device cannot keep says so and is asked for again":
+  answer source "mapsApp" with two
+  clock settle
+  fail call "setMapsApp" as unavailable times 1
+  tap "open-maps"
+  tap "maps-google"
+  clock settle
+  expect state failureTitle == "Couldn’t save your maps app"
+  expect state failureMessage == "Lexy couldn’t write its settings on this device. Check available storage and try again."
+  expect state mapsProvider == ""
+  expect tree has "maps-google"
+
+test "The only app needs no choice":
+  clock settle
+  tap "open-maps"
+  clock settle
+  expect state failureSerial == 0
+  fail call "openMaps" as unavailable times 1
+  tap "open-maps"
+  clock settle
+  expect state failureTitle == "Couldn’t open Apple Maps"
+  expect state failureMessage == "Something unexpected went wrong. Try again."
+  expect enabled "open-maps"

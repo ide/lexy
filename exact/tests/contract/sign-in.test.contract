@@ -1,0 +1,61 @@
+// What the sign-in says when Lexus does not take it. A test here gives each source one answer at a time, so the walk from
+// the email to the code is in ../hostless/src/sign_in.rs, which answers by the question.
+size 390x844
+epoch 1800000000000
+answer sources with signedOut
+
+test "Sign-in validates missing fields, recovers from errors, and opens the Lexus app link":
+  clock settle
+  expect focused "email"
+  expect disabled "sign-in-button"
+  type "password" "secret"
+  type "password" key "Enter"
+  expect text "sign-in-error" == "Enter your Lexus account email."
+  type "email" "driver@example.com"
+  expect tree missing "sign-in-error"
+  type "password" ""
+  type "password" key "Enter"
+  expect text "sign-in-error" == "Enter your Lexus account password."
+  expect state authAction == ""
+
+  tap "get-lexus-app"
+  clock settle
+  expect state failureSerial == 0
+  answer source "launchLink" with failed
+  tap "get-lexus-app"
+  clock settle
+  expect state failureTitle == "Couldn’t open the link"
+
+  type "password" "secret"
+  answer source "authAnswer" with refused
+  tap "sign-in-button"
+  expect text "sign-in-error" == "Lexus didn’t accept that email and password. Check the email and capitalization of your password. If needed, reset it in the Lexus app."
+  expect enabled "sign-in-button"
+  expect enabled "password"
+  expect tree missing "sign-in-button-spinner"
+  expect state email == "driver@example.com"
+
+  fail call "authStart" as unavailable times 1
+  tap "sign-in-button"
+  clock settle
+  expect text "sign-in-error" == "Lexy couldn’t save your sign-in on this device. Unlock the device, then tap Sign In again."
+  expect enabled "sign-in-button"
+  expect state email == "driver@example.com"
+
+test "A reply to an earlier attempt changes nothing":
+  clock settle
+  type "email" "driver@example.com"
+  type "password" "secret"
+  answer source "authStart" with late
+  tap "sign-in-button"
+  clock settle
+  expect state authAction == "credentials"
+  expect tree has "sign-in-button-spinner"
+  expect tree missing "sign-in-error"
+
+test "A session that Lexus ended says so until the person types":
+  answer source "session" with ended
+  clock settle
+  expect text "sign-in-error" == "Your saved Lexus session expired. Sign in again to reconnect your vehicle."
+  type "email" "d"
+  expect tree missing "sign-in-error"

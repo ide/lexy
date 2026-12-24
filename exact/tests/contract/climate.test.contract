@@ -1,0 +1,47 @@
+// The remote-start climate, whose settings show as pressed until Lexus takes them. What happens while one change is still
+// going out is in ../hostless/src/pending.rs.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "A change that Lexus takes stays, although its next reading is an older one":
+  clock settle
+  expect enabled "climate-temperature"
+  expect enabled "defrost-front"
+  expect enabled "defrost-rear"
+  tap "climate-switch"
+  clock settle
+  // While it is off, there is nothing to set
+  expect disabled "climate-temperature"
+  expect disabled "defrost-front"
+  expect disabled "defrost-rear"
+  expect state climate.on == false
+  expect state climateRead.on == true
+  expect state failureSerial == 0
+
+test "A change that Lexus refuses goes back and says so":
+  clock settle
+  answer source "setClimate" with refused
+  tap "climate-switch"
+  clock settle
+  expect enabled "defrost-front"
+  expect state failureTitle == "Couldn't save climate settings"
+  expect state climateTouched == false
+  tap "defrost-front"
+  clock settle
+  expect state failureSerial == 2
+  expect state shownFront == false
+  // The change can also fail without an answer
+  fail call "setClimate" as unavailable times 1
+  tap "defrost-front"
+  clock settle
+  expect state failureSerial == 3
+  expect state failureMessage == "Something went wrong before Lexy heard from Lexus, so your vehicle's current settings are shown again. Try the change again in a moment."
+  expect state shownFront == false
+
+test "A car without climate settings says so":
+  answer source "climate" with unavailable
+  answer source "savedVehicle" with nothing
+  clock settle
+  expect tree has "climate-unavailable"
+  expect tree missing "climate-switch"

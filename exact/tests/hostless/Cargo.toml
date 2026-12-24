@@ -1,0 +1,33 @@
+# Runs the compiled app without a device: its Contract on Exact's engine, and its TypeScript on Ibex. Run it with
+# `bun exact.mjs test` in ../../lexy, which builds the app, links `.exact` to the Exact checkout, and copies that checkout's
+# Cargo.lock, so that the pin in ../../ci/pins.sh decides the version of every dependency.
+[package]
+name = "lexy-hostless"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+exclude = [".exact"]
+
+# For `bindings`, which the tests in ../swift use
+[dependencies]
+exact-module-schema = { path = ".exact/modules/schema" }
+
+[dev-dependencies]
+exact-core-engine = { path = ".exact/engine/core-engine" }
+exact-engine-api = { path = ".exact/engine/api" }
+exact-js-ibex = { path = ".exact/js/ibex" }
+exact-js-value = { path = ".exact/js/value" }
+exact-kernel-style = { path = ".exact/kernel/style" }
+exact-plan = { path = ".exact/plan" }
+exact-scene = { path = ".exact/scene" }
+rusqlite = "0.41"
+serde_json = "1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Exact's engine runs the tests several times faster so, and is built again only when the pin moves
+[profile.dev.package."*"]
+opt-level = 1

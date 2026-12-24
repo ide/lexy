@@ -1,0 +1,76 @@
+// Report a Problem, and the reports that wait on the device
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "Reports that wait go out once the launch has settled, and then once a minute":
+  clock settle
+  expect state lastReportsFlushAt == 0
+  clock +1500
+  expect state lastReportsFlushAt >= 1800000001500
+  expect state lastReportsFlushAt <= 1800000001600
+  clock +59000
+  expect state lastReportsFlushAt <= 1800000001600
+  clock +10000
+  expect state lastReportsFlushAt >= 1800000061500
+
+test "The diagnostics that go along show on request, and are asked for again when there were none":
+  at "/feedback"
+  answer source "diagnosticPreview" with failed
+  clock settle
+  expect tree missing "feedback-preview-json"
+  tap "feedback-toggle-preview"
+  clock settle
+  expect text "feedback-preview-json" == "Diagnostics unavailable."
+  tap "feedback-toggle-preview"
+  answer source "diagnosticPreview" with some
+  tap "feedback-toggle-preview"
+  clock settle
+  expect text "feedback-preview-json" == "{\"preview\":1}"
+  tap "feedback-toggle-preview"
+  expect tree missing "feedback-preview-json"
+
+test "A report names its car, says how it went, and starts over":
+  answer source "savedVehicle" with nothing
+  answer source "garage" with failedWithoutCar
+  clock settle
+  tap "vehicle-error-report"
+  clock settle
+  expect state feedbackCategory == "car-data"
+  expect state feedbackSourceRoute == "status"
+  expect state reportedVehicle == "2026 Lexus IS 350 F SPORT"
+  type "feedback-vehicle" "Another car"
+  type "feedback-note" "Nothing shows"
+  answer source "submitFeedback" with failed
+  tap "feedback-send"
+  expect tree has "feedback-error"
+  expect state feedbackNote == "Nothing shows"
+  fail call "submitFeedback" as unavailable times 1
+  tap "feedback-send"
+  expect state feedbackResult.error == "Something unexpected went wrong. Try again."
+  expect enabled "feedback-send"
+  answer source "submitFeedback" with kept
+  tap "feedback-send"
+  expect text "feedback-report-id" == "Reference: LX-1234"
+  expect tree has "feedback-copy-queued"
+  fail call "copyReport" as unavailable times 1
+  tap "feedback-copy-queued"
+  expect state feedbackCopied == false
+  expect state failureTitle == "Couldn’t copy"
+  answer source "copyReport" with done
+  tap "feedback-copy-queued"
+  expect state feedbackCopied == true
+  tap "feedback-another"
+  expect state feedbackNote == ""
+  expect state feedbackSubmitted == false
+  expect state reportedVehicle == "Another car"
+  tap "feedback-cat-other"
+  type "feedback-vehicle" ""
+  expect disabled "feedback-send"
+  tap "feedback-cat-remote-control"
+  answer source "submitFeedback" with sent
+  tap "feedback-send"
+  expect tree missing "feedback-copy-queued"
+  tap "feedback-done"
+  clock settle
+  expect tree missing "feedback-scroll"

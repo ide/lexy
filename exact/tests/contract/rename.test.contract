@@ -1,0 +1,55 @@
+// The car's name, which shows as soon as Lexus takes it and is kept until the vehicle list has it too
+size 390x844
+epoch 1800000000000
+at "/settings/name"
+answer sources with signedIn
+
+test "A new name shows until the vehicle list has it":
+  clock settle
+  expect focused "name-input"
+  expect disabled "save-name"
+  type "name-input" "  Road Trip "
+  tap "save-name"
+  clock settle
+  expect tree has "settings-scroll"
+  // The list still has the old name
+  expect state carName == "Road Trip"
+  answer source "garage" with renamed
+  clock +10000
+  expect state carName == "Road Trip"
+  expect state savedName == "Road Trip"
+
+// Return on the keyboard saves too, and no disabled button stops it
+test "The same name and a blank one are not sent":
+  clock settle
+  type "name-input" "My Lexus "
+  expect disabled "save-name"
+  type "name-input" key "Enter"
+  type "name-input" "   "
+  expect disabled "save-name"
+  type "name-input" key "Enter"
+  clock settle
+  expect tree has "name-input"
+  type "name-input" "My"
+  tap "clear-name"
+  expect state draftName == ""
+  expect disabled "save-name"
+
+test "A name that Lexus does not take stays in its field":
+  answer source "rename" with refused
+  clock settle
+  type "name-input" "Road Trip 🚗"
+  tap "save-name"
+  expect text "rename-error" == "Lexus didn't accept that name and didn't say why. Try a shorter name using only letters, numbers and spaces."
+  expect state draftName == "Road Trip 🚗"
+  expect state carName == "My Lexus"
+  answer source "rename" with failed
+  type "name-input" "Road Trip"
+  expect tree missing "rename-error"
+  tap "save-name"
+  expect text "rename-error" == "The Lexus service had a problem on its end, not something you did. Try again in a few minutes."
+  expect enabled "save-name"
+  fail call "rename" as unavailable times 1
+  tap "save-name"
+  expect text "rename-error" == "Something unexpected went wrong. Try again."
+  expect enabled "save-name"

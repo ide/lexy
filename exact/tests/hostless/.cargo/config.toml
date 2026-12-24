@@ -1,0 +1,9 @@
+[build]
+# As Exact builds its engine for iOS
+rustflags = ["--cfg", "exact_native", "--cfg", "exact_hatches"]
+# Keep what each checkout of Exact builds with that checkout: Cargo compares only the times of files, so it would take one
+# checkout's libraries for another's
+target-dir = ".exact/target/lexy-hostless"
+
+[net]
+offline = true

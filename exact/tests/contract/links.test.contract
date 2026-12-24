@@ -1,0 +1,63 @@
+// `lexy://developer`, which app.json's `protocol_handlers` opens as Settings with the link in its query. A link that comes
+// while the app is open is in ../hostless/src/pending.rs.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "A developer link turns developer mode on and leaves plain Settings":
+  at "/settings?developer=lexy%3A%2F%2Fdeveloper"
+  answer source "developerMode" with on
+  clock settle
+  expect state developer.on == true
+  expect tree has "settings-scroll"
+  // Coming back does not follow the link again
+  answer source "setDeveloperMode" with failed
+  tap "tab-status"
+  tap "tab-settings"
+  clock settle
+  expect state failureSerial == 0
+
+test "It signs no one in":
+  at "/settings?developer=lexy%3A%2F%2Fdeveloper"
+  answer source "session" with signedOut
+  answer source "savedVehicle" with nothing
+  answer source "developerMode" with on
+  clock settle
+  expect tree has "try-demo"
+  expect state shell == false
+
+test "Any other link leaves developer mode alone":
+  at "/settings?developer=lexy%3A%2F%2Fgarage"
+  answer source "setDeveloperMode" with failed
+  clock settle
+  expect tree has "settings-scroll"
+  expect state failureSerial == 0
+
+test "A mode that cannot be saved says so":
+  at "/settings?developer=1"
+  answer source "setDeveloperMode" with failed
+  clock settle
+  expect state failureTitle == "Couldn’t save Developer Mode"
+  expect state failureMessage == "Check available storage."
+
+test "A mode that fails without an answer says so too":
+  at "/settings?developer=1"
+  fail call "setDeveloperMode" as unavailable times 1
+  clock settle
+  expect state failureTitle == "Couldn’t save Developer Mode"
+  expect state failureMessage == "Lexy couldn’t write its settings on this device. Check available storage and try again."
+
+test "A link out of the app that does not open says so":
+  at "/specs"
+  answer source "services" with paid
+  clock settle
+  answer source "launchLink" with failed
+  tap "manage-subscriptions"
+  clock settle
+  expect state failureTitle == "Couldn’t open the link"
+  expect state failureMessage == "The device could not open this link."
+  fail call "launchLink" as unavailable times 1
+  tap "manage-subscriptions"
+  clock settle
+  expect state failureSerial == 2
+  expect state failureMessage == "Something unexpected went wrong. Try again."

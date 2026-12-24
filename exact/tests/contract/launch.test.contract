@@ -1,0 +1,37 @@
+// What shows from the launch until the first readings are in. The order in which they land is in ../hostless/src/pending.rs.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "A return shows the saved car before Lexus has answered":
+  before data
+  expect state launchPhase == "restore"
+  expect tree missing "email"
+  clock settle
+  expect state launchPhase == "live"
+  expect text "odometer-value" == "12,482"
+
+test "A first launch opens on the sign-in":
+  answer source "session" with signedOut
+  answer source "savedVehicle" with nothing
+  clock settle
+  expect state launchPhase == "live"
+  expect tree has "email"
+  expect state shell == false
+
+test "A reading that fails cannot hold the skeleton":
+  answer source "savedVehicle" with nothing
+  fail call "climate" as unavailable times 1
+  fail call "tires" as unavailable times 1
+  clock settle
+  expect tree has "status-body"
+  expect tree missing "skeleton"
+  expect tree has "climate-unavailable"
+
+// Lexus answers 400 for a car that was just added. Only after a sign-in does Lexy ask it to report.
+test "A car that has never reported shows without its readings":
+  answer source "savedVehicle" with nothing
+  answer source "status" with neverReported
+  clock settle
+  expect tree has "status-body"
+  expect text "odometer-value" == "—"

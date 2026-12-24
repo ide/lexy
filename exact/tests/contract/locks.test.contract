@@ -1,0 +1,67 @@
+// Locking and unlocking. Lexus accepts a command before the car carries it out, so only a later reading confirms it.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+// Both locking already-locked doors and unlocking wait for a reading newer than the command
+test "Locking and unlocking wait for a reading newer than the command":
+  clock settle
+  expect text "lock-label" == "Locked"
+  answer source "status" with lockedReread
+  tap "command-door-lock"
+  tap "confirm-door-lock"
+  clock +10000
+  expect text "lock-label" == "Locking"
+  answer source "status" with lockedAgain
+  clock +5000
+  clock settle
+  expect text "lock-label" == "Locked"
+  expect enabled "command-door-lock"
+
+  answer source "command" with unlock
+  answer source "status" with unlockedEarlier
+  tap "command-door-unlock"
+  tap "confirm-door-unlock"
+  clock settle
+  expect text "lock-label" == "Unlocking"
+  expect disabled "command-door-unlock"
+  expect enabled "command-door-lock"
+  answer source "status" with unlockedReread
+  clock +5000
+  clock settle
+  expect text "lock-label" == "Unlocked"
+
+test "Taking a command back waits for a newer report":
+  clock settle
+  answer source "command" with unlock
+  tap "command-door-unlock"
+  tap "confirm-door-unlock"
+  answer source "command" with lock
+  answer source "status" with lockedReread
+  tap "command-door-lock"
+  tap "confirm-door-lock"
+  clock +10000
+  expect text "lock-label" == "Locking"
+  answer source "status" with lockedAgain
+  clock +5000
+  clock settle
+  expect text "lock-label" == "Locked"
+
+test "A refused command says so and leaves the one before it waiting":
+  clock settle
+  answer source "command" with unlock
+  tap "command-door-unlock"
+  tap "confirm-door-unlock"
+  clock +10000
+  expect state lockPolls == 2
+  answer source "command" with refused
+  tap "command-door-lock"
+  tap "confirm-door-lock"
+  expect state failureTitle == "Command didn't go through"
+  expect state failureMessage == "The Lexus service had a problem on its end, not something you did. Try again in a few minutes."
+  expect text "lock-label" == "Unlocking"
+  expect state lockPolls == 2
+  answer source "status" with unlocked
+  clock +5000
+  clock settle
+  expect text "lock-label" == "Unlocked"

@@ -19,6 +19,10 @@ Platform notes is a bug on whichever platform moved.
 apps of their own that share no code with this one. Read their READMEs before
 working there. The Exact app follows the same specs.
 
+`bun exact.mjs test`, run from `exact/lexy`, tests the Exact app without a
+simulator. `exact/README.md` says which layer a test belongs in, how to look
+into coverage and speed, and how to move the app to a new Exact.
+
 # Platform seams
 
 - SwiftUI code — anything importing `@expo/ui/swift-ui` or `expo-glass-effect`

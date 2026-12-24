@@ -1,0 +1,2 @@
+# Bun reads the Expo app's tsconfig.json above this folder too, and would warn at each start that it does not support moduleSuffixes
+logLevel = "error"

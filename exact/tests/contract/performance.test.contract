@@ -1,0 +1,26 @@
+// Developer Tools → Performance
+size 390x844
+epoch 1800000000000
+at "/settings/performance"
+answer sources with signedIn
+
+test "Performance without samples says why":
+  clock settle
+  expect text "performance-recent-message" == "Nothing recorded yet. Open a screen or relaunch the app."
+  answer source "clearObserved" with done
+  answer source "observed" with failed
+  tap "clear-performance"
+  clock settle
+  expect text "performance-recent-message" == "Performance data is unavailable."
+
+test "Samples that stay after Clear say so":
+  clock settle
+  answer source "clearObserved" with failed
+  tap "clear-performance"
+  clock settle
+  expect state failureTitle == "Couldn’t clear the samples"
+  fail call "clearObserved" as unavailable times 1
+  tap "clear-performance"
+  clock settle
+  expect state failureSerial == 2
+  expect enabled "clear-performance"

@@ -1,0 +1,38 @@
+// What every command has in common. The locks and the engine have files of their own.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "Canceled, undelivered, and throwing commands leave the car unchanged":
+  clock settle
+  answer source "command" with unlock
+  tap "command-door-unlock"
+  tap "cancel-door-unlock"
+  clock settle
+  expect text "lock-label" == "Locked"
+  expect state commandVIN == ""
+
+  answer source "command" with undelivered
+  tap "command-door-lock"
+  tap "confirm-door-lock"
+  clock settle
+  expect state failureMessage == "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute."
+  expect text "lock-label" == "Locked"
+  expect state lockTarget == ""
+
+  fail call "command" as unavailable times 1
+  tap "command-door-unlock"
+  tap "confirm-door-unlock"
+  clock settle
+  expect state failureTitle == "Command status unavailable"
+  expect state failureMessage == "Check your vehicle before trying again."
+  expect text "lock-label" == "Locked"
+  expect enabled "command-door-unlock"
+
+test "The hazards' button turns them off again once they flash":
+  clock settle
+  tap "toggle-more"
+  answer source "command" with hazards
+  tap "command-hazard-on"
+  tap "confirm-hazard-on"
+  expect tree has "command-hazard-off"

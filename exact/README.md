@@ -20,14 +20,64 @@ Run these from `exact/lexy`:
 
 ```sh
 bun exact.mjs check
+bun exact.mjs test
 ../../../exact/target/debug/exact check ios
 bun exact.mjs ios
 bun exact.mjs device
 ```
 
-- `bun exact.mjs check` compiles the Contract types and iOS plan.
+- `bun exact.mjs check` compiles the app and runs the `types` and `typescript` [tests](#tests), which is quick enough for every edit.
+- `bun exact.mjs test` runs all the tests, which need no simulator.
 - `exact check ios` checks the contracts and what iOS admits.
 - `bun exact.mjs ios` and `device` build the app with Exact's core product, so that the simulator runs the compiled links and colors that a device does. They add what Exact's build leaves out, such as the privacy manifest, the icon, the light and dark launch colors, and iPhone as the only device, check that `Info.plist` has the links, the background task and the rest that `app.json` asks Exact for, then print the bundle's path. The simulator's bundle is signed. The device's is not, as the [archive](#install-on-a-device) signs it.
+
+## Tests
+
+`bun exact.mjs test` compiles the app and runs every layer of tests side by side. Name layers to run only those. `--timings` runs them one after another and lists the slowest tests of each. `--coverage` shows what ran of the TypeScript, the Swift and the actions of `app.contract`, and the lines where the rest begins.
+
+- `types` checks the TypeScript of the app and its tests against the types that Exact makes from the app's Contract.
+- `typescript` runs the files in `tests/typescript` with `bun test`. They call the app's sources as Contract does, on a phone in memory (`support.ts`): its Keychain, its files, a real SQLite database, and a Lexus that spends each refresh token once. Bun counts no branches, so `--coverage` runs the same files in Node.
+- `contract` runs the files in `tests/contract` with `exact test`, which runs the compiled app and answers its sources from the test. They cover what the app decides: which report confirms a command, what each failure says, and when a change shows. `fixtures.ts` holds the answers, typed by the app's Contract. `exact test` answers every call before a step ends, and cannot send a native view's events; `hostless` does both. Exact cannot tell which actions ran, so `--coverage` runs both layers on a copy of the app that notes each action, and each branch in it (`coverage.mjs`). A line with `-else` is an `if` whose condition always held.
+- `hostless` is a Rust crate that runs the compiled app on Exact's engine, with nothing on a screen. `wake.rs`, `pending.rs`, `sign_in.rs` and `settings.rs` give the sources canned answers as late as they like, and check when the app wakes the car, reads again and warns, what the screens do while a request is out, the way through the sign-in, and what each row of Settings does. `layout.rs` lays out the screens on an iPhone and in each iPhone Duo posture. `sources.rs` and `app.rs` run the app's own TypeScript on Ibex, with a Keychain and a database in memory. The first run builds Exact's engine into the Exact checkout's `target/lexy-hostless`.
+- `swift` builds the native host and the app's UIKit code with their tests, as a Mac Catalyst program. The tests give each view its `hatch` through Exact's own `HatchHost.swift`, on a stage that stands in for the app, its scene and its window (`Stage.swift`), and read positions and opacities from the layers as they would show. No test waits: each moves the layers' clock, and the clock that delays and deadlines go by (`Device.swift`, which keeps the Keychain in memory too). Exact's `SessionView`, the keyboard, touches and popovers need a [simulator](#check-on-a-simulator).
+
+Test a behavior in the first of these that shows it, and break the code to see a new test fail before you rely on it:
+
+| Behavior | Layer |
+| --- | --- |
+| What a source asks Lexus for, keeps, and makes of a reply | `typescript` |
+| What the app decides from its sources' answers | `contract` |
+| The same while an answer is out, after a native view's event, or through the steps of a sign-in; where things stand on each display | `hostless` |
+| What the native modules and the UIKit views do | `swift` |
+| What Exact's `SessionView`, navigation bars, the keyboard, touches and popovers make of it all | A [simulator](#check-on-a-simulator) |
+
+### Prompts
+
+Give an agent one of these for work on the tests:
+
+- **Coverage.** "Run `bun exact.mjs test --coverage` in `exact/lexy`. For each line it lists, find out whether a person can get there. Where one can, add a test in the first layer that shows the behavior, and seed a mistake to see it fail. List the rest with the reason why no test reaches them."
+- **Speed.** "In `exact/lexy`, run `uptime` and `bun exact.mjs test --timings`, three times once it is warm. Start with the layer that takes longest and its slowest tests, and find out what they wait for before you change them. Keep what each one checks. Report the times before and after with the load, with building apart from running, and again after a one-line edit."
+- **A new Exact.** "Move Lexy to Exact commit `<commit>` by 'Move to a new Exact' in `exact/README.md`. Stop at the first command that fails, and use the table there to tell whether Lexy or Exact has to change. Fix Lexy. Report a bug in Exact with the smallest app that shows it, and do not work around it."
+
+## Move to a new Exact
+
+1. Change the commit in `ci/pins.sh`, check it out, and build its tools as in [Set up](#set-up). Take over the versions of Bun, Rust (`lexy/rust-toolchain.toml`) and the TypeScript tools that it needs. To try a commit without moving the pin, give it a checkout and a tools folder of its own, and name them in `EXACT3` and `EXACT_TS_TOOLS_DIR`.
+2. Run the commands in [Build and check](#build-and-check) in order. The first failure tells most, as the later layers build on the earlier ones.
+3. Read what has changed in Exact's `apple/` since the last commit, and [check on a simulator](#check-on-a-simulator) the screens that it affects.
+
+| What fails | What has changed in Exact |
+| --- | --- |
+| Compiling | Contract's syntax or checks. The error says what to write instead. |
+| `types` | A type that Exact makes from the app's Contract |
+| `typescript` alone | Nothing, as it runs without Exact. Look at the versions of Bun and Node. |
+| `contract` alone | `exact test` itself, as `hostless` runs the same app |
+| `contract` and `hostless` | When the engine runs an action, asks a source or delivers a reply |
+| `hostless` does not build | The engine's Rust interface, most of which `support.rs` and `phone.rs` keep from the other files |
+| `layout.rs` alone | The engine's layout |
+| `sources.rs` and `app.rs` alone | Ibex, or the way that it calls a native module |
+| `swift` does not build | What it compiles from Exact: `ExactModules.swift` and `ExactAppModules.swift`, or `HatchHost.swift` and `ExactHatchProvider.swift` |
+| `swift` | How Exact updates, moves and ends a `hatch` |
+| `exact check ios`, or building the app | What Exact admits for iOS, or what it writes into the bundle and `Info.plist` |
 
 ## App structure
 
@@ -66,11 +116,10 @@ bun exact.mjs device
 | `lexy/modules/apple/SettingsList.swift` | A settings page as a UIKit list |
 | `lexy/modules/apple/VehicleMap.swift` | The vehicle's map and the dashboard's picture of it |
 | `lexy/modules/apple/BackgroundRefresh.swift` | The schedule of the background refresh |
-| `experiments/` | Checks on Exact's engine, and checks of captures from a simulator |
+| `tests/` | The tests that `bun exact.mjs test` runs |
+| `experiments/` | Checks of captures from a simulator |
 | `ci/` | The phases of a device build |
 | `reports-backend/` | The service that keeps problem reports |
-
-`lexy/screens.check.ts`, `lexy/sign-in.check.ts` and `test-support/` describe behavior for a test driver that Exact3 does not have. No command runs them.
 
 ## Runtime rules
 
@@ -118,15 +167,22 @@ Live sign-in and vehicle commands need a device and a Lexus account to check.
 
 ## Check on a simulator
 
-Use a simulator of your own. Install the bundle that `bun exact.mjs ios` prints, launch it, and open the developer link before choosing Try Demo:
+Only a simulator shows what Exact's iOS host and UIKit make of the app. These can drive one, best first. The order follows from how each works, not from timing them on Lexy.
+
+- **XCTest in the app's own process**, over Exact's `SessionView`, for a test to keep. It starts no second app, reads UIKit's views, and waits for Exact to settle instead of polling. Lexy has no such target: Exact builds the app without an Xcode project, so the first one needs an app that hosts it.
+- **[e2e](https://e2e.com) (`@e2e-dev/mobile`)**, for a black-box simulator test to keep, or a flow shared with the Expo app on iOS and Android. Tests are TypeScript with no JVM, drive simulators through `agent-device`, and support strict locators (`getByTestId`, `getByText`, `getByRole`) with no model calls or API keys, alongside optional cached `agent.act` steps. It supports iPhone Duo `context.fold()`, `clearKeychain()`, `setAppearance()`, and session save and restore. Use a local simulator on your own computer during development, and `@e2e-dev/eas` (`expoSimulators()`, which supports iPhone Duo as well) only for hosted CI. Because it drives the app from outside, it cannot read UIKit layers or animations directly, and `setNetwork('offline')` and `setAirplaneMode(true)` are Android-only on simulators. It replaces Maestro, which requires a JVM and uses YAML with regex matching; Maestro has a built-in EAS Workflows `maestro` job (and partial `agent-device test --maestro` support on Expo Simulators), but lacks strict TypeScript locators, Duo fold, and a native `expoSimulators()` provider.
+- **[AXe](https://github.com/cameroncooke/AXe)**, for what VoiceOver finds, for screenshots and recordings, and to try something once. It works on any installed build, from outside. The checks below use it.
+- **XCUITest**, last, for a test to keep that has to leave the app, such as for the system's alerts or another app. It drives Lexy from another process, and its `waitForExistence` looks only about once a second.
+
+Use a simulator of your own, and shut it down by its UDID when you are done. The iOS 27.1 runtime has only the iPhone Duo, so run other iPhones on iOS 27.0. Install the bundle that `bun exact.mjs ios` prints, launch it, and open the developer link before choosing Try Demo:
 
 ```sh
 xcrun simctl install "$UDID" <bundle>
-xcrun simctl launch "$UDID" org.exact.skeleton.lexy-core.release
+xcrun simctl launch "$UDID" app.ide.lexy.exact
 xcrun simctl openurl "$UDID" lexy://developer
 ```
 
-Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status, and overscroll. The footer should settle above the bottom edge and show relative times. The checks below read captures from [`axe`](https://github.com/cameroncooke/AXe) and `simctl`; keep captures of your own account on your computer.
+Check Status, Last Parked, Specs and Settings. Unfold the Duo, scroll to the bottom of Status, and overscroll. The footer should settle above the bottom edge and show relative times. The checks below read captures from `axe` and `simctl`. Keep captures of your own account on your computer.
 
 ### Launch and account changes
 
@@ -145,7 +201,6 @@ node ../experiments/TabFrames.mjs tabs.mp4
 ```
 
 ### Status
-
 
 **Pending words.** Start the engine and confirm Lock while "Starting" still shows. "Locking" should join its rhythm within 200 ms, and as each command settles, only its own word should return to full opacity. Repeat across a change of tab, then with Reduce Motion on, where both words stay still.
 
@@ -204,15 +259,9 @@ axe describe-ui --udid "$UDID" > "$directory/flat.json"
 node ../experiments/DuoForms.mjs name "$directory/flat.json" "$directory/book.json" "$directory/folded.json" "$directory/tabletop.json"
 ```
 
-For the keyboard's keys and Back, use Login Flow's Email or SMS scenario in one posture with the English software keyboard. Capture the tree after typing an email, pressing Next, typing a password, choosing Email after Go, going Back, choosing Text message, and submitting a code with Done. After Back, wait until the method buttons are enabled.
-
-```sh
-node ../experiments/SignIn.mjs email.json next.json password.json code.json back.json text.json done.json
-```
-
+- Go through Login Flow's Email or SMS scenario with the keyboard's own keys: Next, Go, and Done above the number pad. Each should enter what the buttons do, and nothing should move but the notices.
 - Drag the email, password and code keyboards partway down and reverse, then drag each away. The keyboard should follow the finger.
 - Record a wrong password and a resent code, and step through the first frames of each notice. Its icon and text should keep their places on the card.
-- Go Back from the code and choose another method. Only that choice should open the code step again.
 - Choose Network Failure on a tabletop. When the keyboard goes, Sign In and the error should stay above the hinge.
 
 ### Duo postures

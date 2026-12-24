@@ -10,16 +10,19 @@ const app = import.meta.dirname;
 const exact = resolve(app, process.env.EXACT3 ?? '../../../exact');
 const tool = name => resolve(exact, 'target/debug', name);
 const [command, ...args] = process.argv.slice(2);
+const tests = ['check', 'test'].includes(command) ? await import('../tests/run.mjs') : undefined;
 
-if (!['check', 'build', 'ios', 'device'].includes(command) || args.length > 0) {
-  console.error('Usage: bun exact.mjs check | build | ios | device');
-  console.error('Use ios for the simulator or device for an unsigned iPhone app.');
+if (!['check', 'test', 'build', 'ios', 'device'].includes(command) || (command === 'test' ? !tests.areArguments(args) : args.length > 0)) {
+  console.error('Usage: bun exact.mjs check | test [layer]... [--timings] [--coverage] | build | ios | device');
+  console.error('Use ios for the simulator or device for an unsigned iPhone app. exact/README.md describes the layers.');
   process.exit(2);
 }
 
 run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
 run(tool('contract'), ['build', 'app.contract', '--target', 'ios', '--errors-only', '-o', 'app.plan']);
-if (command !== 'check' && command !== 'build') {
+if (tests) {
+  process.exitCode = await tests.runTests(command === 'check' ? ['types', 'typescript'] : args, { app, exact, tool }) ? 0 : 1;
+} else if (command !== 'build') {
   console.log(buildApp(command === 'ios'));
 }
 
@@ -105,14 +108,14 @@ function catalogColor(hex) {
 }
 
 function run(executable, argv, { cwd = app, capture = false } = {}) {
-  // Send a child's output to stderr: stdout carries only the bundle path, which exact/ci/ios.sh reads
+  // Send a child's output to stderr: stdout carries only the bundle's path, which exact/ci/ios.sh reads
   const result = spawnSync(executable, argv, { cwd, stdio: ['inherit', capture ? 'pipe' : 2, 'inherit'], encoding: 'utf8' });
   if (result.error) {
     console.error(`Could not start ${executable}. ${result.error.message}. Check EXACT3 and build the tools listed in exact/README.md.`);
   }
   if (result.status !== 0) {
     if (capture) {
-      process.stderr.write(result.stdout);
+      process.stderr.write(result.stdout ?? '');
     }
     process.exit(result.status ?? 1);
   }

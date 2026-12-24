@@ -1,0 +1,50 @@
+// Starting and stopping the engine, which a reading of its own confirms
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "An engine start counts once the engine's own reading says so":
+  clock settle
+  answer source "command" with start
+  // Asked before the command was accepted
+  answer source "engine" with runningBefore
+  tap "command-engine-start"
+  tap "confirm-engine-start"
+  expect text "engine-state" == "Starting"
+  expect disabled "command-engine-stop"
+  answer source "engine" with running
+  clock +25000
+  clock settle
+  expect text "engine-state" == "Started"
+  expect enabled "command-engine-stop"
+
+test "An engine that never starts is given up after four readings":
+  clock settle
+  answer source "command" with start
+  tap "command-engine-start"
+  tap "confirm-engine-start"
+  clock +90000
+  expect state enginePolls == 4
+  expect text "engine-state" == "Starting"
+  clock +15000
+  expect text "engine-state" == "Stopped"
+  expect state engineTarget == ""
+
+// Neither may pass for an engine that is off
+test "An engine stop is not confirmed by a reading that failed, or that names another state":
+  answer source "engine" with runningBefore
+  clock settle
+  answer source "command" with stop
+  answer source "engine" with unavailable
+  tap "command-engine-stop"
+  tap "confirm-engine-stop"
+  clock +25000
+  expect text "engine-state" == "Stopping"
+  answer source "engine" with otherAfter
+  clock +20000
+  expect state enginePolls == 2
+  expect text "engine-state" == "Stopping"
+  answer source "engine" with stoppedAfter
+  clock +20000
+  clock settle
+  expect text "engine-state" == "Stopped"

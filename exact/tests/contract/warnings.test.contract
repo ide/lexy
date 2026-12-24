@@ -1,0 +1,68 @@
+// What each failure says. When a warning shows is in ../hostless/src/wake.rs.
+size 390x844
+epoch 1800000000000
+answer sources with signedIn
+
+test "Saved data shows under a banner":
+  answer source "garage" with failed
+  clock settle
+  clock +1000
+  expect tree has "garage-error"
+  expect tree has "status-body"
+  tap "tab-specs"
+  expect tree has "specs-garage-error"
+
+test "A refused session outranks another failure and offers to sign out":
+  answer source "garage" with failed
+  answer source "status" with refused
+  clock settle
+  clock +1000
+  expect tree missing "garage-error"
+  expect tree has "session-refused"
+  // The device can refuse to forget the session, which then stays
+  fail call "signOut" as unavailable times 1
+  tap "session-sign-out"
+  tap "session-confirm-sign-out"
+  clock settle
+  expect state failureTitle == "Couldn’t sign out"
+  expect tree has "status-body"
+  answer source "signOut" with done
+  answer source "session" with signedOut
+  tap "session-sign-out"
+  tap "session-confirm-sign-out"
+  clock settle
+  expect tree has "email"
+  expect state failureSerial == 1
+
+test "An account without a car says so":
+  answer source "savedVehicle" with nothing
+  answer source "garage" with none
+  clock settle
+  expect tree has "no-vehicle"
+  expect tree missing "vehicle-error"
+  answer source "garage" with usual
+  tap "no-vehicle-retry"
+  clock settle
+  expect tree has "status-body"
+
+test "In developer mode the whole screen says which read failed and how":
+  answer source "savedVehicle" with nothing
+  answer source "developerMode" with on
+  answer source "garage" with failedWithoutCar
+  clock settle
+  expect text "vehicle-error-detail" == "Vehicle list: HTTP 503, \"Service Unavailable\"."
+  answer source "garage" with malformed
+  tap "vehicle-error-retry"
+  expect text "vehicle-error-detail" == "Vehicle list: HTTP 422."
+  answer source "garage" with offline
+  tap "vehicle-error-retry"
+  expect text "vehicle-error-detail" == "Vehicle list: network error, no HTTP reply. Couldn’t reach Lexus: https://onecdn.telematicsct.com did not answer."
+  answer source "garage" with unreadable
+  tap "vehicle-error-retry"
+  expect text "vehicle-error-detail" == "Vehicle list: The answer was empty"
+  tap "tab-specs"
+  expect text "specs-error-detail" == "Vehicle list: The answer was empty"
+  answer source "garage" with usual
+  tap "specs-error-retry"
+  clock settle
+  expect tree has "specs-body"
