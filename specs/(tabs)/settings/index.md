@@ -55,7 +55,7 @@ internal preview builds it also carries the entry points to the developer tools.
 - **No supported maps app installed** — the Maps row reads "Unavailable" and tapping it explains
   what to install instead of offering a chooser.
 - **Sign-out failure** — clearing the stored session is best-effort; on failure nothing changes, the
-  user stays signed in, and the row can be tapped again.
+  user stays signed in, and the row can be tapped again. Exact also says so in an alert.
 
 ## Interactions
 
@@ -80,6 +80,7 @@ internal preview builds it also carries the entry points to the developer tools.
 
 - Exact presents a native confirmation alert before signing out. "Cancel" keeps the session; the destructive "Sign Out" action ends it, and also asks Lexus to revoke the refresh token, which the Expo app does not; the session ends whether or not Lexus answers. Sign Out is its card's cell, so a press grays the whole row as a UIKit cell's does, not only the label.
 - Exact uses UIKit inset-grouped tables for Settings, Data State, Session and Expo Services. UIKit controls the insets, separators, accessories and selection feedback. The lists keep their full width on a fold. In book mode Sign Out and Copy Log align their symbol and title to the leading edge. The full row remains tappable. The labels slide when the posture changes unless Reduce Motion is on.
+- In Exact, an alert says when a setting, a copy, a link or Clear did not go through, and the screen shows again what the device has.
 - In Exact, dragging from the Maps App row scrolls the list without opening the chooser. A tap opens the chooser. Choosing an app shows the selection immediately while Lexy saves the preference.
 - In Exact, Performance has Clear beside its title. On wide displays, it shows This Launch on the leading side and Median and Screens on the trailing side. A flat display has a 16-point gutter. In book mode each column follows its panel’s inner edge. Narrow and tabletop layouts stack the sections.
 - Exact's Performance screen offers a native Copy menu when the launch TTI cell is long-pressed, without text selection. Copy includes the timestamp, value, phases, and all diagnostic lines.

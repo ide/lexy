@@ -2,8 +2,8 @@
 use {
   Account, Address, AuthDone, AuthNode, Climate, CommandResult, DeveloperMode, DiagnosticPreview, Done, Engine, FeedbackResult,
   Garage, MapsApp, Opened, Primed, SavedVehicle, Services, Spec, Status, Time, Tires, Viewport,
-  accent, authStep, emptyFeedback, failureText, garageFailed, isCorner, isFeedback, isLocked, isLoginPreview, isReadFailure, isSignIn, isUnlocked,
-  mapsName, orEpoch, otpCallback, partOf, renameFailure, routeScroll, routeTitle, settledWarning, signInError, specsWarning,
+  accent, authStep, failureText, feedbackFailure, garageFailed, isCorner, isFeedback, isLocked, isLoginPreview, isReadFailure, isSignIn, isUnlocked,
+  mapsName, noStep, orEpoch, otpCallback, partOf, renameFailure, routeScroll, routeTitle, settledWarning, signInError, specsWarning,
   statusFailed, statusWarning, stepOf, vehicleDescription, vehicleName, warningTitle
 } from "./model.contract"
 use { appVersion, exactVersion } from "./exact-version.contract"
@@ -135,18 +135,31 @@ component Lexy:
   state lastChoiceLabel = ""
   // The test id of the control whose request is out, which shows a spinner; "" for a request with none
   state signControl = ""
-  mutation started as shape AuthNode then afterStart
-  mutation named as shape AuthNode then afterName
-  mutation passed as shape AuthNode then afterPassword
-  mutation chose as shape AuthNode then afterChoice
-  mutation verified as shape AuthNode then afterCode
-  mutation finished as shape AuthDone refreshes account then afterFinish
+  // A source fails instead of answering when the device refuses what it reads or writes, such as a locked Keychain. Then
+  // `on failed` runs in place of `then`.
+  mutation started as shape AuthNode then afterStart on failed(e):
+    signInStopped()
+  mutation named as shape AuthNode then afterName on failed(e):
+    signInStopped()
+  mutation passed as shape AuthNode then afterPassword on failed(e):
+    signInStopped()
+  mutation chose as shape AuthNode then afterChoice on failed(e):
+    signInStopped()
+  mutation verified as shape AuthNode then afterCode on failed(e):
+    signInStopped()
+  mutation finished as shape AuthDone refreshes account then afterFinish on failed(e):
+    signInStopped()
   // Turn the demo on or off before sending credentials, since the persisted flag decides which server answers them
-  mutation demoSet as shape Done refreshes account then startSignIn
-  mutation left as shape Done refreshes account then afterSignOut
+  mutation demoSet as shape Done refreshes account then startSignIn on failed(e):
+    signInStopped()
+  // After a failure `refreshes` reads the session again too, as it can be gone all the same
+  mutation left as shape Done refreshes account then afterSignOut on failed(e):
+    notifyFailure("Couldn’t sign out", "Lexy couldn’t remove your sign-in from this device. Unlock the device and try again.")
   // Settings → Simulate Server Errors, in the demo
   state demoFailing = false
-  mutation demoFailures as shape Done
+  mutation demoFailures as shape Done on failed(e):
+    demoFailing = !demoFailing
+    notifyUnexpected("Couldn’t change Simulate Server Errors")
   // What the person asked for, held across its chain of requests: each mutation stops being pending before its handler
   // sends the next
   state authAction = ""
@@ -225,7 +238,8 @@ component Lexy:
   state climateRev = 0
   resource liveClimate = climate(car.vin) with car, climateRev, orEpoch(garageAt, time.epochAtZero) when !restoring && car.vin != "" as shape Climate else empty()
   derive climateRead = bgFresh && bgSaved.climate.ok ? bgSaved.climate : (current(liveClimate) ? liveClimate : fallback.climate)
-  mutation climateSaved as shape Climate then afterClimateSave
+  mutation climateSaved as shape Climate then afterClimateSave on failed(e):
+    dropClimateChange("Something went wrong before Lexy heard from Lexus, so your vehicle's current settings are shown again. Try the change again in a moment.")
   // The last settings Lexus accepted, shown until a read asked after them (`climateRev` past `climateWrittenRev`) lands
   // with no change being written, so that a refresh never shows the settings from before the change
   state climateWritten = none
@@ -242,6 +256,8 @@ component Lexy:
     failureTitle = title
     failureMessage = message
     failureSerial = failureSerial + 1
+  action notifyUnexpected(title: string):
+    notifyFailure(title, "Something unexpected went wrong. Try again.")
   // The switch and the defrost buttons as pressed, held until their write settles
   state climateWanted = false
   state defrostFront = false
@@ -266,22 +282,28 @@ component Lexy:
   // The app last asked to open the location, which its failure's alert names
   state mapsTried = ""
   resource mapsApp = mapsApp() with mapsRev as shape MapsApp
-  mutation mapsChosen as shape MapsApp refreshes mapsApp
+  mutation mapsChosen as shape MapsApp refreshes mapsApp on failed(e):
+    notifyFailure("Couldn’t save your maps app", "Lexy couldn’t write its settings on this device. Check available storage and try again.")
   state requestedMaps = ""
   derive savedMaps = mapsChosen?.provider ?? mapsApp.provider
   derive mapsProvider = pending(mapsChosen) ? requestedMaps : (pending(mapsApp) ? savedMaps : mapsApp.provider)
   derive shownMaps = MapsApp(provider=mapsProvider, apple=mapsApp.apple, google=mapsApp.google, waze=mapsApp.waze)
   derive mapsReady = current(mapsApp) || mapsApp.apple || mapsApp.google || mapsApp.waze
   resource developer = developerMode() as shape DeveloperMode
-  mutation developerSet as shape Done refreshes developer then afterDeveloperSet
+  mutation developerSet as shape Done refreshes developer then afterDeveloperSet on failed(e):
+    notifyFailure("Couldn’t save Developer Mode", "Lexy couldn’t write its settings on this device. Check available storage and try again.")
   // Handle a launch from a developer link, which lands on Settings with the link in its query. `followLink` handles one
   // received later.
   task unlock when top(nav).name == "settings" && isDeveloperParam(searchParam(top(nav), "developer")):
     after(1, unlockDeveloper)
-  mutation opened as shape Opened then afterOpen
+  mutation opened as shape Opened then afterOpen on failed(e):
+    notifyUnexpected(`Couldn’t open ${mapsName(mapsTried)}`)
   mutation felt as shape Opened
-  mutation copied as shape Opened
-  mutation external as shape Opened
+  mutation copied as shape Opened on failed(e):
+    feedbackCopied = false
+    notifyUnexpected("Couldn’t copy")
+  mutation external as shape Opened then afterExternal on failed(e):
+    notifyUnexpected("Couldn’t open the link")
   state moreOpen = false
   state closuresOpen = false
   state hazardsOn = false
@@ -310,10 +332,15 @@ component Lexy:
   state engineBaseline = 0
   state engineTarget = ""
   state enginePolls = 0
-  mutation sent as shape CommandResult then afterCommand
+  mutation sent as shape CommandResult then afterCommand on failed(e):
+    submitting = ""
+    if sameVehicle:
+      send felt = feel("error")
+      notifyFailure("Command status unavailable", "Check your vehicle before trying again.")
   // A refresh and a lock's confirmation each ask the car to report in a mutation of their own, so neither drops the
   // other's reply
-  mutation primed as shape Primed then afterPrime
+  mutation primed as shape Primed then afterPrime on failed(e):
+    afterPrime()
   mutation lockPrimed as shape Primed then rereadStatus
   derive doors = status.sections.filter(s => isCorner(s) && partOf(s) == "door")
   derive doorLock = doors.some(d => isUnlocked(d)) ? "unlocked" : (doors.some(d => isLocked(d)) ? "locked" : "unknown")
@@ -342,7 +369,8 @@ component Lexy:
   // Read the whole log each time Session opens
   state sessionLogRev = 0
   resource sessionLog = sessionLog() with sessionLogRev when sessionLogRev > 0 || top(nav).name == "session" as shape SessionLog else empty()
-  mutation observedCleared as shape ObservedCleared refreshes observed
+  mutation observedCleared as shape ObservedCleared refreshes observed then afterClear on failed(e):
+    notifyUnexpected("Couldn’t clear the samples")
   // The Data State the vehicle screens are shown in, "live" at each launch
   state dataState = "live"
   resource forcedGarage = debugGarage(dataState, garage) when dataState != "live" as shape Garage else empty()
@@ -411,11 +439,13 @@ component Lexy:
   state feedbackSubmitted = false
   state feedbackCopied = false
   state feedbackRev = 0
-  state feedbackResult = emptyFeedback()
+  state feedbackResult = feedbackFailure("")
   resource diagPreview = diagnosticPreview(feedbackCategory, feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), orEpoch(clock, time.epochAtZero)) with feedbackRev when isFeedback(top(nav).name) as shape DiagnosticPreview else empty()
   // The vehicle as edited, else the one shown when Feedback opened, else the saved one
   derive reportedVehicle = feedbackVehicleEdited || feedbackVehicle != "" ? feedbackVehicle : diagPreview.defaultCar
-  mutation feedbackSent as shape FeedbackResult then afterFeedbackSend
+  mutation feedbackSent as shape FeedbackResult then afterFeedbackSend on failed(e):
+    send felt = feel("error")
+    feedbackResult = feedbackFailure("Something unexpected went wrong. Try again.")
   mutation reportsFlushed as shape bool
   // Send queued reports once the vehicle's requests settle, at most once a minute, and say nothing of a failure
   state lastReportsFlushAt = 0
@@ -459,24 +489,23 @@ component Lexy:
       feedbackCopied = false
       send feedbackSent = submitFeedback(feedbackCategory, feedbackNote, reportedVehicle, feedbackSourceRoute, warningTitle(warningCandidate), shownOnline, appVersion(), exactVersion(), time.epochAtZero + performanceNow() + clockLag)
   action afterFeedbackSend:
-    match feedbackSent:
-      some(r):
-        feedbackResult = r
-        feedbackSubmitted = r.ok
-        send felt = feel(r.ok ? "success" : "error")
-      none:
-        feedbackSubmitted = false
+    let r = feedbackSent ?? feedbackFailure("")
+    feedbackResult = r
+    feedbackSubmitted = r.ok
+    send felt = feel(r.ok ? "success" : "error")
   action resetFeedbackForm:
     feedbackNote = ""
     feedbackSubmitted = false
     feedbackCopied = false
-    feedbackResult = emptyFeedback()
+    feedbackResult = feedbackFailure("")
     feedbackRev = feedbackRev + 1
 
   // --- Settings ---------------------------------------------------------------------
   state draftName = ""
   state renameError = ""
-  mutation renamed as shape Done then afterRename
+  mutation renamed as shape Done then afterRename on failed(e):
+    send felt = feel("error")
+    renameError = "Something unexpected went wrong. Try again."
 
   // Read the session again once the vehicle's requests settle, as Lexus can end it in reply to any of them
   derive readingVehicle = readingDashboard || pending(liveSpec) || pending(liveServices)
@@ -716,45 +745,41 @@ component Lexy:
     signError = signInError(stage == "change" ? "session" : stage, status)
     signInfo = ""
     authAction = ""
+  // Start over, as the step that was asked may be spent. Say nothing of one that the person has left.
+  action signInStopped:
+    if authAction != "":
+      startOver()
+      signError = "Lexy couldn’t save your sign-in on this device. Unlock the device, then tap Sign In again."
   action afterStart:
-    match started:
-      some(n):
-        if n.attempt == authAttempt && challengeActive:
-          if n.ok && stepOf(n.done, n.types, n.asksCode) == "username":
-            send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", (demoCredentials ? "driver@example.com" : email.trim()))
-          else:
-            signInFailed(n.status)
-      none:
-        signInFailed(200)
+    let n = started ?? noStep()
+    if n.attempt == authAttempt && challengeActive:
+      if n.ok && stepOf(n.done, n.types, n.asksCode) == "username":
+        send named = authAnswer(authAttempt, previewScenario, n.raw, "NameCallback", (demoCredentials ? "driver@example.com" : email.trim()))
+      else:
+        signInFailed(n.status)
   action afterName:
-    match named:
-      some(n):
-        if n.attempt == authAttempt && challengeActive:
-          if n.ok && stepOf(n.done, n.types, n.asksCode) == "password":
-            send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (demoCredentials ? "demo" : password))
-          else:
-            signInFailed(n.ok && n.types.includes("TextOutputCallback") ? 401 : n.status)
-      none:
-        signInFailed(200)
+    let n = named ?? noStep()
+    if n.attempt == authAttempt && challengeActive:
+      if n.ok && stepOf(n.done, n.types, n.asksCode) == "password":
+        send passed = authAnswer(authAttempt, previewScenario, n.raw, "PasswordCallback", (demoCredentials ? "demo" : password))
+      else:
+        signInFailed(n.ok && n.types.includes("TextOutputCallback") ? 401 : n.status)
   action afterPassword:
-    match passed:
-      some(n):
-        if n.attempt == authAttempt && challengeActive:
-          if !n.ok:
-            signInFailed(n.status)
-          else:
-            let step = stepOf(n.done, n.types, n.asksCode)
-            if step == "complete":
-              send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow() + clockLag)
-            elif step == "otp":
-              lastChoiceLabel = ""
-              showCode(n.raw, n.types)
-            elif step == "choice":
-              offerMethods(n.raw, n.choices, n.prompts)
-            else:
-              signInFailed(200)
-      none:
-        signInFailed(200)
+    let n = passed ?? noStep()
+    if n.attempt == authAttempt && challengeActive:
+      if !n.ok:
+        signInFailed(n.status)
+      else:
+        let step = stepOf(n.done, n.types, n.asksCode)
+        if step == "complete":
+          send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow() + clockLag)
+        elif step == "otp":
+          lastChoiceLabel = ""
+          showCode(n.raw, n.types)
+        elif step == "choice":
+          offerMethods(n.raw, n.choices, n.prompts)
+        else:
+          signInFailed(200)
   action offerMethods(raw: string, methods: string[], prompts: string[]):
     if methods.length == 0:
       // Lexus answers an unknown account with a message and nothing to choose
@@ -786,15 +811,12 @@ component Lexy:
       authAction = "choice"
       send chose = authChoose(authAttempt, previewScenario, nodeRaw, index)
   action afterChoice:
-    match chose:
-      some(n):
-        if n.attempt == authAttempt && challengeActive:
-          if n.ok && stepOf(n.done, n.types, n.asksCode) == "otp":
-            showCode(n.raw, n.types)
-          else:
-            signInFailed(n.status)
-      none:
-        signInFailed(200)
+    let n = chose ?? noStep()
+    if n.attempt == authAttempt && challengeActive:
+      if n.ok && stepOf(n.done, n.types, n.asksCode) == "otp":
+        showCode(n.raw, n.types)
+      else:
+        signInFailed(n.status)
   action verify:
     if !authBusy && canVerify:
       send felt = feel("impact-light")
@@ -808,50 +830,46 @@ component Lexy:
         authAction = "otp"
         send verified = authAnswer(authAttempt, previewScenario, nodeRaw, otpCallback(nodeTypes), code.trim())
   action afterCode:
-    match verified:
-      some(n):
-        if n.attempt == authAttempt && challengeActive:
-          if !n.ok:
-            signInFailed(n.status)
-          elif n.done:
-            send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow() + clockLag)
-          elif stepOf(n.done, n.types, n.asksCode) == "otp":
-            showCode(n.raw, n.types)
-            signInfo = "Lexus requested another code. Enter the latest code you received."
-          else:
-            signInFailed(200)
-      none:
+    let n = verified ?? noStep()
+    if n.attempt == authAttempt && challengeActive:
+      if !n.ok:
+        signInFailed(n.status)
+      elif n.done:
+        send finished = authFinish(authAttempt, previewScenario, time.epochAtZero + performanceNow() + clockLag)
+      elif stepOf(n.done, n.types, n.asksCode) == "otp":
+        showCode(n.raw, n.types)
+        signInfo = "Lexus requested another code. Enter the latest code you received."
+      else:
         signInFailed(200)
   action afterFinish:
-    match finished:
-      some(f):
-        if f.attempt == authAttempt && (challengeActive || previewScenario == ""):
-          // End a preview on its own panel, with the session as it was. Leave the code in its field, which is still on
-          // screen as its route slides away.
-          if f.ok && previewScenario != "":
-            blur()
-            previewDone = true
-            authAction = ""
-            challengeStep = "credentials"
-            returnToCredentials()
-            password = ""
-          elif f.ok:
-            sessionNoticeSeen = false
-            clearVehicle()
-            entering = true
-            authAction = ""
-            let now = time.epochAtZero + performanceNow() + clockLag
-            garageRev = garageRev + 1
-            garageAt = now
-            statusRev = statusRev + 1
-            statusAt = now
-            engineAt = now
-            primeOnSignIn = true
-          else:
-            startOver()
-            signError = signInError("session", f.status)
-      none:
-        signInFailed(200)
+    let ok = finished?.ok ?? false
+    // Enter the session that Lexus opened, even when the person has gone Back meanwhile. A preview, which opens none, is
+    // for someone who is signed in.
+    if ok && !account.signedIn:
+      sessionNoticeSeen = false
+      clearVehicle()
+      entering = true
+      authAction = ""
+      let now = time.epochAtZero + performanceNow() + clockLag
+      garageRev = garageRev + 1
+      garageAt = now
+      statusRev = statusRev + 1
+      statusAt = now
+      engineAt = now
+      primeOnSignIn = true
+    elif finished?.attempt == some(authAttempt) && (challengeActive || previewScenario == ""):
+      // End a preview on its own panel, with the session as it was. Leave the code in its field, which is still on screen
+      // as its route slides away.
+      if ok:
+        blur()
+        previewDone = true
+        authAction = ""
+        challengeStep = "credentials"
+        returnToCredentials()
+        password = ""
+      else:
+        startOver()
+        signError = signInError("session", finished?.status ?? 0)
   action setDemoFailing(on: bool):
     demoFailing = on
     send demoFailures = setDemoFailures(on)
@@ -869,12 +887,9 @@ component Lexy:
   action setDeveloper(on: bool):
     send developerSet = setDeveloperMode(on)
   action afterDeveloperSet:
-    match developerSet:
-      some(result):
-        if !result.ok:
-          notifyFailure("Couldn’t save Developer Mode", result.error)
-      none:
-        notifyFailure("Couldn’t save Developer Mode", "Lexy couldn’t update its settings. Reopen Lexy and try again.")
+    let error = developerSet?.error ?? ""
+    if error != "":
+      notifyFailure("Couldn’t save Developer Mode", error)
   action signOut:
     send left = signOut(time.epochAtZero + performanceNow() + clockLag)
   // Clear the credentials and reveal the tabs in one action
@@ -955,27 +970,25 @@ component Lexy:
     garageAt = clock
 
   // Report only the latest change's outcome: a change made during this write goes out next, and its outcome is the one
-  // the person waits for. When Lexus refuses the latest, read the car's settings again, as an earlier write may have
-  // landed.
+  // the person waits for
   action afterClimateSave:
-    match climateSaved:
-      some(r):
-        if r.ok:
-          climateWritten = some(r)
-          climateWrittenRev = climateRev
-        if !climateUnwritten:
-          send felt = feel(r.ok ? "success" : "error")
-          if !r.ok:
-            notifyFailure("Couldn't save climate settings", "Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
-            climateWritten = none
-            climateRev = climateRev + 1
-            defrostHeld = false
-            climateTouched = false
-            tempHeld = false
-            tempSaving = false
-      none:
-        climateUnwritten = false
-        defrostHeld = false
+    if climateSaved?.ok ?? false:
+      climateWritten = climateSaved
+      climateWrittenRev = climateRev
+      if !climateUnwritten:
+        send felt = feel("success")
+    else:
+      dropClimateChange("Lexus didn't accept the new climate settings, so they weren't saved, and your vehicle's current settings are shown again. Try the change again in a moment.")
+  // Read the car's settings again, as an earlier write may have landed
+  action dropClimateChange(message: string):
+    if !climateUnwritten:
+      send felt = feel("error")
+      notifyFailure("Couldn't save climate settings", message)
+      climateRev = climateRev + 1
+      defrostHeld = false
+      climateTouched = false
+      tempHeld = false
+      tempSaving = false
   // Clear the target with the haptic, so a later tick cannot repeat it
   action finishLock:
     if lockTarget != "" && lockSettled && !pending(sent):
@@ -1016,34 +1029,30 @@ component Lexy:
     if sameVehicle:
       reconcileCommand()
   action reconcileCommand:
-    match sent:
-      some(c):
-        if c.ok && c.returnCode == "000000":
-          let acceptedAt = time.epochAtZero + performanceNow() + clockLag
-          statusRev = statusRev + 1
-          statusAt = acceptedAt
-          if c.command == "door-lock" || c.command == "door-unlock":
-            let target = c.command == "door-lock" ? "locked" : "unlocked"
-            lockAcceptedAt = acceptedAt
-            // Wait for a newer report when the last one cannot confirm this command: it already says the target, or an
-            // opposite command is still being confirmed
-            lockBaseline = lockTarget != "" || doorLock == target ? status.occurredMs : 0
-            lockTarget = target
-            lockPolls = 0
-          if c.command == "hazard-on" || c.command == "hazard-off":
-            hazardsOn = c.command == "hazard-on"
-          if c.command == "engine-start" || c.command == "engine-stop":
-            engineTarget = c.command == "engine-start" ? "running" : "stopped"
-            enginePolls = 0
-            engineRev = engineRev + 1
-            engineBaseline = acceptedAt
-            engineAt = acceptedAt
-        else:
-          send felt = feel("error")
-          notifyFailure("Command didn't go through", (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error)))
-      none:
-        send felt = feel("error")
-        notifyFailure("Command status unavailable", "Check your vehicle before trying again.")
+    let c = sent ?? CommandResult(ok=false, status=0, error="", command="", returnCode="", at=0)
+    if c.ok && c.returnCode == "000000":
+      let acceptedAt = time.epochAtZero + performanceNow() + clockLag
+      statusRev = statusRev + 1
+      statusAt = acceptedAt
+      if c.command == "door-lock" || c.command == "door-unlock":
+        let target = c.command == "door-lock" ? "locked" : "unlocked"
+        lockAcceptedAt = acceptedAt
+        // Wait for a newer report when the last one cannot confirm this command: it already says the target, or an
+        // opposite command is still being confirmed
+        lockBaseline = lockTarget != "" || doorLock == target ? status.occurredMs : 0
+        lockTarget = target
+        lockPolls = 0
+      if c.command == "hazard-on" || c.command == "hazard-off":
+        hazardsOn = c.command == "hazard-on"
+      if c.command == "engine-start" || c.command == "engine-stop":
+        engineTarget = c.command == "engine-start" ? "running" : "stopped"
+        enginePolls = 0
+        engineRev = engineRev + 1
+        engineBaseline = acceptedAt
+        engineAt = acceptedAt
+    else:
+      send felt = feel("error")
+      notifyFailure("Command didn't go through", (c.ok ? "Lexus sent the command, but your vehicle didn't carry it out. It may have weak cellular reception where it's parked. Try again in a minute." : failureText(c.status, c.error)))
   action openMap:
     opened = none
     mapsRev = mapsRev + 1
@@ -1058,6 +1067,10 @@ component Lexy:
     let error = opened?.error ?? ""
     if error != "":
       notifyFailure(`Couldn’t open ${mapsName(mapsTried)}`, error)
+  action afterExternal:
+    let error = external?.error ?? ""
+    if error != "":
+      notifyFailure("Couldn’t open the link", error)
   action pickAndOpen(provider: string):
     openIn(provider)
     chooseMaps(provider)
@@ -1101,6 +1114,10 @@ component Lexy:
   // Hide the samples recorded so far
   action clearObserved():
     send observedCleared = clearObserved()
+
+  action afterClear:
+    if !(observedCleared?.ok ?? false):
+      notifyUnexpected("Couldn’t clear the samples")
 
   action openDevTool(url: string):
     if url == "/settings/performance":
@@ -1169,19 +1186,15 @@ component Lexy:
     if draftName.trim() != "" && draftName.trim() != carName && !pending(renamed):
       send renamed = rename(car, draftName.trim(), time.epochAtZero + performanceNow() + clockLag)
   action afterRename:
-    match renamed:
-      some(r):
-        if r.ok:
-          send felt = feel("success")
-          savedName = draftName.trim()
-          garageRev = garageRev + 1
-          garageAt = clock
-          nav = back(nav)
-        else:
-          send felt = feel("error")
-          renameError = renameFailure(r.status, r.error)
-      none:
-        renameError = ""
+    if renamed?.ok ?? false:
+      send felt = feel("success")
+      savedName = draftName.trim()
+      garageRev = garageRev + 1
+      garageAt = clock
+      nav = back(nav)
+    else:
+      send felt = feel("error")
+      renameError = renameFailure(renamed?.status ?? 0, renamed?.error ?? "")
 
   view:
     // Take the keyboard as a scroll view's content inset (`resizes-visual`), so focusing a field moves nothing. The

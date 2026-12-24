@@ -88,6 +88,7 @@ Calls:
 - A failed or malformed reply keeps the last valid vehicle, telemetry, engine state and climate settings. A successful reply without vehicles is a result of its own.
 - Every refresh reads the climate settings and the engine's state with the status: a sign-in, a launch, a return to the app and a pull. A refresh that asks the car to report reads them once it has asked. The polls that confirm a lock read only the status and the tires.
 - A command is confirmed only by a newer vehicle report that agrees with it.
+- A source answers what went wrong. It fails without an answer only when the device refuses what it reads or writes, as a locked Keychain does. The mutation's `then` does not run then, so give each one that a person starts an `on failed` that ends the wait and says so.
 - Sparse snapshots keep older window and opening readings with their original times. Another VIN starts a history of its own.
 - Replies must match the shapes that Contract declares. Decode at the I/O boundary, and decide in Contract.
 

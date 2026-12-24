@@ -396,7 +396,7 @@ stateDiagram-v2
     Sending --> Ready : Acceptance, update the affected target
 ```
 
-After submission, Exact keeps the pending door action disabled and allows a separately confirmed reversal. The engine button continues to show the action for the last reported state and remains disabled until confirmation or timeout. Unrelated commands become available once the request finishes. Exact rechecks availability when the driver confirms. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact.
+After submission, Exact keeps the pending door action disabled and allows a separately confirmed reversal. The engine button continues to show the action for the last reported state and remains disabled until confirmation or timeout. Unrelated commands become available once the request finishes. Exact rechecks availability when the driver confirms. The pending verb follows the submitted intent during a request, then the accepted target. Rejection leaves the previous target and its polling budget intact. A command that fails without an answer may still have reached the car, so its alert, “Command status unavailable”, sends the driver there.
 
 ```mermaid
 stateDiagram-v2

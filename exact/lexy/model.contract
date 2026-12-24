@@ -287,7 +287,7 @@ type FeedbackResult = {
   error: string,
 }
 
-fn emptyFeedback() -> FeedbackResult = FeedbackResult(ok=false, delivered=false, reportId="", deviceId="", preview="", error="")
+fn feedbackFailure(error: string) -> FeedbackResult = FeedbackResult(ok=false, delivered=false, reportId="", deviceId="", preview="", error=error)
 
 // --- Sign-in --------------------------------------------------------------------
 
@@ -300,6 +300,9 @@ fn stepOf(done: bool, types: string[], asksCode: bool) -> string = (
   types.includes("TextInputCallback") ? "otp" :
   "choice"
 )
+
+// A step of no attempt, for a mutation that has no answer
+fn noStep() -> AuthNode = AuthNode(attempt=-1, ok=false, status=0, error="", raw="", done=false, types=[], prompts=[], asksCode=false, choices=[])
 
 fn otpCallback(types: string[]) -> string = types.includes("TextInputCallback") ? "TextInputCallback" : "PasswordCallback"
 
