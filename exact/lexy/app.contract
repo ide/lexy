@@ -86,6 +86,11 @@ component Lexy:
   // The person has started to sign in, so the notice of an ended session is no longer shown
   state sessionNoticeSeen = false
   resource account = session() with time.epochAtZero as shape Account
+  // Try again when the device could not read it, as between a restart and the first unlock. The launch waits for it.
+  task accountUnread when failed(account) && visibility == "visible":
+    after(1000, rereadAccount)
+  action rereadAccount:
+    refresh account
   // Whether the tabs show. A sign-in selects Status in the same action that reveals them; nothing else changes the
   // selected tab as the session changes.
   derive shell = account.signedIn && !restoring && !entering

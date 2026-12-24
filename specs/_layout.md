@@ -62,7 +62,9 @@ with its vehicle data and demo mode, and asks for one sign-in. The session ends
 when Lexus refuses the refresh token (`invalid_grant`), answers with an OpenID
 Connect error that asks for a new sign-in, or sends a renewed ID token that
 fails its checks. A rate limit, a network failure, a renewal without a reply
-and other server errors keep the session, and the next read tries again.
+and other server errors keep the session, and the next read tries again. When
+the device cannot read the session, as between a restart and the first unlock,
+Exact keeps the launch screen and tries again each second while it shows.
 
 A read that the gateway refuses (403, or 401) renews the token once and is sent
 again. Exact runs one call at a time, so two never renew at once, and it keeps
