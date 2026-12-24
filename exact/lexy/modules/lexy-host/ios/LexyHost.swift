@@ -15,7 +15,9 @@ final class LexyHostModule: ExactModule {
     }
 
     func request(context: CallContext, args: LocalLexyHost_RequestArgs) async throws -> HostReply {
-        try await TurnGate.shared.request(args.token) {
+        // Leave behind only what the next source need not wait for, which can take as long as Lexus does
+        let keepsTurn = !["lexy.http", "lexy.native"].contains(args.operation)
+        return try await TurnGate.shared.request(args.token, keepsTurn: keepsTurn) {
             do {
                 return HostReply(ok: true, body: try await Self.answer(args.operation, args.payload), error: "")
             } catch let error as CancellationError {
@@ -32,16 +34,13 @@ final class LexyHostModule: ExactModule {
     }
 
     private static func answer(_ operation: String, _ payload: String) async throws -> String {
-        if operation == "lexy.native" {
-            return try await LexyNative.answer(payload)
-        }
         let data = Data(payload.utf8)
-        let reply = try await offMain {
-            switch operation {
-            case "lexy.http": return try LexyHTTP.send(data)
-            case "secret.set", "secret.forget": return try LexySecrets.request(operation, data)
-            default: return try LexyStorage.request(operation, data)
-            }
+        let reply = switch operation {
+        case "lexy.native": try await LexyNative.answer(payload)
+        case "lexy.http": try await offMain { try LexyHTTP.send(data) }
+        case "lexy.renew": try await BackgroundTime.hold("Renew Lexy session") { try await offMain { try LexyRenewal.send(data) } }
+        case "secret.set", "secret.forget": try await offMain { try LexySecrets.request(operation, data) }
+        default: try await offMain { try LexyStorage.request(operation, data) }
         }
         return String(decoding: reply, as: UTF8.self)
     }

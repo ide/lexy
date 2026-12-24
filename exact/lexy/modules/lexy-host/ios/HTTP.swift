@@ -41,9 +41,9 @@ enum LexyHTTP {
     }
 
     /// Blocks its thread until the reply is in
-    static func send(_ payload: Data, configuration: URLSessionConfiguration = .ephemeral) throws -> Data {
+    static func send(_ payload: Data) throws -> Data {
         let input = try JSONDecoder().decode(Request.self, from: payload)
-        let request = try input.checked()
+        let request = try input.checked(), configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil

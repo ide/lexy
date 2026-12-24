@@ -36,6 +36,8 @@ export interface Request {
   timeout?: number;
   /** Answer a redirect as it is; any other request fails on one */
   redirect?: 'manual';
+  /** The Keychain item of the session that this renews. The host keeps the reply's refresh token there before it answers, also when Exact has dropped this script. */
+  renews?: string;
 }
 
 export interface Reply {
@@ -86,13 +88,6 @@ export let host: Host = {
       await call('secret.forget', JSON.stringify({ name }));
       secrets.set(name, { value: null, error: null });
     },
-    async beginRefresh(): Promise<() => Promise<void>> {
-      const id = crypto.randomUUID();
-      await native({ op: 'begin-refresh', id });
-      return async (): Promise<void> => {
-        await native({ op: 'end-refresh', id });
-      };
-    },
   },
   database: {
     async query(sql: string, params?: SQLValue[]): Promise<SQLRows> {
@@ -115,12 +110,13 @@ export let host: Host = {
   },
   native,
   async send(url: string, request: Request, reads?: ReadGroup): Promise<Reply> {
-    const reply: Reply = JSON.parse(await call('lexy.http', JSON.stringify({
+    const reply: Reply = JSON.parse(await call(request.renews === undefined ? 'lexy.http' : 'lexy.renew', JSON.stringify({
       url,
       method: request.method ?? 'GET',
       headers: pairs(request.headers),
       body: request.body,
       timeout: request.timeout ?? 15_000,
+      item: request.renews,
       group: reads?.group,
       start: reads?.start.map(read => ({ url: read.url, headers: pairs(read.headers) })),
     })));

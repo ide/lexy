@@ -26,8 +26,6 @@ export interface OAuthStore {
   get(name: string): string | null;
   set(name: string, value: string): void | Promise<void>;
   forget(name: string): void | Promise<void>;
-  /** Keeps the app running through a renewal, until the function it answers is called */
-  beginRefresh?(): Promise<() => Promise<void>>;
 }
 
 export interface OAuthSession {
@@ -230,7 +228,6 @@ export function oauth(config: OAuthConfig, retries: OAuthRetries): OAuthProvider
 
   // Keep the session through any failure except one that ends it, since Lexus may not have spent the refresh token
   async function renew(store: OAuthStore, kept: Kept): Promise<Kept> {
-    const finish = await store.beginRefresh?.();
     try {
       return await exchange(store, kept);
     } catch (e) {
@@ -242,8 +239,6 @@ export function oauth(config: OAuthConfig, retries: OAuthRetries): OAuthProvider
         config.log?.({ type, sent: await print(kept.refreshToken), status: failedStatus(e.status), code: e.code });
       }
       throw e;
-    } finally {
-      await finish?.();
     }
   }
 
@@ -253,7 +248,8 @@ export function oauth(config: OAuthConfig, retries: OAuthRetries): OAuthProvider
       throw new OAuthError('invalid_grant', 'The session has expired. Sign in again.', 0, true);
     }
     const scopes = kept.scopes?.length ? kept.scopes : config.scopes;
-    const reply = await requestToken(config.endpoints.token, { grant_type: 'refresh_token', refresh_token: sent, scope: scopes.join(' ') });
+    // The host keeps the new refresh token, as Lexus spends the one it is sent on receiving it (RFC 9700 §4.14.2)
+    const reply = await requestToken(config.endpoints.token, { grant_type: 'refresh_token', refresh_token: sent, scope: scopes.join(' ') }, config.key);
     if (reply.error === 'invalid_response' && reply.status < 300) {
       throw new OAuthError('network', `${new URL(config.endpoints.token).origin}'s reply was cut off.`, reply.status);
     }
@@ -267,17 +263,13 @@ export function oauth(config: OAuthConfig, retries: OAuthRetries): OAuthProvider
       throw refusal(reply);
     }
     // Check the ID token before keeping anything, as a reply for someone else is not this session's to use
-    const { id_token: idToken, refresh_token: rotated } = reply.fields;
+    const { id_token: idToken } = reply.fields;
     const wrong = idToken === undefined ? '' : misissued(idToken, reply.date, config, { first: kept.first ?? claimsOf(kept.idToken) });
     if (wrong) {
       throw new OAuthError('invalid_response', `The session cannot continue: ${wrong}. Sign in again.`, reply.status, true);
     }
     const unreadable = unusable(reply.fields);
     if (unreadable) {
-      // Keep the new refresh token even so, as Lexus has spent the one it was sent (RFC 9700 §4.14.2)
-      if (typeof rotated === 'string' && rotated) {
-        await store.set(config.key, JSON.stringify({ ...kept, refreshToken: rotated }));
-      }
       throw new OAuthError('invalid_response', `The provider's reply was unreadable: ${unreadable}.`, reply.status);
     }
     const next = keep(reply, kept);
@@ -304,13 +296,14 @@ export function oauth(config: OAuthConfig, retries: OAuthRetries): OAuthProvider
     };
   }
 
-  async function requestToken(endpoint: string, fields: Record<string, string>): Promise<TokenReply> {
+  async function requestToken(endpoint: string, fields: Record<string, string>, renews?: string): Promise<TokenReply> {
     const reply = await answered(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({ ...fields, client_id: config.clientId }).toString(),
-      // Lexus spends a refresh token on receiving it, so giving up on a slow reply would sign the person out
+      // Giving up on a slow reply would lose the tokens in it
       timeout: TOKEN_TIMEOUT_MS,
+      renews,
     });
     const { status } = reply, body = parse(reply.body), found = record(body);
     // A 429 or 5xx is the server's failure whatever its body says: an OAuth refusal is a 400 or 401 (RFC 6749 §5.2)

@@ -52,7 +52,7 @@ enum LexySecrets {
         return Data()
     }
 
-    private static func write(_ value: String, to name: String) throws {
+    static func write(_ value: String, to name: String) throws {
         let query = item(name)
         let fields: [CFString: Any] = [
             kSecValueData: Data(value.utf8),
@@ -61,10 +61,6 @@ enum LexySecrets {
         var status = SecItemUpdate(query as CFDictionary, fields as CFDictionary)
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(fields) { _, new in new } as CFDictionary, nil)
-            // The write of a turn that Exact canceled can still land in between
-            if status == errSecDuplicateItem {
-                status = SecItemUpdate(query as CFDictionary, fields as CFDictionary)
-            }
         }
         guard status == errSecSuccess else { throw failure(status) }
     }

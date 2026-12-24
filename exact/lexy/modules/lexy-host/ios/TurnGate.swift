@@ -3,8 +3,9 @@ import Foundation
 /// Runs Lexy's sources one at a time, as each starts from what the last one kept, and two that renewed the session at once
 /// would spend the same refresh token.
 ///
-/// A source holds its turn from `acquire` to `finish`. It loses the turn early when its task is canceled, because Exact
-/// then drops the script without another call, and when the script asks for nothing for a while.
+/// A source holds its turn from `acquire` to `finish`. It loses the turn early when the script asks for nothing for a while,
+/// and when its task is canceled, because Exact then drops the script without another call. What the source still has
+/// written ends first, since the next one starts from it.
 final class TurnGate: @unchecked Sendable {
     typealias Turn = (token: String, session: String)
     /// Resumes a source that waited. Call it after unlocking: the system may hold a task's own locks while it runs the
@@ -19,7 +20,11 @@ final class TurnGate: @unchecked Sendable {
     private let timers = DispatchQueue(label: "app.ide.lexy.turns")
     private var waiting: [(token: String, continuation: CheckedContinuation<Turn, Error>)] = []
     private var holder: String?
+    /// Whether Exact has dropped the script of the source that holds the turn
+    private var isDropped = false
     private var activeRequests = 0
+    /// How many of those keep the turn until they end
+    private var activeWrites = 0
     private var idleTimer: DispatchWorkItem?
     private var session = ""
 
@@ -39,7 +44,7 @@ final class TurnGate: @unchecked Sendable {
         } onCancel: {
             change {
                 guard let index = waiting.firstIndex(where: { $0.token == token }) else {
-                    return release(token)
+                    return drop(token)
                 }
                 let waiter = waiting.remove(at: index)
                 return { waiter.continuation.resume(throwing: CancellationError()) }
@@ -47,30 +52,35 @@ final class TurnGate: @unchecked Sendable {
         }
     }
 
-    /// Runs one request of the source that holds the turn
-    func request<T: Sendable>(_ token: String, _ work: @Sendable () async throws -> T) async rethrows -> T {
+    /// Runs one request of the source that holds the turn. One that `keepsTurn` holds it to the request's end, also when the
+    /// source is canceled.
+    func request<T: Sendable>(_ token: String, keepsTurn: Bool = false, _ work: @Sendable () async throws -> T) async rethrows -> T {
         change {
             if holder == token {
                 activeRequests += 1
+                activeWrites += keepsTurn ? 1 : 0
                 idleTimer?.cancel()
             }
             return nil
         }
-        defer {
-            change {
-                guard holder == token else { return nil }
-                if Task.isCancelled {
-                    return release(token)
+        return try await withTaskCancellationHandler {
+            defer {
+                change {
+                    guard holder == token else { return nil }
+                    activeRequests -= 1
+                    activeWrites -= keepsTurn ? 1 : 0
+                    if isDropped {
+                        return drop(token)
+                    }
+                    if activeRequests == 0 {
+                        releaseWhenIdle(token)
+                    }
+                    return nil
                 }
-                activeRequests -= 1
-                if activeRequests == 0 {
-                    releaseWhenIdle(token)
-                }
-                return nil
             }
-        }
-        return try await withTaskCancellationHandler(operation: work) {
-            change { release(token) }
+            return try await work()
+        } onCancel: {
+            change { drop(token) }
         }
     }
 
@@ -88,11 +98,20 @@ final class TurnGate: @unchecked Sendable {
         lock.withLock(update)?()
     }
 
+    // End the turn of a source whose script is gone, once nothing of it is still being written
+    private func drop(_ token: String) -> Resumption? {
+        guard holder == token else { return nil }
+        isDropped = true
+        return activeWrites == 0 ? release(token) : nil
+    }
+
     private func release(_ token: String) -> Resumption? {
         guard holder == token else { return nil }
         idleTimer?.cancel()
         holder = nil
+        isDropped = false
         activeRequests = 0
+        activeWrites = 0
         return admitNext()
     }
 

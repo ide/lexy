@@ -59,7 +59,7 @@ bun exact.mjs device
 | `lexy/demo.ts` | Local demo server and sign-in previews |
 | `lexy/turn.ts` | What one call keeps for the next |
 | `lexy/host.ts` | Keychain, SQLite, HTTP and UIKit calls |
-| `lexy/modules/lexy-host/ios/` | The native side of those calls: turns, the Keychain, HTTP, SQLite and the device |
+| `lexy/modules/lexy-host/ios/` | The native side of those calls: turns, the Keychain, HTTP, renewals, SQLite and the device |
 | `lexy/modules/apple/Lexy.swift` | The native views, and the app's life cycle |
 | `lexy/modules/apple/Presentation.swift` | What each `hatch` does to its element in UIKit |
 | `lexy/modules/apple/SettingsPages.swift` | What each settings page says |
@@ -82,7 +82,7 @@ Launch and saved data:
 
 Calls:
 
-- The host runs one source at a time, each in a JavaScript realm of its own (`TurnGate.swift`), so no source sees another's half-written state and two never renew the session at once. When Exact lets go of a source, as when a newer read replaces it, the next one starts at once. What the source already asked the host for still runs, but its reply is dropped.
+- The host runs one source at a time, each in a JavaScript realm of its own (`TurnGate.swift`), so no source sees another's half-written state and two never renew the session at once. When Exact lets go of a source, as when a newer read replaces it, the next one starts as soon as nothing of the source is still being written. A request that it sent to Lexus goes on, but its reply is dropped.
 - After discovery, the status, tire, climate and spec reads go out together, with the engine and subscription reads where the car has them. So do the reads after a wake-up. Each source then claims its own reply in turn.
 - A pending resource keeps its last answer, which the screens may show.
 - A failed or malformed reply keeps the last valid vehicle, telemetry, engine state and climate settings. A successful reply without vehicles is a result of its own.
@@ -94,9 +94,10 @@ Calls:
 
 The session:
 
-- A request carries the access token that the session holds. When the gateway refuses it with a 403 or a 401, the request renews the token once and goes out again. The rotated refresh token goes into the Keychain before the new access token is used, as Lexus spends the refresh token it is sent.
+- A request carries the access token that the session holds. When the gateway refuses it with a 403 or a 401, the request renews the token once and goes out again.
+- Lexus spends the refresh token that it is sent. The host therefore sends the renewal itself (`Renewal.swift`), and puts the new refresh token into the Keychain before it answers, even when Exact has let go of the read that asked. The next source waits until that is done.
 - A token that the gateway refuses right after its renewal is not renewed again until the gateway's `Date` says that it has expired or, its expiry unknown, that a minute has passed since the refusal. Until then, reads fail with the refusal. A refusal without a `Date` renews as any other does.
-- A renewal asks iOS for background time, so that leaving the app does not cut it off. iOS may end that time early.
+- The host asks iOS for background time during a renewal, so that leaving the app does not cut it off. iOS may end that time early.
 - A failed renewal keeps the session unless Lexus refuses the refresh token, asks for a new sign-in with an OpenID Connect error, or sends an ID token that fails its checks. Those end the session and empty the vehicle data.
 - A renewal that Lexus refuses with a timeout (408) or a rate limit (429) fails the read with that status. Another 4xx reply fails it with a 401, as the gateway refusing the renewed token does. Status and Specs then keep the vehicle data under a banner that offers Sign Out, until a read succeeds. Lexus's token endpoint sends such a refusal, a 403 that is not an OAuth reply, while the phone is in another region.
 - A sign-out forgets the session before it asks Lexus to revoke the refresh token, so the session is gone whether or not Lexus answers.
@@ -109,7 +110,7 @@ Views and timings:
 
 ## Demo
 
-Try Demo signs in to a Lexus in memory, so it needs no account and commands no car. Vehicle reads take about a second, and the car acts on a command about three seconds after accepting it, which exercises loading and reconciliation. An access token lasts an hour of the app's clock. The demo's gateway then answers a 403, as Lexus's does, and a renewal takes about a second and rotates the refresh token. The sign-in takes any email and password except the password `wrong`, and asks for no code. Settings → Demo → Simulate Server Errors makes every write fail.
+Try Demo signs in to a Lexus in memory, so it needs no account and commands no car. Vehicle reads take about a second, and the car acts on a command about three seconds after accepting it, which exercises loading and reconciliation. An access token lasts an hour of the app's clock. The demo's gateway then answers a 403, as Lexus's does, and a renewal takes about a second and rotates the refresh token. A spent one ends the session, as with Lexus, so a rotation that gets lost shows in the demo too. The sign-in takes any email and password except the password `wrong`, and asks for no code. Settings → Demo → Simulate Server Errors makes every write fail.
 
 Login Flow, in Developer Tools, walks through the delivery methods, the code and each error with canned replies, and keeps nothing.
 

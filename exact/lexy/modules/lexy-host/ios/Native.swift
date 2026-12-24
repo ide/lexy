@@ -8,10 +8,9 @@ enum LexyNative {
     private static let mapsSchemes: Set = ["maps", "comgooglemaps", "waze"]
     private static let mapsPages: Set = ["maps.apple.com", "www.google.com", "waze.com"]
 
-    static func answer(_ payload: String) async throws -> String {
+    static func answer(_ payload: String) async throws -> Data {
         let request = try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any]
-        let reply = try JSONSerialization.data(withJSONObject: try await run(request ?? [:]))
-        return String(decoding: reply, as: UTF8.self)
+        return try JSONSerialization.data(withJSONObject: try await run(request ?? [:]))
     }
 
     private static func run(_ request: [String: Any]) async throws -> [String: Any] {
@@ -29,10 +28,6 @@ enum LexyNative {
                 throw failure("Invalid wait duration. Supply milliseconds between 0 and 3000.")
             }
             try await Task.sleep(nanoseconds: UInt64(ms * 1_000_000))
-        case "begin-refresh":
-            RefreshTask.begin(try field("id"))
-        case "end-refresh":
-            RefreshTask.finish(try field("id"))
         case "observe":
             return RouteClock.shared.report(limit: try field("limit"))
         case "copy":
@@ -108,25 +103,22 @@ enum LexyNative {
     }
 }
 
-/// Keeps the app running in the background until a renewed session is in the Keychain, or iOS ends the task first
+/// Time to finish some work after the app has left the screen, until the work ends or iOS takes the time back
 @MainActor
-private enum RefreshTask {
-    private static var active: [String: UIBackgroundTaskIdentifier] = [:]
+final class BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
 
-    static func begin(_ id: String) {
-        let task = UIApplication.shared.beginBackgroundTask(withName: "Renew Lexy session") { finish(id) }
-        guard task != .invalid else { return }
-        active[id] = task
-        // Exact can drop the script during the request, and then nothing else ends the task
-        Task {
-            try? await Task.sleep(nanoseconds: 120 * 1_000_000_000)
-            finish(id)
-        }
+    static func hold<T: Sendable>(_ name: String, _ work: @Sendable () async throws -> T) async rethrows -> T {
+        let time = BackgroundTime()
+        time.task = UIApplication.shared.beginBackgroundTask(withName: name) { time.end() }
+        defer { time.end() }
+        return try await work()
     }
 
-    static func finish(_ id: String) {
-        if let task = active.removeValue(forKey: id) {
+    private func end() {
+        if task != .invalid {
             UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
         }
     }
 }

@@ -45,12 +45,14 @@ export const server = {
   paths: [] as string[],
   /** Settings → Simulate Server Errors: each write fails after its usual wait, while reads still answer */
   failing: false,
+  /** The sign-in that was renewed last, and the number of its latest refresh token */
+  renewed: { chain: '', count: 0 },
   climate: newClimate(),
 };
 
 export function resetDemo(): void {
   Object.assign(car, newCar());
-  Object.assign(server, { readAt: -1, paths: [], failing: false, climate: newClimate() });
+  Object.assign(server, { readAt: -1, paths: [], failing: false, renewed: { chain: '', count: 0 }, climate: newClimate() });
 }
 
 // --- The demo account ------------------------------------------------------------
@@ -295,9 +297,14 @@ async function identity(url: string, request: Request, at: number): Promise<Repl
     return tokens(url, form, at, `${crypto.randomUUID().slice(0, 8)}-1`, { nonce: form.get('code') });
   }
   await wait(ROUND_TRIP_MS);
-  // Lexus rotates refresh tokens, so number each one after the one it replaces
-  const [, chain, count] = /^demo-refresh-(.+)-(\d+)$/.exec(form.get('refresh_token') ?? '') ?? [];
-  return tokens(url, form, at + ROUND_TRIP_MS, `${chain}-${Number(count) + 1}`);
+  // Lexus rotates refresh tokens and takes each once, so number each one after the one it replaces, and refuse an earlier
+  // one. A launch begins without knowing which came last.
+  const [, chain = '', sent] = /^demo-refresh-(.+)-(\d+)$/.exec(form.get('refresh_token') ?? '') ?? [], count = Number(sent);
+  if (chain === server.renewed.chain && count < server.renewed.count) {
+    return reply(400, { error: 'invalid_grant' });
+  }
+  server.renewed = { chain, count: count + 1 };
+  return tokens(url, form, at + ROUND_TRIP_MS, `${chain}-${count + 1}`);
 }
 
 function tokens(url: string, form: URLSearchParams, at: number, name: string, claims: Json = {}): Reply {

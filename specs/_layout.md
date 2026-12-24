@@ -66,8 +66,8 @@ and other server errors keep the session, and the next read tries again.
 
 A read that the gateway refuses (403, or 401) renews the token once and is sent
 again. Exact runs one call at a time, so two never renew at once, and it keeps
-each rotated refresh token before it uses the new access token. A token that
-the gateway refuses right after its renewal is not renewed again until the
+each rotated refresh token before anything else, also when a newer read takes
+the place of the one that renewed. A token that the gateway refuses right after its renewal is not renewed again until the
 gateway's `Date` says that it has expired or, its expiry unknown, that a minute
 has passed since that refusal: those reads fail with the refusal, and a refusal
 without a `Date` renews as any other does.
