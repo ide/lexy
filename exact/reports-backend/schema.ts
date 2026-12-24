@@ -1,25 +1,13 @@
-// Lexy error & user feedback reporting backend (Snapback 6).
+// The server that keeps the app's diagnostic reports and feedback, on Snapback 6.
 //
-// Access & privacy model:
-// - Anonymous Lexy installs authenticate via `POST /auth/guest` and submit
-//   reports via `POST /v1/op/submitReport` with a persistent anonymous
-//   `device_id`.
-// - Every report row carries `actor_id` (the submitting device's guest actor)
-//   and `admin_actor` (stamped server-side from the immutable `admin_seat`
-//   singleton claimed once after deployment by the developer's password
-//   account).
-// - `visibleToActorFields: ["actor_id", "admin_actor"]` guarantees in Rust
-//   that no device can ever read another device's reports, while the admin
-//   account can query, filter, search (FTS5), and triage reports across all
-//   devices.
-import {
-  collection,
-  defineEnum,
-  defineQuery,
-  defineSchema,
-  f,
-  group,
-} from "@expo/snapback6/schema";
+// An install signs in as a guest and submits reports, each with the install's anonymous `device_id`. The developer signs
+// up with a password and claims the one admin seat right after deployment. A report names both accounts, and the server
+// shows a row only to the accounts it names: an install sees its own reports, and the admin sees, searches and triages all.
+import { collection, defineEnum, defineQuery, defineSchema, f, group } from '@expo/snapback6/schema';
+
+const WORDS = ['user_note', 'user_car', 'vehicle_summary', 'error_summary', 'category'] as const;
+const NEWEST_FIRST = { orderBy: [{ field: 'created_at', descending: true }], defaultLimit: 50, maxLimit: 200 };
+const matching = (name: string) => ({ field: name, op: 'Eq', param: name, optional: true }) as const;
 
 export const app = defineSchema({
   releaseId: 1,
@@ -27,37 +15,37 @@ export const app = defineSchema({
   opsOnly: true,
   autoIndexes: true,
   enums: {
-    Trigger: defineEnum(["auto", "user"]),
-    TriageStatus: defineEnum(["open", "triaged", "resolved", "ignored"]),
+    Trigger: defineEnum(['auto', 'user']),
+    TriageStatus: defineEnum(['open', 'triaged', 'resolved', 'ignored']),
   },
   appReasons: {
-    1001: "ADMIN_ALREADY_CLAIMED",
-    1002: "ADMIN_NOT_INITIALIZED",
-    1003: "DUPLICATE_REPORT",
-    1004: "REPORT_NOT_FOUND",
+    1001: 'ADMIN_ALREADY_CLAIMED',
+    1002: 'ADMIN_NOT_INITIALIZED',
+    1003: 'DUPLICATE_REPORT',
+    1004: 'REPORT_NOT_FOUND',
   },
   groups: {
     reports: group({
-      audience: "Everyone",
+      audience: 'Everyone',
       opsOnly: true,
       collections: {
         admin_seat: collection({
-          visibleToActorFields: ["admin_actor"],
-          immutableWhen: { claimed: true, code: "ADMIN_ALREADY_CLAIMED" },
+          visibleToActorFields: ['admin_actor'],
+          immutableWhen: { claimed: true, code: 'ADMIN_ALREADY_CLAIMED' },
           fields: {
             admin_actor: f.account({ required: true }),
             claimed: f.bool({ required: true }),
-            claimed_at: f.int({ default: "nowMs" }),
+            claimed_at: f.int({ default: 'nowMs' }),
           },
         }),
         reports: collection({
-          visibleToActorFields: ["actor_id", "admin_actor"],
+          visibleToActorFields: ['actor_id', 'admin_actor'],
           lazy: { holdNewest: 2, maxRows: 500 },
           fields: {
             actor_id: f.account({ required: true }),
             admin_actor: f.account({ required: true }),
             device_id: f.text({ minChars: 8, maxLen: 64, required: true }),
-            trigger: f.enum("Trigger", { required: true }),
+            trigger: f.enum('Trigger', { required: true }),
             category: f.text({ minChars: 1, maxLen: 64, required: true }),
             fingerprint: f.text({ minChars: 1, maxLen: 160, required: true }),
             user_note: f.text({ maxLen: 4000 }),
@@ -68,96 +56,56 @@ export const app = defineSchema({
             meta_json: f.text({ maxLen: 30000 }),
             trace_json: f.text({ maxLen: 30000 }),
             snapshots_json: f.text({ maxLen: 30000 }),
-            triage_status: f.enum("TriageStatus", { required: true }),
-            created_at: f.int({ default: "nowMs", required: true }),
+            triage_status: f.enum('TriageStatus', { required: true }),
+            created_at: f.int({ default: 'nowMs', required: true }),
           },
           indexes: [
-            ["created_at"],
-            ["device_id", "created_at"],
-            ["trigger", "created_at"],
-            ["fingerprint", "created_at"],
-            ["triage_status", "created_at"],
+            ['created_at'],
+            ['device_id', 'created_at'],
+            ['trigger', 'created_at'],
+            ['fingerprint', 'created_at'],
+            ['triage_status', 'created_at'],
           ],
-          ftsIndexes: [
-            {
-              fields: [
-                "user_note",
-                "user_car",
-                "vehicle_summary",
-                "error_summary",
-                "category",
-              ],
-              tokenizer: "porter",
-            },
-          ],
+          ftsIndexes: [{ fields: WORDS, tokenizer: 'porter' }],
         }),
       },
     }),
   },
   queries: {
     listReports: defineQuery({
-      audience: "Authenticated",
-      readsGroups: ["reports"],
+      audience: 'Authenticated',
+      readsGroups: ['reports'],
       params: {
-        trigger: f.enumRef("Trigger"),
-        triage_status: f.enumRef("TriageStatus"),
-        device_id: "Text",
-        fingerprint: "Text",
+        trigger: f.enumRef('Trigger'),
+        triage_status: f.enumRef('TriageStatus'),
+        device_id: 'Text',
+        fingerprint: 'Text',
       },
       plan: {
-        collection: "reports",
-        filters: [
-          { field: "trigger", op: "Eq", param: "trigger", optional: true },
-          { field: "triage_status", op: "Eq", param: "triage_status", optional: true },
-          { field: "device_id", op: "Eq", param: "device_id", optional: true },
-          { field: "fingerprint", op: "Eq", param: "fingerprint", optional: true },
-        ],
-        orderBy: [{ field: "created_at", descending: true }],
-        defaultLimit: 50,
-        maxLimit: 200,
+        collection: 'reports',
+        filters: [matching('trigger'), matching('triage_status'), matching('device_id'), matching('fingerprint')],
+        ...NEWEST_FIRST,
       },
     }),
     searchReports: defineQuery({
-      audience: "Authenticated",
-      readsGroups: ["reports"],
+      audience: 'Authenticated',
+      readsGroups: ['reports'],
       params: {
-        q: "Text",
-        trigger: f.enumRef("Trigger"),
-        triage_status: f.enumRef("TriageStatus"),
+        q: 'Text',
+        trigger: f.enumRef('Trigger'),
+        triage_status: f.enumRef('TriageStatus'),
       },
       plan: {
-        collection: "reports",
-        filters: [
-          {
-            fields: [
-              "user_note",
-              "user_car",
-              "vehicle_summary",
-              "error_summary",
-              "category",
-            ],
-            op: "WordsPrefix",
-            param: "q",
-            optional: true,
-          },
-          { field: "trigger", op: "Eq", param: "trigger", optional: true },
-          { field: "triage_status", op: "Eq", param: "triage_status", optional: true },
-        ],
-        orderBy: [{ field: "created_at", descending: true }],
-        defaultLimit: 50,
-        maxLimit: 200,
+        collection: 'reports',
+        filters: [{ fields: WORDS, op: 'WordsPrefix', param: 'q', optional: true }, matching('trigger'), matching('triage_status')],
+        ...NEWEST_FIRST,
       },
     }),
     getReport: defineQuery({
-      audience: "Authenticated",
-      readsGroups: ["reports"],
-      params: { id: "Text" },
-      plan: {
-        collection: "reports",
-        keyParam: "id",
-        filters: [],
-        single: true,
-      },
+      audience: 'Authenticated',
+      readsGroups: ['reports'],
+      params: { id: 'Text' },
+      plan: { collection: 'reports', keyParam: 'id', filters: [], single: true },
     }),
   },
   rateLimits: {
@@ -179,69 +127,46 @@ export const app = defineSchema({
 });
 
 app.suppressAudit({
-  code: "SB6-A008",
-  target: "admin_seat",
-  reason: "Single-row immutable admin seat lookup",
+  code: 'SB6-A008',
+  target: 'admin_seat',
+  reason: 'Single-row immutable admin seat lookup',
 });
 
-// Claim the singleton admin seat once after deployment (non-guest accounts only).
+// The claimed seat, whose account every report names and the admin's changes check
+const CLAIMED_SEAT = { collection: 'admin_seat', key: 'singleton', mustExist: 'ADMIN_NOT_INITIALIZED' } as const;
+
 app
-  .op("claimAdmin", {
-    allowGuests: false,
-    sharedWrite: true,
-    params: {},
-  })
-  .reads((r) => [
-    r.freshRow("seat", {
-      collection: "admin_seat",
-      key: "singleton",
-      mustBeAbsent: "ADMIN_ALREADY_CLAIMED",
-    }),
-  ])
-  .writes((w, { actor, nowMs }) => [
-    w.put("seat", {
-      admin_actor: actor,
-      claimed: true,
-      claimed_at: nowMs,
-    }),
-  ])
+  .op('claimAdmin', { allowGuests: false, sharedWrite: true, params: {} })
+  .reads(r => [r.freshRow('seat', { collection: 'admin_seat', key: 'singleton', mustBeAbsent: 'ADMIN_ALREADY_CLAIMED' })])
+  .writes((w, { actor, nowMs }) => [w.put('seat', { admin_actor: actor, claimed: true, claimed_at: nowMs })])
   .build();
 
-// Submit an automatic or user-initiated diagnostic report (guests allowed).
 app
-  .op("submitReport", {
+  .op('submitReport', {
     allowGuests: true,
     sharedWrite: true,
     params: {
-      id: "Text",
-      device_id: "Text",
-      trigger: { type: "Enum", enum: "Trigger" },
-      category: "Text",
-      fingerprint: "Text",
-      user_note: "Text?",
-      user_car: "Text?",
-      vehicle_summary: "Text?",
-      app_version: "Text",
-      error_summary: "Text?",
-      meta_json: "Text?",
-      trace_json: "Text?",
-      snapshots_json: "Text?",
+      id: 'Text',
+      device_id: 'Text',
+      trigger: { type: 'Enum', enum: 'Trigger' },
+      category: 'Text',
+      fingerprint: 'Text',
+      user_note: 'Text?',
+      user_car: 'Text?',
+      vehicle_summary: 'Text?',
+      app_version: 'Text',
+      error_summary: 'Text?',
+      meta_json: 'Text?',
+      trace_json: 'Text?',
+      snapshots_json: 'Text?',
     },
   })
   .reads((r, p) => [
-    r.row("seat", {
-      collection: "admin_seat",
-      key: "singleton",
-      mustExist: "ADMIN_NOT_INITIALIZED",
-    }),
-    r.freshRow("report", {
-      collection: "reports",
-      key: p.id,
-      mustBeAbsent: "DUPLICATE_REPORT",
-    }),
+    r.row('seat', CLAIMED_SEAT),
+    r.freshRow('report', { collection: 'reports', key: p.id, mustBeAbsent: 'DUPLICATE_REPORT' }),
   ])
   .writes((w, { actor, nowMs, rows, params }) => [
-    w.put("report", {
+    w.put('report', {
       actor_id: actor,
       admin_actor: rows.seat.admin_actor,
       device_id: params.device_id,
@@ -256,41 +181,28 @@ app
       meta_json: params.meta_json,
       trace_json: params.trace_json,
       snapshots_json: params.snapshots_json,
-      triage_status: "open",
+      triage_status: 'open',
       created_at: nowMs,
     }),
   ])
   .build();
 
-// Update triage status (admin only).
 app
-  .op("setTriageStatus", {
+  .op('setTriageStatus', {
     allowGuests: false,
     sharedWrite: true,
-    params: {
-      id: "Text",
-      triage_status: { type: "Enum", enum: "TriageStatus" },
-    },
+    params: { id: 'Text', triage_status: { type: 'Enum', enum: 'TriageStatus' } },
   })
   .reads((r, p) => [
-    r.row("seat", {
-      collection: "admin_seat",
-      key: "singleton",
-      mustExist: "ADMIN_NOT_INITIALIZED",
-    }),
-    r.row("report", {
-      collection: "reports",
-      key: p.id,
-      mustExist: "REPORT_NOT_FOUND",
-    }),
+    r.row('seat', CLAIMED_SEAT),
+    r.row('report', { collection: 'reports', key: p.id, mustExist: 'REPORT_NOT_FOUND' }),
   ])
-  .guards((_, { actor, rows }) => [[actor.eq(rows.seat.admin_actor), "FORBIDDEN"]])
-  .writes((w, { params }) => [
-    w.set("report", {
-      triage_status: params.triage_status,
-    }),
-  ])
+  .guards((_, { actor, rows }) => [[actor.eq(rows.seat.admin_actor), 'FORBIDDEN']])
+  .writes((w, { params }) => [w.set('report', { triage_status: params.triage_status })])
   .build();
 
 export default app;
-if (import.meta.main) console.log(app.toManifestJson());
+
+if (import.meta.main) {
+  console.log(app.toManifestJson());
+}
