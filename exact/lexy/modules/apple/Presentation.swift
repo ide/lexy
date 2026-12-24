@@ -138,8 +138,9 @@ final class Presentation {
             laidOutScrolls.insert(ObjectIdentifier(view))
             return
         }
-        // A new width is a rotation or a fold, which UIKit animates
+        // UIKit already animates a new width, and any view placed inside its animation
         guard previous.width > 0, previous.width == view.frame.width, view.isOnscreen,
+              UIView.inheritedAnimationDuration == 0, !view.layer.hasSystemMotion,
               !UIAccessibility.isReduceMotionEnabled else { return }
         let hasMoved = previous.minY != view.frame.minY
         switch name {
@@ -286,8 +287,7 @@ final class Presentation {
     }
 
     private func animateDisclosure(_ animation: CAAnimation, on layer: CALayer, key: String) {
-        let duration = UIView.inheritedAnimationDuration
-        animation.duration = duration > 0 ? duration : 0.3
+        animation.duration = 0.3
         animation.timingFunction = CATransaction.animationTimingFunction() ?? CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(animation, forKey: key)
     }
@@ -445,5 +445,14 @@ private extension UIView {
         guard let scroll = enclosingScroll, !scroll.isTracking, !scroll.isDecelerating else { return }
         let area = convert(bounds, to: scroll).insetBy(dx: 0, dy: -12)
         scroll.scrollRectToVisible(area, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+}
+
+private extension CALayer {
+    /// UIKit names its animations by key path, and numbers those that overlap
+    var hasSystemMotion: Bool {
+        animationKeys()?.contains {
+            $0.hasPrefix("position") || $0.hasPrefix("bounds.size") || $0.hasPrefix("exact.fold")
+        } ?? false
     }
 }
