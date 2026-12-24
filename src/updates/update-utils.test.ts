@@ -229,6 +229,10 @@ describe("formatUpdateDate", () => {
   });
 
   it("formats a date as medium date + short time", () => {
-    expect(formatUpdateDate(new Date("2026-07-30T12:34:00"))).toMatch(/2026/);
+    // Some locales put the year first
+    const formatted = formatUpdateDate(new Date("2026-07-30T10:34:56"));
+    expect(formatted).toMatch(/30.*2026|2026.*30/);
+    expect(formatted).toMatch(/10.34/);
+    expect(formatted).not.toContain("56");
   });
 });

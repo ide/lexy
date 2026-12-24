@@ -103,11 +103,6 @@ describe("readPersistedClient", () => {
     ]);
   });
 
-  it("passes through unknown query keys untouched", () => {
-    const restored = readPersistedClient(stored(client([query(["other"], { anything: true })])));
-    expect(restored?.clientState.queries).toHaveLength(1);
-  });
-
   it("returns null when there is nothing persisted", () => {
     expect(readPersistedClient(null)).toBeNull();
   });

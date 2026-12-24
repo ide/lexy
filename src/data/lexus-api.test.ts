@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { LexusSession } from "@/auth/lexus-auth";
+import { idTokenWith } from "@/test-support/id-token";
 
 import { businessHeaders, guidFromIdToken } from "./lexus-api";
-
-function idTokenWith(claims: Record<string, unknown>): string {
-  const part = (obj: unknown) =>
-    btoa(JSON.stringify(obj)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-  return `${part({ alg: "RS256" })}.${part(claims)}.signature`;
-}
 
 const session: LexusSession = {
   accessToken: "access",

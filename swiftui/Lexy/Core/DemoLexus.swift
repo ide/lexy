@@ -246,11 +246,10 @@ nonisolated enum PreviewScenario: String, CaseIterable, Sendable, Identifiable {
 
 nonisolated struct PreviewLexus: LexusTransport {
     let scenario: PreviewScenario
-    /// Long enough for the busy labels ("Signing In…") to show.
-    static let latency = Duration.milliseconds(350)
+    let latency: Duration
 
     func send(_ request: WireRequest) async throws -> WireReply {
-        try await Task.sleep(for: PreviewLexus.latency)
+        try await Task.sleep(for: latency)
         if scenario == .networkError { throw URLError(.notConnectedToInternet) }
         let path = request.url.path
         if path.hasSuffix("/authenticate") { return authenticate(request.json) }

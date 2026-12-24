@@ -1,8 +1,14 @@
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
+  test: {
+    // Each file still gets a module graph of its own, and a thread starts faster than a process.
+    pool: "threads",
+    // exact/ is an app of its own, whose tests run in Bun.
+    exclude: [...configDefaults.exclude, "exact/**"],
+  },
   resolve: {
     alias: {
       // `expo-sqlite/kv-store` cannot load under Node: it re-exports

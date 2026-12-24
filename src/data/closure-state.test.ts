@@ -118,13 +118,6 @@ describe("applyObservation + readClosures", () => {
       { label: "Passenger Door", locked: false, lockedAt: SPARSE_AT },
     ]);
   });
-
-  it("is a pure function of the stored record (survives a JSON round-trip)", () => {
-    let store: ClosureStore | null = applyObservation(null, VIN, full);
-    store = applyObservation(store, VIN, sparse);
-    const roundTripped = JSON.parse(JSON.stringify(store)) as ClosureStore;
-    expect(readClosures(roundTripped)).toEqual(readClosures(store));
-  });
 });
 
 describe("applyOptimisticLock", () => {
@@ -306,7 +299,7 @@ describe("expireOptimisticLocks", () => {
 
 describe("parseClosureStore", () => {
   it("accepts a well-formed store and rejects junk", () => {
-    const store = applyObservation(null, VIN, full);
+    const store = applyObservation(applyObservation(null, VIN, full), VIN, sparse);
     expect(parseClosureStore(JSON.parse(JSON.stringify(store)))).toEqual(store);
     expect(parseClosureStore(null)).toBeNull();
     expect(parseClosureStore({ vin: VIN })).toBeNull();

@@ -11,6 +11,7 @@ Local APKs, raw analysis output, and unpublished research stay in the gitignored
 ```sh
 pnpm test                                   # app (vitest)
 python3 -m unittest tools.test_lexusctl     # lexusctl CLI (run from repo root)
+node tools/test-reports-backend.mjs         # problem reports server (after npm ci in exact/reports-backend)
 ```
 
 The Exact app's checks are listed in [`exact/README.md`](exact/README.md), and

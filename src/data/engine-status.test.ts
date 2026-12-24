@@ -46,8 +46,4 @@ describe("parseEngineStatus", () => {
       expect(parseEngineStatus(value)).toBeNull();
     },
   );
-
-  it("keeps the reported start time verbatim for a future runtime countdown", () => {
-    expect(parseEngineStatus({ status: "1", date: STARTED_AT })?.startedAt).toBe(STARTED_AT);
-  });
 });

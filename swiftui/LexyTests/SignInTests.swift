@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct SignInTests {
     private func machine(_ scenario: PreviewScenario) -> SignInMachine {
-        let m = SignInMachine(client: LexusClient(store: MemoryStore(), cache: temporaryCache()), scenario: scenario)
+        let m = SignInMachine(client: LexusClient(store: MemoryStore(), cache: temporaryCache(), previewLatency: .zero), scenario: scenario)
         m.email = "driver@example.com"
         m.password = "secret"
         return m
@@ -83,7 +83,7 @@ import Testing
 
     @Test func aPreviewKeepsNoSession() async {
         let store = MemoryStore()
-        let m = SignInMachine(client: LexusClient(store: store, cache: temporaryCache()), scenario: .successSingle)
+        let m = SignInMachine(client: LexusClient(store: store, cache: temporaryCache(), previewLatency: .zero), scenario: .successSingle)
         m.email = "a@b.c"
         m.password = "p"
         await m.signIn()

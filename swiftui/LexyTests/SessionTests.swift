@@ -23,17 +23,13 @@ import Testing
 
     @Test func concurrentAsksShareOneRefresh() async {
         let server = Rotating()
-        // The refresh stays in flight while the second ask arrives
-        let fake = FakeLexus { request in
-            try await Task.sleep(for: .milliseconds(30))
-            return try await server.answer(request)
-        }
+        let fake = FakeLexus { try await server.answer($0) }
         let store = MemoryStore()
         store.set("lexy.session", sessionJSON(refresh: "r1", expiresAt: now - 1000))
         let client = LexusClient(store: store, cache: temporaryCache(), live: fake)
-        async let a = client.session(at: now)
-        async let b = client.session(at: now)
-        let (x, y) = await (a, b)
+        // Both ask on the main actor before the refresh, which the first one queues there, can begin
+        let asks = [Task { await client.session(at: now) }, Task { await client.session(at: now) }]
+        let (x, y) = await (asks[0].value, asks[1].value)
         #expect(fake.calls == 1)
         #expect(x.signedIn && y.signedIn)
         #expect(client.readSession()?.refreshToken == "r2")

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { LexusSession, RequestLike } from "@/auth/lexus-auth";
+import { idTokenWith } from "@/test-support/id-token";
 import {
   fetchVehicleSubscriptions,
   isActiveStatus,
@@ -39,16 +40,11 @@ const PAYLOAD: VehicleSubscriptionsPayload = {
   availableSubscriptions: [{ productName: "Go Anywhere", category: "BUNDLE" }],
 };
 
-function base64Url(value: object): string {
-  // `atob`/`btoa` are globals in the test runtime; guidFromIdToken decodes with atob.
-  return btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
 // An ID token whose payload carries the GUID claim the client sends as X-GUID.
 const SESSION: LexusSession = {
   accessToken: "access",
   refreshToken: "refresh",
-  idToken: `header.${base64Url({ extension_tmsguid: "guid-123" })}.sig`,
+  idToken: idTokenWith({ extension_tmsguid: "guid-123" }),
   expiresAt: Date.now() + 3_600_000,
   tokenType: "Bearer",
 };

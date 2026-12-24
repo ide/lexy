@@ -85,8 +85,13 @@ describe("relativeTime", () => {
 });
 
 describe("absoluteLocalTime", () => {
-  it("formats a timestamp and rejects garbage", () => {
-    expect(absoluteLocalTime(Date.parse("2026-07-28T12:00:00Z"))).toMatch(/2026/);
+  it("formats a timestamp to the second in local time and rejects garbage", () => {
+    const at = "2026-07-28T10:05:09";
+    for (const from of [at, Date.parse(at)]) {
+      // Some locales put the year first
+      expect(absoluteLocalTime(from)).toMatch(/28.*2026|2026.*28/);
+      expect(absoluteLocalTime(from)).toMatch(/10.05.09/);
+    }
     expect(absoluteLocalTime("not a date")).toBe("Unknown time");
   });
 });

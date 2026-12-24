@@ -61,12 +61,16 @@ final class LexusClient {
     let cache: AnswerCache
     private let live: LexusTransport
     let demo: DemoLexus
+    /// Long enough for Login Flow's busy labels ("Signing In…") to show
+    private let previewLatency: Duration
 
-    init(store: SecretStore, cache: AnswerCache, live: LexusTransport = LiveTransport(), demo: DemoLexus = .shared) {
+    init(store: SecretStore, cache: AnswerCache, live: LexusTransport = LiveTransport(), demo: DemoLexus = .shared,
+         previewLatency: Duration = .milliseconds(350)) {
         self.store = store
         self.cache = cache
         self.live = live
         self.demo = demo
+        self.previewLatency = previewLatency
     }
 
     var isDemo: Bool { store.get("lexy.demo") == "1" }
@@ -74,7 +78,7 @@ final class LexusClient {
     private var transport: LexusTransport { isDemo ? demo : live }
 
     private func signInTransport(_ preview: PreviewScenario?) -> LexusTransport {
-        preview.map { PreviewLexus(scenario: $0) } ?? transport
+        preview.map { PreviewLexus(scenario: $0, latency: previewLatency) } ?? transport
     }
 
     // MARK: Session

@@ -18,7 +18,8 @@ class TestStorage {
     this.writtenValues.push(value);
     this.activeWrites += 1;
     this.maxActiveWrites = Math.max(this.maxActiveWrites, this.activeWrites);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Let whatever does not wait for this write go first
+    await new Promise((resolve) => setImmediate(resolve));
     this.value = value;
     this.activeWrites -= 1;
   }
