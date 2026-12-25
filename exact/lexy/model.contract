@@ -553,13 +553,12 @@ style Card:
 style FittedAction:
   min-height=44 padding-left=18 padding-right=18
   display="flex" flex-direction="row" align-items="center" justify-content="center"
-// One rem is the preferred body size. Scale the line boxes with the text so placeholders and loaded rows have the same
-// height.
+// One rem is the preferred body size. Natural line heights keep UIKit's optical centering and match `1lh` placeholders.
 style SectionTitle:
-  font-size="1rem" font-weight=600 line-height=1.294 color="-exact-secondary-label" margin-left=16
+  font-size="1rem" font-weight=600 color="-exact-secondary-label" margin-left=16
 style Small:
-  font-size="0.8235rem" line-height=1.1428 font-weight=500
+  font-size="0.8235rem" font-weight=500
 style SmallBold:
-  font-size="0.8235rem" line-height=1.1428 font-weight=700
+  font-size="0.8235rem" font-weight=700
 style Banner:
   gap=8 padding-left=16 padding-right=16 padding-top=8 padding-bottom=8 border-radius=14 align-items="center"

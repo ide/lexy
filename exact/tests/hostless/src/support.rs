@@ -315,12 +315,13 @@ impl StyledPlatform for Monospace {
         };
         let text: String = request.runs.iter().map(|run| run.text.as_ref()).collect();
         let size = request.runs[0].style.font_size;
+        let line = request.runs[0].style.line_height.unwrap_or(size * 1.2);
         let advance = size * 0.55;
         let wrap = ((width / advance).floor() as usize).max(1);
         let lengths = || text.split('\n').map(|line| line.chars().count());
         let widest = lengths().map(|length| length.min(wrap)).max().unwrap_or(0);
         let lines: usize = lengths().map(|length| length.max(1).div_ceil(wrap)).sum();
-        Metrics::new((advance * widest as f32).min(width), size * 1.2 * lines as f32, size)
+        Metrics::new((advance * widest as f32).min(width), line * lines as f32, size)
     }
 }
 

@@ -196,6 +196,23 @@ fn the_cards_of_a_screen_fill_its_margins_and_clear_the_hinge() {
             } else {
                 assert_near(&name, [left, right], [edges.0, edges.1]);
             }
+
+            if grid == "status-body" {
+                let header = screen.find("controls-header");
+                let pair = &screen.scene.item(header).unwrap().children;
+                let (title, states) = (screen.node(pair[0]), screen.node(pair[1]));
+                if states.y < title.y + title.height {
+                    assert_near(&format!("{name}, controls-header center"), [title.y + title.height / 2.], [states.y + states.height / 2.]);
+                }
+                // Status titles and pills leave line-height unset so UIKit's natural SF Pro line box centers glyphs optically
+                assert_near(&format!("{name}, section title natural height"), [title.height], [17. * 1.2]);
+                for id in ["lock-state", "engine-state"] {
+                    let row = screen.find(id);
+                    let parts = &screen.scene.item(row).unwrap().children;
+                    let (icon, label) = (screen.node(parts[0]), screen.node(parts[1]));
+                    assert_near(&format!("{name}, {id} alignment"), [icon.y + icon.height / 2., label.height], [label.y + label.height / 2., 17. * 0.8235 * 1.2]);
+                }
+            }
         }
     }
 }

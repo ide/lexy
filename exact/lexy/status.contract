@@ -25,7 +25,7 @@ style TemperatureSlider:
   flex=1 height=28
 
 style TemperatureValue:
-  min-width=52 font-size="0.8235rem" line-height=1.1428 font-weight=700 font-variant-numeric="tabular-nums" text-align="right"
+  min-width=52 font-size="0.8235rem" font-weight=700 font-variant-numeric="tabular-nums" text-align="right"
 
 style DefrostAction:
   flex-grow=1 flex-basis="9rem" min-height=44 height="2.6rem" border-radius=12
@@ -562,7 +562,7 @@ component TireReading:
     column gap=2 testId=`tire-${tire.position}`:
       text tireLabel(tire.position) class=SmallBold color="-exact-secondary-label"
       row align-items="baseline":
-        text `${tire.value}` font-size="0.882rem" line-height=1.333 font-weight=600 color="-exact-label" font-variant-numeric="tabular-nums"
+        text `${tire.value}` font-size="0.882rem" font-weight=600 color="-exact-label" font-variant-numeric="tabular-nums"
         text ` ${unit}` class=Small color="-exact-secondary-label"
       if tire.low:
         row gap=4 align-items="center":
@@ -580,7 +580,6 @@ component TripReading:
       text label class=SmallBold color="-exact-secondary-label"
       row gap=3 align-items="baseline" flex-wrap="wrap":
         text (known ? tenths(distance) : "—") font-size="1rem"
-          line-height=1.294
           font-weight=600
           font-variant-numeric="tabular-nums"
         if known:
@@ -826,18 +825,17 @@ component StatusScreen:
                   column gap=8 testId="controls":
                     // Inset the row instead of the title, so states that wrap under it start where its words do. The
                     // minimum widths leave room for “Unlocking” and “Stopping”.
-                    row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 padding-left=16 testId="controls-header":
+                    row justify-content="space-between" align-items="center" flex-wrap="wrap" gap=8 margin-top=4 padding-left=16 testId="controls-header":
                       text "Remote Controls"
                         class=SectionTitle role="heading" aria-level=2
                         margin-left=0
-                        margin-top=4
                       row gap=8 align-items="center" flex-wrap="wrap" hatch="normal-tint":
                         row gap=4 align-items="center" flex-shrink=0 testId="lock-state":
                           if firstLoad:
                             box width=13 height=13 border-radius=7 background-color="-exact-tertiary-fill"
                             box class=SmallBold width="5.25em" height="1lh" border-radius=6 background-color="-exact-tertiary-fill"
                           else:
-                            image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13 line-height="15px"
+                            image `symbol:sf/${(lockState == "unknown" ? "lock.shield.fill" : (lockState == "locked" ? "lock.fill" : "lock.open.fill"))}` font-size=13
                               color=lockColor
                               object-fit="scale-down"
                               width=13
@@ -852,7 +850,7 @@ component StatusScreen:
                               box width=13 height=13 border-radius=7 background-color="-exact-tertiary-fill"
                               box class=SmallBold width="4.5em" height="1lh" border-radius=6 background-color="-exact-tertiary-fill"
                             else:
-                              image "symbol:sf/power" font-size=13 line-height="15px"
+                              image "symbol:sf/power" font-size=13
                                 color=(engineRunning ? "-exact-system-green" : "-exact-secondary-label")
                                 object-fit="scale-down"
                                 width=13
@@ -908,8 +906,8 @@ component StatusScreen:
                                 width=22
                                 height=20
                             column flex=1 min-width=0 gap=2:
-                              text "More controls" font-size="1rem" line-height=1.176 font-weight=600 color="-exact-label"
-                              text (extrasText == "" ? " " : extrasText) font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
+                              text "More controls" font-size="1rem" font-weight=600 color="-exact-label"
+                              text (extrasText == "" ? " " : extrasText) font-size="0.765rem" color="-exact-secondary-label"
                           image "symbol:sf/chevron.right" font-size=14
                             font-weight=600
                             color="-exact-secondary-label"
@@ -952,7 +950,7 @@ component StatusScreen:
                             width=17
                             height=17
                           text "Remote Start Climate"
-                            font-size="1rem" font-weight=600 line-height=1.294 role="heading" aria-level=2
+                            font-size="1rem" font-weight=600 role="heading" aria-level=2
                             color="-exact-secondary-label"
                         if awaitingClimate:
                           box class=ClimateSwitch border-radius=14 background-color="-exact-tertiary-fill" testId="switch-placeholder"
@@ -1030,7 +1028,7 @@ component StatusScreen:
                               font-size="1rem"
                               font-weight=600
                               color="-exact-label"
-                            text subline font-size="0.765rem" line-height=1.153 color="-exact-secondary-label"
+                            text subline font-size="0.765rem" color="-exact-secondary-label"
                         image "symbol:sf/chevron.right" font-size=14
                           font-weight=600
                           color="-exact-secondary-label"
@@ -1087,7 +1085,6 @@ component StatusScreen:
                       row gap=3 align-items="baseline" flex-wrap="wrap":
                         text (status.ok ? grouped(status.odometer) : "—") testId="odometer-value"
                           font-size="1rem"
-                          line-height=1.294
                           font-weight=600
                           font-variant-numeric="tabular-nums"
                         if status.ok:
