@@ -75,6 +75,8 @@ function buildApp(isSimulator) {
   set('UISupportedInterfaceOrientations', '-json', JSON.stringify(['Portrait', 'LandscapeLeft', 'LandscapeRight'].map(name => `UIInterfaceOrientation${name}`)));
   set('UILaunchScreen', '-json', JSON.stringify({ UIColorName: 'LaunchBackground' }));
   set('LSApplicationQueriesSchemes', '-json', JSON.stringify(['maps', 'comgooglemaps', 'waze']));
+  // Unlock ProMotion frame rates above 60 Hz for Core Animation transitions on iPhone
+  set('CADisableMinimumFrameDurationOnPhone', '-bool', 'YES');
   if (isSimulator) {
     run('codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements', bundle]);
     run('codesign', ['--verify', '--strict', bundle]);

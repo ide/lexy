@@ -760,14 +760,11 @@ component StatusScreen:
               column testId=(firstLoad ? "skeleton" : "status-body") hatch="body-glide" data-still=still z-index=1 class=PanelGrid inert=firstLoad align-items=(wide ? "start" : "stretch") data-pulse=(firstLoad && online ? "pending" : ""):
                 column class=Card testId="hero" align-items="center" gap=8 padding-top=8 padding-bottom=16 padding-left=16 padding-right=16 position="relative" grid-column=(wide ? "1" : "1 / span 2") grid-row=(wide ? "1" : "auto") width=leadingSegmentWidth(book) box-sizing="border-box":
                   if !firstLoad && status.ok && (status.latitude != 0 || status.longitude != 0):
-                    // Clip only the map to the card's corners, as what a clip holds renders offscreen in every frame that
-                    // the card scrolls
-                    column position="absolute" top=0 right=0 bottom=0 left=0 border-radius=18 overflow="hidden":
-                      lexy-map width="100%"
-                        height="100%"
-                        latitude=status.latitude
-                        longitude=status.longitude
-                        interactive=false
+                    // Omit a wrapping clip box because VehicleMap already clips itself to the card's 18 pt radius
+                    lexy-map position="absolute" top=0 right=0 bottom=0 left=0
+                      latitude=status.latitude
+                      longitude=status.longitude
+                      interactive=false
                   // Overfill the frame to trim the render's empty margins, and pass touches through it to MapKit's Legal
                   // link
                   row position="relative" width="100%" height=185 overflow="hidden" align-items="center" justify-content="center" pointer-events="none":
@@ -940,7 +937,8 @@ component StatusScreen:
                               prepare=prepare,
                               capabilities=capabilities,
                               hazardsOn=hazardsOn,
-                              busy=busy,
+                              // Keep closed tiles disabled so Exact preserves their opaque ink while collapsing
+                              busy=(busy || !moreOpen),
                               entry=entry
                             )
                   // Keep the controls live while a change is written, and pulse the card until it lands

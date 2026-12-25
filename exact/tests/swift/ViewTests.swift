@@ -148,6 +148,8 @@ final class ViewTests: XCTestCase {
 
     func testTheDashboardsPictureWaitsUntilItIsWhole() throws {
         let map = try XCTUnwrap(make("lexy-map", parked.merging(["interactive": "false"]) { $1 }).view as? MKMapView)
+        XCTAssertEqual(map.layer.cornerRadius, 18)
+        XCTAssertTrue(map.clipsToBounds)
         XCTAssertFalse(map.isScrollEnabled || map.isZoomEnabled || map.isRotateEnabled || map.isPitchEnabled)
         XCTAssertTrue(map.isUserInteractionEnabled, "the Legal link cannot open")
         XCTAssertTrue(map.annotations.isEmpty)

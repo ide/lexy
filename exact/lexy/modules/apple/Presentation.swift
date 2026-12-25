@@ -264,6 +264,7 @@ final class Presentation {
         glide.duration = glide.settlingDuration
         glide.fromValue = top + view.frame.height * layer.anchorPoint.y
         glide.toValue = layer.position.y
+        glide.preferredFrameRateRange = Self.motionRate
         layer.add(glide, forKey: key)
     }
 
@@ -274,12 +275,35 @@ final class Presentation {
         let position = CABasicAnimation(keyPath: "position.y")
         position.fromValue = from.minY + from.height * layer.anchorPoint.y
         position.toValue = layer.position.y
-        let height = CABasicAnimation(keyPath: "bounds.size.height")
-        height.fromValue = from.height
-        height.toValue = layer.bounds.height
-        let group = CAAnimationGroup()
-        group.animations = withHeight ? [height, position] : [position]
-        animateDisclosure(group, on: layer, key: key)
+        let animation: CAAnimation
+        if withHeight {
+            let height = CABasicAnimation(keyPath: "bounds.size.height")
+            height.fromValue = from.height
+            height.toValue = layer.bounds.height
+            let group = CAAnimationGroup()
+            group.animations = [height, position]
+            animation = group
+            followScrollClamp(of: view)
+        } else {
+            animation = position
+        }
+        animateDisclosure(animation, on: layer, key: key)
+    }
+
+    /// Animates a scroll view's clamped offset in step when a collapsing disclosure shrinks its content size
+    private func followScrollClamp(of view: UIView) {
+        guard let scroll = view.enclosingScroll, !scroll.isTracking, !scroll.isDecelerating,
+              let shownY = scroll.layer.presentation()?.bounds.origin.y,
+              abs(shownY - scroll.contentOffset.y) > 0.5 else { return }
+        let target = scroll.contentOffset
+        UIView.performWithoutAnimation {
+            scroll.contentOffset.y = shownY
+            scroll.layoutIfNeeded()
+        }
+        UIView.animate(withDuration: Self.disclosureDuration, delay: 0, options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]) {
+            scroll.contentOffset = target
+            scroll.layoutIfNeeded()
+        }
     }
 
     /// Where an animation has a layer now, to go on from there when it is interrupted
@@ -287,9 +311,13 @@ final class Presentation {
         layer.animation(forKey: key) != nil ? layer.presentation()?.frame : nil
     }
 
+    private static let disclosureDuration: TimeInterval = 0.3
+    private static let motionRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+
     private func animateDisclosure(_ animation: CAAnimation, on layer: CALayer, key: String) {
-        animation.duration = 0.3
+        animation.duration = Self.disclosureDuration
         animation.timingFunction = CATransaction.animationTimingFunction() ?? CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.preferredFrameRateRange = Self.motionRate
         layer.add(animation, forKey: key)
     }
 

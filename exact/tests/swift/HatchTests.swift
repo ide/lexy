@@ -37,7 +37,13 @@ final class HatchTests: XCTestCase {
 
     // MARK: - Motion
 
-    func testADisclosureOpensInStepWithWhatItPushesAway() {
+    private static let motionRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+
+    private func animation(on view: UIView) -> CAAnimation? {
+        view.layer.animationKeys()?.compactMap { view.layer.animation(forKey: $0) }.first
+    }
+
+    func testADisclosureOpensInStepWithWhatItPushesAway() throws {
         let detail = stage.mount("disclosure", UIView(), at: CGRect(x: 0, y: 100, width: 300, height: 0))
         let below = stage.mount("reflow", UIView(), at: CGRect(x: 0, y: 100, width: 300, height: 40))
         let resize = { (height: CGFloat) in
@@ -47,6 +53,10 @@ final class HatchTests: XCTestCase {
             }
         }
         resize(200)
+        XCTAssertEqual(try XCTUnwrap(animation(on: detail)).preferredFrameRateRange, Self.motionRate)
+        let reflow = try XCTUnwrap(animation(on: below) as? CABasicAnimation)
+        XCTAssertEqual(reflow.keyPath, "position.y")
+        XCTAssertEqual(reflow.preferredFrameRateRange, Self.motionRate)
         for time in [0.05, 0.1, 0.15] {
             stage.advance(0.05)
             XCTAssertEqual(shown(detail).frame.minY, 100, accuracy: 0.01)
@@ -60,6 +70,42 @@ final class HatchTests: XCTestCase {
         stage.advance(0.3)
         XCTAssertEqual(shown(detail).frame.height, 0, accuracy: 0.01)
         XCTAssertEqual(shown(below).frame.minY, 100, accuracy: 0.01)
+    }
+
+    /// Collapsing a disclosure near the bottom shrinks contentSize and clamps contentOffset; follow that clamp in step
+    func testACollapsingDisclosureEasesTheScrollClamp() {
+        stage.scroll.contentSize = CGSize(width: Stage.width, height: 1500)
+        let detail = stage.mount("disclosure", UIView(), at: CGRect(x: 0, y: 900, width: 300, height: 240))
+        let below = stage.mount("reflow", UIView(), at: CGRect(x: 0, y: 1140, width: 300, height: 100))
+        let maxOffset = { self.stage.scroll.contentSize.height - self.stage.scroll.bounds.height }
+        stage.scroll.contentOffset = CGPoint(x: 0, y: maxOffset())
+        stage.advance(0)
+        let screenY = { self.shown(below).frame.minY - self.shown(self.stage.scroll).bounds.origin.y }
+        let startScreenY = screenY()
+        stage.commit {
+            // Simulate UIKit clamping contentOffset when Exact shrinks contentSize inside a non-animated revision
+            self.stage.scroll.contentSize.height -= 200
+            self.stage.scroll.contentOffset.y = maxOffset()
+            self.stage.place(detail, CGRect(x: 0, y: 900, width: 300, height: 40))
+            self.stage.place(below, CGRect(x: 0, y: 940, width: 300, height: 100))
+        }
+        for time in [0.05, 0.1, 0.15, 0.25, 0.3] {
+            stage.advance(time == 0.25 ? 0.1 : 0.05)
+            XCTAssertEqual(screenY(), startScreenY, accuracy: 1, "below drifted after \(time) s")
+        }
+        XCTAssertEqual(shown(stage.scroll).bounds.origin.y, maxOffset(), accuracy: 0.5)
+        // Do not fight a finger dragging the scroll view
+        stage.scroll.contentSize.height = 1500
+        stage.scroll.contentOffset.y = maxOffset()
+        stage.advance(0)
+        stage.scroll.isHeld = true
+        stage.commit {
+            self.stage.scroll.contentSize.height = 1300
+            self.stage.scroll.contentOffset.y = maxOffset()
+            self.stage.place(detail, CGRect(x: 0, y: 900, width: 300, height: 240))
+        }
+        XCTAssertEqual(shown(stage.scroll).bounds.origin.y, maxOffset(), accuracy: 0.5)
+        stage.scroll.isHeld = false
     }
 
     /// Nothing reads a presentation layer before an interrupted tap arrives, so the in-flight animation must pin its target
@@ -81,6 +127,7 @@ final class HatchTests: XCTestCase {
     func testABodyGlidesFromWhereItIs() {
         let body = stage.mount("body-glide", UIView(), ["still": "false"], at: CGRect(x: 0, y: 0, width: 300, height: 500))
         stage.place(body, CGRect(x: 0, y: 80, width: 300, height: 500))
+        XCTAssertEqual(animation(on: body)?.preferredFrameRateRange, Self.motionRate)
         XCTAssertEqual(shown(body).frame.minY, 0, accuracy: 0.01)
         stage.advance(0.1)
         let halfway = shown(body).frame.minY
@@ -147,6 +194,7 @@ final class HatchTests: XCTestCase {
         let angle = { self.shown(chevron).value(forKeyPath: "transform.rotation.z") as! Double }
         XCTAssertEqual(angle(), 0)
         stage.update(chevron, ["open": "true"])
+        XCTAssertEqual(animation(on: chevron)?.preferredFrameRateRange, Self.motionRate)
         stage.advance(0.15)
         XCTAssertEqual(angle(), .pi / 4, accuracy: 0.02)
         stage.update(chevron, ["open": "false"])
@@ -178,6 +226,7 @@ final class HatchTests: XCTestCase {
         open()
         XCTAssertNil(first.layer.animationKeys())
         let banner = stage.mount("banner", UIView(), in: scroll)
+        XCTAssertEqual(animation(on: banner)?.preferredFrameRateRange, .default)
         XCTAssertEqual(shown(banner).opacity, 0, accuracy: 0.001)
         stage.advance(0.24)
         XCTAssertLessThan(shown(banner).opacity, 1)

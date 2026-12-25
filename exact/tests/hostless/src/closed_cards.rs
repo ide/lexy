@@ -41,6 +41,10 @@ fn closed_disclosure_and_grouped_cards_clip_their_contents() {
             if app.screen.shows(detail) != is_open {
                 wrong.push(format!("{detail} {step}"));
             }
+            // Keep closed More controls buttons disabled so Exact preserves their opaque label ink while collapsing
+            if detail == "more-detail" && app.screen.is_disabled("command-trunk-lock") == is_open {
+                wrong.push(format!("command-trunk-lock disabled mismatch {step}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
