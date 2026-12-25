@@ -62,6 +62,22 @@ final class HatchTests: XCTestCase {
         XCTAssertEqual(shown(below).frame.minY, 100, accuracy: 0.01)
     }
 
+    /// Nothing reads a presentation layer before an interrupted tap arrives, so the in-flight animation must pin its target
+    func testADisclosureAndGlideTurnBackFromWhereTheyAre() {
+        let detail = stage.mount("disclosure", UIView(), at: CGRect(x: 0, y: 100, width: 300, height: 0))
+        stage.place(detail, CGRect(x: 0, y: 100, width: 300, height: 200))
+        stage.advance(0.15)
+        stage.place(detail, CGRect(x: 0, y: 100, width: 300, height: 0))
+        XCTAssertEqual(shown(detail).frame.height, 100, accuracy: 1)
+
+        let body = stage.mount("body-glide", UIView(), ["still": "false"], at: CGRect(x: 0, y: 0, width: 300, height: 500))
+        stage.place(body, CGRect(x: 0, y: 80, width: 300, height: 500))
+        stage.advance(0.1)
+        stage.place(body, CGRect(x: 0, y: 0, width: 300, height: 500))
+        let turnedAt = shown(body).frame.minY
+        XCTAssertTrue((10...70).contains(turnedAt), "expected mid-flight position, got \(turnedAt)")
+    }
+
     func testABodyGlidesFromWhereItIs() {
         let body = stage.mount("body-glide", UIView(), ["still": "false"], at: CGRect(x: 0, y: 0, width: 300, height: 500))
         stage.place(body, CGRect(x: 0, y: 80, width: 300, height: 500))

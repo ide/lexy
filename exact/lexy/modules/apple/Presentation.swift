@@ -263,6 +263,7 @@ final class Presentation {
         glide.damping = 28
         glide.duration = glide.settlingDuration
         glide.fromValue = top + view.frame.height * layer.anchorPoint.y
+        glide.toValue = layer.position.y
         layer.add(glide, forKey: key)
     }
 
@@ -272,8 +273,10 @@ final class Presentation {
         let from = shownFrame(of: layer, during: key) ?? previous
         let position = CABasicAnimation(keyPath: "position.y")
         position.fromValue = from.minY + from.height * layer.anchorPoint.y
+        position.toValue = layer.position.y
         let height = CABasicAnimation(keyPath: "bounds.size.height")
         height.fromValue = from.height
+        height.toValue = layer.bounds.height
         let group = CAAnimationGroup()
         group.animations = withHeight ? [height, position] : [position]
         animateDisclosure(group, on: layer, key: key)
