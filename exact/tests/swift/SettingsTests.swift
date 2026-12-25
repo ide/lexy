@@ -182,6 +182,10 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(words(try cell("session-event-0"))?.secondaryText?.contains("2027") == true)
         try tap("copy-session-log")
         XCTAssertTrue(sent[0].contains("[1800000000000.0 ms]  refreshed: sent abc\n") && sent[0].hasSuffix("signed in: token abc"), sent[0])
+        // Repeated props leave the cells alone instead of re-decoding the log
+        let firstEvent = try cell("session-event-0")
+        try set(session(log).merging(["refreshes": "3"]) { $1 })
+        XCTAssertTrue(try cell("session-event-0") === firstEvent)
     }
 
     func testTheSessionLogIsJustThereWithReduceMotionAndOffScreen() throws {

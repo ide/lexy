@@ -134,10 +134,6 @@ enum SettingsPages {
         let at: Double
         let kind: String
         let detail: String
-
-        var time: String {
-            Date(timeIntervalSince1970: at / 1000).formatted(date: .abbreviated, time: .standard)
-        }
     }
 
     private static func session(_ props: [String: String]) -> [Section] {
@@ -153,9 +149,11 @@ enum SettingsPages {
             let note = log == nil ? "The session log is unavailable." : "Nothing logged yet."
             return [summary, Section("Log", [copyLog(nil)], props["log-loading"] == "true" ? nil : note)]
         }
-        let report = log.map { "\($0.time) [\($0.at) ms]  \($0.kind): \($0.detail)" }.joined(separator: "\n")
-        let rows = log.enumerated().map { i, event in
-            Row("session-event-\(i)", event.kind, "\(event.detail)\n\(event.time)", kind: .event)
+        let style = Date.FormatStyle(date: .abbreviated, time: .standard)
+        let formatted = log.map { ($0, style.format(Date(timeIntervalSince1970: $0.at / 1000))) }
+        let report = formatted.map { "\($1) [\($0.at) ms]  \($0.kind): \($0.detail)" }.joined(separator: "\n")
+        let rows = formatted.enumerated().map { i, item in
+            Row("session-event-\(i)", item.0.kind, "\(item.0.detail)\n\(item.1)", kind: .event)
         }
         return [summary, Section("Log", [copyLog(report)]), Section(nil, rows,
             "Lexy keeps the last 200 session events and the last 100 diagnostics on this device, through sign-outs. A refresh token shows only as the first six hex digits of its SHA-256.")]

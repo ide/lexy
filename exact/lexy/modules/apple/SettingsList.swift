@@ -78,6 +78,7 @@ private final class SettingsCollection: UICollectionView, UICollectionViewDataSo
     required init?(coder: NSCoder) { nil }
 
     func show(_ props: [String: String]) {
+        guard props != self.props else { return }
         let wasBook = isBook
         self.props = props
         let next = SettingsPages.sections(props)
