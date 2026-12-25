@@ -546,7 +546,8 @@ style PanelGrid:
   display="grid" grid-template-columns="minmax(0, 1fr) minmax(0, 1fr)"
   gap=16
 
-// Card rounds its background only. A group whose rows draw their own backgrounds clips them with hatch="clipped".
+// Card rounds its background only. One that opens in place, or whose rows draw their own backgrounds, clips them with
+// overflow="hidden".
 style Card:
   background-color="-exact-secondary-grouped-background" border-radius=18
 style FittedAction:

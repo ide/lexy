@@ -55,8 +55,6 @@ final class Presentation {
             if data["still"] != "true" {
                 cleanup[key] = fadeInFirstImage(of: image)
             }
-        case "clipped", "disclosure":
-            view.clipsToBounds = true
         case "sheet-fill":
             // UIKit resizes a sheet's content through every height of a detent change, even an interrupted one
             if data["sheet"] != "false" {

@@ -2,6 +2,7 @@
 //! runs their tests in parallel.
 #![cfg(test)]
 mod app;
+mod closed_cards;
 mod fakes;
 mod layout;
 mod pending;

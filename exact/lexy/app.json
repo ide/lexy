@@ -36,7 +36,6 @@
     "reflow": ["ios"],
     "sheet-fill": ["ios"],
     "sheet-footer": ["ios"],
-    "clipped": ["ios"],
     "list-row": ["ios"],
     "normal-tint": ["ios"],
     "icon-offset": ["ios"],

@@ -33,7 +33,7 @@ component SectionFooter:
 component SettingsGroup:
   slot
   view:
-    column class=Card hatch="clipped":
+    column class=Card overflow="hidden":
       children
 
 // The alert before a sign-out, from Settings or from a banner that offers one

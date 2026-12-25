@@ -10,6 +10,31 @@ final class HatchTests: XCTestCase {
 
     private func shown(_ view: UIView) -> CALayer { view.layer.presentation()! }
 
+    // MARK: - Ownership
+
+    /// Exact writes these from the Contract whenever it styles a view, so what a hatch sets there lasts only until then
+    func testNoHatchSetsWhatTheContractHasAnAttributeFor() throws {
+        let owned: [(String, (UIView) -> AnyHashable?)] = [
+            ("overflow", { $0.clipsToBounds }), ("border-radius", { $0.layer.cornerRadius }),
+            ("background-color", { $0.backgroundColor }), ("opacity", { $0.alpha }), ("z-index", { $0.layer.zPosition }),
+            ("transform", { "\($0.transform)" }),
+        ]
+        let app = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LEXY_APP"]!).appendingPathComponent("app.json")
+        let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: app)) as! [String: Any]
+        let words = (manifest["hatches"] as! [String: Any]).keys.sorted()
+        XCTAssertFalse(words.isEmpty)
+        for word in words {
+            for view in [UIView(), UIControl(), UIScrollView(), UITextField(), UIImageView(), UILabel()] {
+                let before = owned.map { $0.1(view) }
+                stage.mount(word, view)
+                for ((attribute, value), before) in zip(owned, before) {
+                    XCTAssertEqual(value(view), before, "\(word) sets \(attribute) of \(type(of: view))")
+                }
+                stage.remove(view)
+            }
+        }
+    }
+
     // MARK: - Motion
 
     func testADisclosureOpensInStepWithWhatItPushesAway() {
@@ -21,7 +46,6 @@ final class HatchTests: XCTestCase {
                 self.stage.place(below, CGRect(x: 0, y: 100 + height, width: 300, height: 40))
             }
         }
-        XCTAssertTrue(detail.clipsToBounds)
         resize(200)
         for time in [0.05, 0.1, 0.15] {
             stage.advance(0.05)
@@ -492,7 +516,6 @@ final class HatchTests: XCTestCase {
         XCTAssertEqual(stage.mount("sheet-fill", UIView()).autoresizingMask, .flexibleHeight)
         XCTAssertEqual(stage.mount("sheet-fill", UIView(), ["sheet": "false"]).autoresizingMask, [])
         XCTAssertEqual(stage.mount("sheet-footer", UIView()).autoresizingMask, .flexibleTopMargin)
-        XCTAssertTrue(stage.mount("clipped", UIView()).clipsToBounds)
         // UIKit dims the tint of what is behind an alert, but not of what reports the car's state
         let state = stage.mount("normal-tint", UIView())
         stage.scroll.tintAdjustmentMode = .dimmed

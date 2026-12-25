@@ -10,7 +10,7 @@ fn tap(app: &mut Lexy, list: &str, message: &str) {
     app.native(list, NativeEvent::ControlChange, message);
 }
 
-fn open(app: &mut Lexy, row: &str) {
+pub fn open(app: &mut Lexy, row: &str) {
     app.press("tab-settings");
     tap(app, "settings-scroll", row);
 }
