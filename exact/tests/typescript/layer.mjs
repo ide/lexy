@@ -1,6 +1,6 @@
 // Runs the tests beside this file, which call the app's TypeScript on a phone in memory: in Bun, or for coverage in Node, as
 // Bun counts no branches
-import { mkdtempDisposableSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempDisposableSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { relative, resolve } from 'node:path';
 import process from 'node:process';
@@ -13,8 +13,9 @@ export async function run({ app, exec, isCovered }) {
   using stage = mkdtempDisposableSync(resolve(tmpdir(), 'lexy-typescript-'));
   const report = resolve(stage.path, 'report.xml');
   const lines = resolve(stage.path, 'lcov.info');
-  const [command, args] = isCovered ? ['node', nodeArguments(app, report, lines)]
-    : [process.execPath, [`--config=${resolve(app, 'bunfig.toml')}`, 'test', '--isolate', '--parallel', '--reporter=junit', `--reporter-outfile=${report}`]];
+  const files = testFiles();
+  const [command, args] = isCovered ? ['node', nodeArguments(app, report, lines, files)]
+    : [process.execPath, [`--config=${resolve(app, 'bunfig.toml')}`, 'test', '--isolate', '--parallel', '--reporter=junit', `--reporter-outfile=${report}`, ...files]];
   const { code, stdout, stderr } = await exec(command, args, { cwd: folder });
   const cases = code === 0 ? readFileSync(report, 'utf8').matchAll(/<testcase name="([^"]*)" [^>]*?time="([\d.]+)"/g) : [];
   return {
@@ -25,12 +26,20 @@ export async function run({ app, exec, isCovered }) {
   };
 }
 
-function nodeArguments(app, report, lines) {
+function testFiles() {
+  const files = readdirSync(folder).filter(file => file.endsWith('.test.ts')).map(file => resolve(folder, file));
+  if (existsSync(resolve(folder, '../../../node_modules/@e2e-dev/eas'))) {
+    files.push(resolve(folder, '../e2e/config.test.ts'));
+  }
+  return files;
+}
+
+function nodeArguments(app, report, lines, files) {
   return [
     '--no-warnings', '--import', resolve(folder, 'hooks.mjs'), '--test', '--experimental-test-coverage',
     `--test-coverage-include=${resolve(app, '**/*.ts')}`, `--test-coverage-exclude=${resolve(app, '*.d.ts')}`,
     ...[['junit', report], ['lcov', lines], ['spec', 'stdout']].flatMap(([reporter, file]) => [`--test-reporter=${reporter}`, `--test-reporter-destination=${file}`]),
-    ...readdirSync(folder).filter(file => file.endsWith('.test.ts')).map(file => resolve(folder, file)),
+    ...files,
   ];
 }
 

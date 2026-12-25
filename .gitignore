@@ -48,3 +48,6 @@ yarn-error.*
 # Exact CI cache
 /exact-cache/
 .snapback6/
+
+# E2E artifacts
+.e2e/

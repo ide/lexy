@@ -7,15 +7,22 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 
 const app = import.meta.dirname;
+const repo = resolve(app, '../..');
 const exact = resolve(app, process.env.EXACT3 ?? '../../../exact');
 const tool = name => resolve(exact, 'target/debug', name);
 const [command, ...args] = process.argv.slice(2);
 const tests = ['check', 'test'].includes(command) ? await import('../tests/run.mjs') : undefined;
 
-if (!['check', 'test', 'build', 'ios', 'device'].includes(command) || (command === 'test' ? !tests.areArguments(args) : args.length > 0)) {
-  console.error('Usage: bun exact.mjs check | test [layer]... [--timings] [--coverage] | build | ios | device');
-  console.error('Use ios for the simulator or device for an unsigned iPhone app. exact/README.md describes the layers.');
+if (!['check', 'test', 'e2e', 'build', 'ios', 'device'].includes(command)
+  || (command === 'test' ? !tests.areArguments(args) : command !== 'e2e' && args.length > 0)) {
+  console.error('Usage: bun exact.mjs check | test [layer]... [--timings] [--coverage] | e2e [args...] | build | ios | device');
+  console.error('Use ios for the simulator, device for an unsigned iPhone app, or e2e for simulator E2E tests. exact/README.md describes the layers.');
   process.exit(2);
+}
+
+if (command === 'e2e') {
+  runE2e(args);
+  process.exit(0);
 }
 
 run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
@@ -24,6 +31,33 @@ if (tests) {
   process.exitCode = await tests.runTests(command === 'check' ? ['types', 'typescript'] : args, { app, exact, tool }) ? 0 : 1;
 } else if (command !== 'build') {
   console.log(buildApp(command === 'ios'));
+}
+
+// Run simulator E2E tests through @e2e-dev/mobile, building a fresh simulator bundle unless one is supplied
+function runE2e(e2eArgs) {
+  const env = { ...process.env };
+  const provider = env.E2E_PROVIDER?.trim() || 'local';
+  if (provider !== 'local' && provider !== 'expo') {
+    console.error(`Unsupported E2E_PROVIDER ${JSON.stringify(provider)}. Leave it unset (or set "local") for local simulators, or set "expo" for Expo Simulators in CI.`);
+    process.exit(2);
+  }
+  const usesRemoteBuild = provider === 'expo' && Boolean(env.E2E_EAS_BUILD_ID?.trim() || env.E2E_EAS_ARCHIVE_URL?.trim());
+  if (!env.E2E_APP_PATH?.trim() && !usesRemoteBuild) {
+    run(tool('contract'), ['types', 'app.contract', '-o', 'app.contract.d.ts']);
+    run(tool('contract'), ['build', 'app.contract', '--target', 'ios', '--errors-only', '-o', 'app.plan']);
+    env.E2E_APP_PATH = buildApp(true);
+  }
+  const binary = resolve(repo, 'node_modules/.bin/e2e');
+  const result = spawnSync(binary, ['run', '--config', 'exact/tests/e2e/e2e.config.ts', ...e2eArgs], {
+    cwd: repo,
+    env,
+    stdio: 'inherit',
+  });
+  if (result.error) {
+    console.error(`Could not start ${binary}. ${result.error.message}. Run pnpm install at the repository root.`);
+    process.exit(1);
+  }
+  process.exit(result.status ?? 1);
 }
 
 // Build the app with Exact, add what Exact's build of it leaves out, and return the bundle's path

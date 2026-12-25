@@ -1,0 +1,58 @@
+# Build the Exact3 app for iOS simulators (for Expo Simulators E2E in CI).
+build:
+  name: Lexy on Exact (iOS simulator)
+  steps:
+    - eas/checkout
+
+    - run:
+        name: Compute cache keys
+        id: keys
+        outputs: [tools_key, archive_key, archive_restore_prefix]
+        command: bash exact/ci/ios.sh cache-keys simulator
+
+    - eas/restore_cache:
+        name: Restore Exact3 host tools cache
+        id: restore_tools
+        inputs:
+          key: ${ steps.keys.tools_key }
+          path: exact-cache/tools
+
+    - eas/restore_cache:
+        name: Restore Exact3 iOS simulator archive cache
+        id: restore_archive
+        inputs:
+          key: ${ steps.keys.archive_key }
+          restore_keys: ${ steps.keys.archive_restore_prefix }
+          path: exact-cache/archives
+
+    - run:
+        name: Toolchains and Exact3 dependencies
+        id: prepare
+        outputs: [save_tools]
+        command: bash exact/ci/ios.sh prepare simulator
+
+    - eas/save_cache:
+        name: Save Exact3 host tools cache
+        if: ${ steps.prepare.outputs.save_tools == 'true' }
+        inputs:
+          key: ${ steps.keys.tools_key }
+          path: exact-cache/tools
+
+    - run:
+        name: Build Lexy simulator archive
+        id: simulator
+        outputs: [archive, version, build_number, save_archive]
+        command: bash exact/ci/ios.sh simulator
+
+    - eas/save_cache:
+        name: Save Exact3 iOS simulator archive cache
+        if: ${ steps.simulator.outputs.save_archive == 'true' }
+        inputs:
+          key: ${ steps.keys.archive_key }
+          path: exact-cache/archives
+
+    - eas/upload_artifact:
+        name: Upload Lexy.tar.gz
+        inputs:
+          type: application-archive
+          path: ${ steps.simulator.archive }

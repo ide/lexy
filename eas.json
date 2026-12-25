@@ -29,6 +29,17 @@
         "resourceClass": "large"
       }
     },
+    "exact-simulator": {
+      "env": {
+        "EXACT_BUILD": "1"
+      },
+      "ios": {
+        "simulator": true,
+        "config": "exact-simulator.yml",
+        "image": "macos-tahoe-26.6-xcode-27.1",
+        "resourceClass": "large"
+      }
+    },
     "exact-store": {
       "autoIncrement": true,
       "distribution": "store",

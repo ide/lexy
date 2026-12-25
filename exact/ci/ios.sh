@@ -1,9 +1,11 @@
 #!/bin/bash
-# Build the Exact app as a signed ad hoc IPA on macOS, a phase at a time. .eas/build/exact.yml runs each phase as a step,
-# and exact/README.md has the ones for a local build.
+# Build the Exact app as a signed ad hoc IPA or a simulator archive on macOS, a phase at a time.
+# .eas/build/exact.yml and .eas/build/exact-simulator.yml run each phase as a step, and exact/README.md
+# has the ones for a local build.
 #
-# EXACT_IDENTITY and EXACT_PROFILE supply the signing credentials. EXACT_CI_VERSION and EXACT_CI_BUILD_NUMBER override the
-# version.
+# EXACT_IDENTITY and EXACT_PROFILE supply device signing credentials. EXACT_CI_VERSION and
+# EXACT_CI_BUILD_NUMBER override the version. Set EXACT_CI_TARGET=simulator (or pass `simulator` to
+# cache-keys/prepare) for an iOS simulator build.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -39,7 +41,8 @@ digest() { shasum -a 256 | cut -c1-16; }
 
 # Print the keys of EAS's caches: the host tools by their versions, and the archives by what Exact compiles into them
 cache_keys() {
-  local tools contracts prefix
+  local target=${1:-${EXACT_CI_TARGET:-device}} tools contracts prefix
+  [ "$target" = device ] || [ "$target" = simulator ] || die "unknown target '$target' (expected device or simulator)"
   tools=$(printf '%s\n%s\n' "$EXACT_COMMIT" "$TS_TOOLS_PACKAGES" | digest)
   contracts=$(
     cd "$APP"
@@ -56,7 +59,11 @@ cache_keys() {
       done
     } | digest
   )
-  prefix="exact-archive-v1-${EXACT_COMMIT:0:12}-$RUSTUP_TOOLCHAIN-"
+  if [ "$target" = simulator ]; then
+    prefix="exact-sim-archive-v1-${EXACT_COMMIT:0:12}-$RUSTUP_TOOLCHAIN-"
+  else
+    prefix="exact-archive-v1-${EXACT_COMMIT:0:12}-$RUSTUP_TOOLCHAIN-"
+  fi
   output tools_key "exact-tools-v2-$RUSTUP_TOOLCHAIN-$tools"
   output archive_key "$prefix$contracts"
   output archive_restore_prefix "$prefix"
@@ -64,10 +71,16 @@ cache_keys() {
 
 # Install the toolchains, the pinned Exact3 with its host tools, and the packages of the Expo app, whose config EAS reads
 prepare() {
+  local target=${1:-${EXACT_CI_TARGET:-device}} rust_target
+  case "$target" in
+    device) rust_target=aarch64-apple-ios ;;
+    simulator) rust_target=aarch64-apple-ios-sim ;;
+    *) die "unknown target '$target' (expected device or simulator)" ;;
+  esac
   install_bun_and_rustup
   # At once, as each waits for the network. `set -e` ends the phase at a `wait` for one that failed.
   local rust ts_tools packages is_cached=true
-  install_rust_toolchain &
+  install_rust_toolchain "$rust_target" &
   rust=$!
   install_ts_tools &
   ts_tools=$!
@@ -81,8 +94,8 @@ prepare() {
     log "Restoring Exact3 host tools from cache"
     cp "${HOST_TOOLS[@]/#/$TOOLS_CACHE/}" "$EXACT3/target/debug/"
     if [ ! -d "${CARGO_HOME:-$HOME/.cargo}/git/checkouts" ]; then
-      log "Fetching Cargo dependencies for iOS core"
-      (cd "$EXACT3" && cargo fetch --locked --target aarch64-apple-ios >&2)
+      log "Fetching Cargo dependencies for $rust_target core"
+      (cd "$EXACT3" && cargo fetch --locked --target "$rust_target" >&2)
     fi
   else
     is_cached=false
@@ -117,14 +130,14 @@ install_bun_and_rustup() {
   fi
 }
 
-# Install Rust for the iPhone, and for the web, which a build script of exact-apple-tool compiles for
+# Install Rust for the requested Apple target, and for the web, which a build script of exact-apple-tool compiles for
 install_rust_toolchain() {
-  log "Rust $RUSTUP_TOOLCHAIN"
-  local targets
+  local rust_target=$1 targets
+  log "Rust $RUSTUP_TOOLCHAIN ($rust_target)"
   targets=$(rustup target list --installed --toolchain "$RUSTUP_TOOLCHAIN" 2>/dev/null |
-    grep -cxE 'aarch64-apple-ios|wasm32-unknown-unknown' || true)
+    grep -cxE "${rust_target}|wasm32-unknown-unknown" || true)
   if [ "$targets" != 2 ]; then
-    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-ios,wasm32-unknown-unknown >&2
+    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "${rust_target},wasm32-unknown-unknown" >&2
   fi
 }
 
@@ -162,46 +175,58 @@ signing() {
   rm -f "$credentials"
 }
 
-archive() {
-  : "${EXACT_IDENTITY:?no EXACT_IDENTITY: run the signing phase or set it}"
-  : "${EXACT_PROFILE:?no EXACT_PROFILE: run the signing phase or set it}"
-  [ -d "$EXACT3/.git" ] || die "no pinned Exact3 checkout: run the prepare phase"
-  local version build exact_version
+# Write exact-version.contract for this build and install an EXIT trap to restore the checked-in copy
+prepare_version_contract() {
   # A patch above the Expo app's version
-  version=${EXACT_CI_VERSION:-$(exact_bun -e '
+  VERSION=${EXACT_CI_VERSION:-$(exact_bun -e '
     const [major, minor = 0, patch = 0] = require(process.argv[1]).expo.version.split(".").map(Number);
     console.log([major, minor, patch + 1].join("."));' "$REPO/app.json")}
-  build=${EXACT_CI_BUILD_NUMBER:-}
-  if [ -z "$build" ] || [ "$build" = undefined ]; then build=$(date -u +%Y%m%d%H%M); fi
+  BUILD_NUMBER=${EXACT_CI_BUILD_NUMBER:-}
+  if [ -z "$BUILD_NUMBER" ] || [ "$BUILD_NUMBER" = undefined ]; then BUILD_NUMBER=$(date -u +%Y%m%d%H%M); fi
+  local exact_version
   exact_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$EXACT3/Cargo.toml" | head -1)
-  log "version $version ($build), Exact3 $exact_version (${EXACT_COMMIT:0:8})"
+  log "version $VERSION ($BUILD_NUMBER), Exact3 $exact_version (${EXACT_COMMIT:0:8})"
   # Put the checked-in version file back when the phase ends, so a local build leaves the tree clean
   cp "$APP/exact-version.contract" "$STATE/exact-version.contract"
   trap 'mv "$STATE/exact-version.contract" "$APP/exact-version.contract"' EXIT
   cat > "$APP/exact-version.contract" <<EOF
 // Generated at build: this build's version and the Exact framework it was made with.
-fn appVersion() -> string = "$version ($build)"
+fn appVersion() -> string = "$VERSION ($BUILD_NUMBER)"
 fn exactVersion() -> string = "$exact_version (${EXACT_COMMIT:0:8})"
 EOF
+}
 
-  mkdir -p "$EXACT_ARCHIVE_CACHE_DIR"
-  local bundle before save_archive=false
-  before=$(cached_archives)
-  bundle=$(exact_bun "$APP/exact.mjs" device)
-  [ -f "$bundle/Info.plist" ] || die "Device build did not produce an app. Check the Exact3 build log."
+# Prune older cached archives after a build and record whether a new one was written
+update_archive_cache() {
+  local before=$1 label=$2
+  SAVE_ARCHIVE=false
   if [ "$(cached_archives)" != "$before" ]; then
     # Save only the newest, which this build just made
     cached_archives | tail -n +2 | while read -r old; do rm -f "$old"; done
-    save_archive=true
-    log "Exact3 iOS archive cached ($(du -h "$(cached_archives)" | cut -f1))"
+    SAVE_ARCHIVE=true
+    log "Exact3 $label archive cached ($(du -h "$(cached_archives)" | cut -f1))"
   elif [ -n "$before" ]; then
-    log "Exact3 iOS archive restored from cache"
+    log "Exact3 $label archive restored from cache"
   fi
+}
+
+archive() {
+  : "${EXACT_IDENTITY:?no EXACT_IDENTITY: run the signing phase or set it}"
+  : "${EXACT_PROFILE:?no EXACT_PROFILE: run the signing phase or set it}"
+  [ -d "$EXACT3/.git" ] || die "no pinned Exact3 checkout: run the prepare phase"
+  prepare_version_contract
+
+  mkdir -p "$EXACT_ARCHIVE_CACHE_DIR"
+  local bundle before
+  before=$(cached_archives)
+  bundle=$(exact_bun "$APP/exact.mjs" device)
+  [ -f "$bundle/Info.plist" ] || die "Device build did not produce an app. Check the Exact3 build log."
+  update_archive_cache "$before" "iOS"
 
   local ipa=$APP/dist/Lexy.ipa stage plist
   stage=$(mktemp -d "$STATE/archive.XXXXXX")
   security cms -D -i "$EXACT_PROFILE" -o "$stage/profile.plist"
-  bash "$REPO/exact/ci/package.sh" "$bundle" "$stage" "${EXACT_CI_APP_ID:-app.ide.lexy}" "$version" "$build"
+  bash "$REPO/exact/ci/package.sh" "$bundle" "$stage" "${EXACT_CI_APP_ID:-app.ide.lexy}" "$VERSION" "$BUILD_NUMBER"
   mkdir -p "$APP/dist"
   mv "$stage/Lexy.ipa" "$ipa"
 
@@ -213,9 +238,39 @@ EOF
   codesign -dv "$(dirname "$plist")" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)=' | head -3 >&2 || true
   /usr/bin/find "$stage" -depth -delete
   output ipa "$ipa"
-  output version "$version"
-  output build_number "$build"
-  output save_archive "$save_archive"
+  output version "$VERSION"
+  output build_number "$BUILD_NUMBER"
+  output save_archive "$SAVE_ARCHIVE"
+}
+
+simulator() {
+  [ -d "$EXACT3/.git" ] || die "no pinned Exact3 checkout: run the prepare phase"
+  prepare_version_contract
+
+  mkdir -p "$EXACT_ARCHIVE_CACHE_DIR"
+  local bundle before
+  before=$(cached_archives)
+  bundle=$(exact_bun "$APP/exact.mjs" ios)
+  [ -f "$bundle/Info.plist" ] || die "Simulator build did not produce an app. Check the Exact3 build log."
+  update_archive_cache "$before" "iOS simulator"
+
+  local tarball=$APP/dist/Lexy.tar.gz stage plist bundle_name
+  bundle_name=$(basename "$bundle")
+  mkdir -p "$APP/dist"
+  tar -czf "$tarball" -C "$(dirname "$bundle")" "$bundle_name"
+
+  # Check what the archive holds, not what went into it
+  stage=$(mktemp -d "$STATE/simulator.XXXXXX")
+  tar -xzf "$tarball" -C "$stage"
+  plist=$stage/$bundle_name/Info.plist
+  [ -f "$plist" ] || die "Simulator archive is missing $bundle_name/Info.plist"
+  log "Lexy.tar.gz: $(du -h "$tarball" | cut -f1), $(plutil -extract CFBundleIdentifier raw "$plist")"
+  codesign --verify --strict "$stage/$bundle_name" >&2
+  /usr/bin/find "$stage" -depth -delete
+  output archive "$tarball"
+  output version "$VERSION"
+  output build_number "$BUILD_NUMBER"
+  output save_archive "$SAVE_ARCHIVE"
 }
 
 # List the compiled Rust archives that Exact keeps in its cache, newest first
@@ -229,7 +284,7 @@ cleanup() {
 phase=${1:-}
 shift || true
 case "$phase" in
-  cache-keys) cache_keys ;;
-  prepare|signing|archive|cleanup) "$phase" "$@" ;;
-  *) die "usage: exact/ci/ios.sh <cache-keys|prepare|signing <creds.json>|archive|cleanup>" ;;
+  cache-keys) cache_keys "$@" ;;
+  prepare|signing|archive|simulator|cleanup) "$phase" "$@" ;;
+  *) die "usage: exact/ci/ios.sh <cache-keys [target]|prepare [target]|signing <creds.json>|archive|simulator|cleanup>" ;;
 esac

@@ -21,6 +21,7 @@ Run these from `exact/lexy`:
 ```sh
 bun exact.mjs check
 bun exact.mjs test
+bun exact.mjs e2e
 ../../../exact/target/debug/exact check ios
 bun exact.mjs ios
 bun exact.mjs device
@@ -28,6 +29,7 @@ bun exact.mjs device
 
 - `bun exact.mjs check` compiles the app and runs the `types` and `typescript` [tests](#tests), which is quick enough for every edit.
 - `bun exact.mjs test` runs all the tests, which need no simulator.
+- `bun exact.mjs e2e` builds the simulator bundle (unless `E2E_APP_PATH` is set, or `E2E_PROVIDER=expo` with `E2E_EAS_BUILD_ID` or `E2E_EAS_ARCHIVE_URL`) and runs the simulator E2E suite in `tests/e2e/` through `@e2e-dev/mobile`. Extra arguments pass through to `e2e run`.
 - `exact check ios` checks the contracts and what iOS admits.
 - `bun exact.mjs ios` and `device` build the app with Exact's core product, so that the simulator runs the compiled links and colors that a device does. They add what Exact's build leaves out, such as the privacy manifest, the icon, the light and dark launch colors, and iPhone as the only device, check that `Info.plist` has the links, the background task and the rest that `app.json` asks Exact for, then print the bundle's path. The simulator's bundle is signed. The device's is not, as the [archive](#install-on-a-device) signs it.
 
@@ -35,7 +37,7 @@ bun exact.mjs device
 
 `bun exact.mjs test` compiles the app and runs every layer of tests side by side. Name layers to run only those. `--timings` runs them one after another and lists the slowest tests of each. `--coverage` shows what ran of the TypeScript, the Swift and the actions of `app.contract`, and the lines where the rest begins.
 
-- `types` checks the TypeScript of the app and its tests against the types that Exact makes from the app's Contract.
+- `types` checks the TypeScript of the app and its tests (including `tests/e2e` when `e2e` is installed) against the types that Exact makes from the app's Contract.
 - `typescript` runs the files in `tests/typescript` with `bun test`. They call the app's sources as Contract does, on a phone in memory (`support.ts`): its Keychain, its files, a real SQLite database, and a Lexus that spends each refresh token once. Bun counts no branches, so `--coverage` runs the same files in Node.
 - `tla` checks the [TLA-ts](https://tla-ts.com) models in `tests/tla` with breadth-first model checking (`tla -noTE -workers 1`). They exhaustively explore interleavings across serialized turns and single-use refresh token rotation (`TurnGate.swift`, `Renewal.swift`, `oauth/index.ts`), remote lock confirmation and reversals, serialized climate writes, warning quiescence and foreground grace, wake and background snapshot rules, and the real sparse-closure folder (`lexy/closures.ts`). Run `pnpm install` at the repository root so `tla` is present.
 - `contract` runs the files in `tests/contract` with `exact test`, which runs the compiled app and answers its sources from the test. They cover what the app decides: which report confirms a command, what each failure says, and when a change shows. `fixtures.ts` holds the answers, typed by the app's Contract. `exact test` answers every call before a step ends, and cannot send a native view's events; `hostless` does both. Exact cannot tell which actions ran, so `--coverage` runs both layers on a copy of the app that notes each action, and each branch in it (`coverage.mjs`). A line with `-else` is an `if` whose condition always held.
@@ -51,7 +53,7 @@ Test a behavior in the first of these that shows it, and break the code to see a
 | What the app decides from its sources' answers | `contract` |
 | The same while an answer is out, after a native view's event, or through the steps of a sign-in; where things stand on each display | `hostless` |
 | What the native modules and the UIKit views do | `swift` |
-| What Exact's `SessionView`, navigation bars, the keyboard, touches and popovers make of it all | A [simulator](#check-on-a-simulator) |
+| What Exact's `SessionView`, navigation bars, the keyboard, touches, popovers, and Duo fold postures make of it all | `e2e` (`bun exact.mjs e2e`) and a [simulator](#check-on-a-simulator) |
 
 ### Prompts
 
@@ -173,7 +175,7 @@ Live sign-in and vehicle commands need a device and a Lexus account to check.
 Only a simulator shows what Exact's iOS host and UIKit make of the app. These can drive one, best first. The order follows from how each works, not from timing them on Lexy.
 
 - **XCTest in the app's own process**, over Exact's `SessionView`, for a test to keep. It starts no second app, reads UIKit's views, and waits for Exact to settle instead of polling. Lexy has no such target: Exact builds the app without an Xcode project, so the first one needs an app that hosts it.
-- **[e2e](https://e2e.com) (`@e2e-dev/mobile`)**, for a black-box simulator test to keep, or a flow shared with the Expo app on iOS and Android. Tests are TypeScript with no JVM, drive simulators through `agent-device`, and support strict locators (`getByTestId`, `getByText`, `getByRole`) with no model calls or API keys, alongside optional cached `agent.act` steps. It supports iPhone Duo `context.fold()`, `clearKeychain()`, `setAppearance()`, and session save and restore. Use a local simulator on your own computer during development, and `@e2e-dev/eas` (`expoSimulators()`, which supports iPhone Duo as well) only for hosted CI. Because it drives the app from outside, it cannot read UIKit layers or animations directly, and `setNetwork('offline')` and `setAirplaneMode(true)` are Android-only on simulators. It replaces Maestro, which requires a JVM and uses YAML with regex matching; Maestro has a built-in EAS Workflows `maestro` job (and partial `agent-device test --maestro` support on Expo Simulators), but lacks strict TypeScript locators, Duo fold, and a native `expoSimulators()` provider.
+- **[e2e](https://e2e.com) (`@e2e-dev/mobile`)**, configured in [`tests/e2e/e2e.config.ts`](tests/e2e/e2e.config.ts) and run with `bun exact.mjs e2e`. [`tests/e2e/lexy.e2e.ts`](tests/e2e/lexy.e2e.ts) uses strict TypeScript locators (`getByTestId`, `getByText`, `getByRole`) with no model calls or API keys, drives simulators through `agent-device`, and covers the seams that need a live iOS simulator in one cold-start journey: cold signed-out launch, the `lexy://developer` deep link, demo sign-in, native `UIAlertController` unlock confirmation, the MapKit Last Parked sheet, unfolded and folded rotations plus iPhone Duo `open`, `half-open`, and `closed` postures across `UITabBarController`, native `UICollectionView` settings and software-keyboard Vehicle Name editing, `app.restart()` Keychain/SQLite session persistence, and native Sign Out confirmation. Use a local simulator during development (`E2E_DEVICE` selects a simulator name or UDID; omit it to use any booted local simulator). Hosted CI runs `.eas/workflows/e2e-exact.yml` (`eas workflow:run e2e-exact.yml`), which builds the simulator archive with the `exact-simulator` profile and sets `E2E_PROVIDER=expo` with `E2E_EAS_BUILD_ID` (or `E2E_EAS_ARCHIVE_URL`, reading `extra.eas.projectId` from the root `app.json` unless `E2E_EAS_PROJECT_ID` overrides it). Because it drives the app from outside, it cannot read UIKit layers or animations directly, and `setNetwork('offline')` and `setAirplaneMode(true)` are Android-only on simulators.
 - **[AXe](https://github.com/cameroncooke/AXe)**, for what VoiceOver finds, for screenshots and recordings, and to try something once. It works on any installed build, from outside. The checks below use it.
 - **XCUITest**, last, for a test to keep that has to leave the app, such as for the system's alerts or another app. It drives Lexy from another process, and its `waitForExistence` looks only about once a second.
 

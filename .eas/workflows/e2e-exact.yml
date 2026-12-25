@@ -1,0 +1,37 @@
+# Build the Exact app (exact/lexy) for the iOS simulator and run its E2E suite
+# on Expo Simulators. Run by hand with `eas workflow:run e2e-exact.yml` (or from
+# the dashboard); local development uses local simulators (`bun exact.mjs e2e`).
+name: E2E Lexy on Exact (Expo Simulators)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: e2e-exact
+  cancel_in_progress: true
+
+defaults:
+  tools:
+    node: '24'
+
+jobs:
+  build_exact_sim:
+    name: Build Lexy simulator archive
+    type: build
+    params:
+      platform: ios
+      profile: exact-simulator
+
+  e2e_exact:
+    name: Run Exact E2E on Expo Simulators
+    needs: [build_exact_sim]
+    runs_on: linux-medium
+    env:
+      CI: '1'
+      E2E_PROVIDER: expo
+      E2E_EAS_BUILD_ID: ${{ needs.build_exact_sim.outputs.build_id }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Run Lexy Exact E2E suite
+        run: pnpm exec e2e run --config exact/tests/e2e/e2e.config.ts
