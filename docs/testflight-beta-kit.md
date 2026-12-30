@@ -22,7 +22,9 @@ Copy-paste materials for App Store Connect (**TestFlight → Test Information**,
 > - Keep cached vehicle status fresh in the background without waking the car
 > - Send redacted diagnostics and notes from **Settings → Report a Problem** if anything looks wrong on your vehicle
 >
-> **Requirements:** An active Lexus or Toyota Connected Services account with a vehicle already added in the official app (Remote Connect required for remote commands). Lexy is an independent app and is not affiliated with Toyota or Lexus.
+> **Requirements:** An active Lexus or Toyota Connected Services account with a vehicle already added in the official app (Remote Connect required for remote commands).
+>
+> Lexy is an independent app and is not affiliated with, endorsed by, or sponsored by Toyota Motor Corporation. Toyota and Lexus are registered trademarks of Toyota Motor Corporation.
 
 ### Feedback Email
 - Use your App Store Connect developer email (testers can also submit redacted diagnostics directly in-app via **Settings → Report a Problem**).
